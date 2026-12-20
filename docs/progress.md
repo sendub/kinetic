@@ -14401,7 +14401,45 @@ truthful: an unchecked box means nothing was accepted.
       (`if persistent.x is None: call ask`) left unreached; one
       quick-time menu in a chain whose `else` holds labels; the plan's
       figure of 12 such menus in one game not confirmed.
-- [ ] The hints file (item 13).
+- [x] The hints file (item 13). `hints.parse` checks the shape at load
+      (unknown key, sub-key, class, adapter or branch rule, and any
+      `order` key as no full scene order: exit 2); `hints.check` and
+      `check_outcomes` refuse by name after parsing, before any walk:
+      unknown variables, versions, builds, scenes, outcome chains or
+      arms, and pins that order every scene of a world of 3 or more.
+      Keys: `settings` (item 12; a name no test reads now refused);
+      `entry` `state`, `answers`, new `from` (which build's end state a
+      later one carries) and `follows` extended to `if`-chain decisions;
+      `classes` replace the scene model's class before the hub stage;
+      `interleave` `by: chain` and `pins` (released, noted, if the run
+      would stall); `scenes` `keep` (a kept refusal after the round its
+      gate first holds) and `drop`; `outcomes` (a chain's arm, the
+      others dropped); `decisions` renames only the converter's own
+      prompts and labels; `versions` `drop`; `adapter` (new
+      `adapters.py` registry: `screens` default, `none`; item 15
+      registers its own); `branchRule: pictures`. Lines a hint leaves
+      out are dropped as the new coverage kind `hints`. The ledger
+      records the hints applied and each settled setting with what it
+      hid; `kinetic report` gains `settings` and `hints` sections.
+      docs/extracting.md gets "Free-roam games: the hints file".
+      Decisions taken: a branch-rule menu whose choices set values
+      differently stays a decision (without that, one game lost 208
+      lines and went 226 -> 184 decisions; with it 225 and none lost);
+      pins count as a full order only when they chain every scene of one
+      world; entry state names no script mentions are refused. Real
+      games, scripts only, with a hint: outcomes on two cosmetic roll
+      chains, 4 alternative lines dropped; `scenes.keep` brought back
+      two empty visits; the branch rule folded 19 cosmetic menus in one
+      game; `classes` applied on four games changed the kept reasons but
+      laid out no world, those worlds being kept for earlier reasons.
+      `decisions` renaming measured on the fixtures only. Subagent:
+      `test_hints.py` 32 (28 fail at HEAD, 3 check item 12's behaviour),
+      `test_hints_walks.py` 8 (7 fail at HEAD at extract); `--half rest`
+      4031, `--half browser` 1105. Orchestrator: `--half rest` 4031
+      passed 1 skipped; every walks file with the settings and hints
+      walks and the marker test, 132 passed; diff scanned against corpus
+      title words, only generic words and the repo's fixture text met.
+      Lead: one-word clock names (`daynum`) classed as progress.
 - [ ] The run-time hook adapter (item 15).
 - [ ] Static-reading leads after items 11, 12 and 15 (item 15b, leads
       of item 14d).

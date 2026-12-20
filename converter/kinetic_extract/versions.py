@@ -117,7 +117,20 @@ def _versions(hub: _Hub, known: dict[str, Any]) -> list[dict[str, Any]]:
                          if type(v) is type(value) and v == value),
                         len(order))
         pools.append(sorted(values, key=first))
-    return [dict(zip(names, combo)) for combo in itertools.product(*pools)]
+    out = [dict(zip(names, combo)) for combo in itertools.product(*pools)]
+    wh = getattr(hub.prog, "hints", None)
+    if wh is not None and wh.versions_dropped:
+        # The versions the hints file drops (docs/plan.md Phase 68 item
+        # 13), unless it would drop every one.
+        left = [v for v in out if not any(
+            all(name in v and type(v[name]) is type(value)
+                and v[name] == value for name, value in drop.items())
+            for drop in wh.versions_dropped)]
+        if left and len(left) < len(out):
+            wh.note("versions", {"hub": hub.label,
+                                 "dropped": len(out) - len(left)})
+            out = left
+    return out
 
 
 def _add(hub: _Hub, got: dict[str, Any]) -> None:

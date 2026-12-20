@@ -133,11 +133,12 @@ import re
 import sys
 import unicodedata
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import __version__, assets, chance, conditions, hints as hints_mod
+from . import __version__, adapters, assets, chance, conditions
+from . import hints as hints_mod
 from . import previous_ids
 from . import screen_choices
 from . import custom_text_tags, motion, sprites, statement_hooks, text_boxes
@@ -145,6 +146,7 @@ from . import auto_voice as auto_voice_mod
 from . import coverage as coverage_mod
 from . import follow_first as follow_first_mod
 from . import hubs as hubs_mod
+from . import settings as settings_mod
 from . import scenes as scenes_mod
 from .assets import run_asset_pass, ship_generated
 from .language_pictures import (Lookups, mark_layer_copies,
@@ -165,8 +167,9 @@ from .media import (DEFAULT_SIZE, ExistingFileError,
                     most_common_image_size)
 from .media_cache import open_cache
 from .media_tools import MediaToolsError, run_tools
-from .parser import (CREATOR_STATEMENT, ID_MAX, FileParse, Report,
-                     end_state, nvl_list_length, parse_project, slug)
+from .parser import (CREATOR_STATEMENT, ID_MAX, FileParse, HintFolds,
+                     Report, end_state, nvl_list_length, parse_project,
+                     slug)
 from .presentation import (characters_table, place_presentation,
                            speaker_name_tags, translated_name_tags,
                            transition_summary)
@@ -467,10 +470,13 @@ def link_questions(result: TimelineResult, hints: hints_mod.Hints,
     index, the earlier choice indices it stands for. A question the file
     does not map stays the decision it is; a mapping that names no menu
     or choice is reported."""
+    # A menu, or an `if` chain the walk made a decision of (by its `if`
+    # line; docs/plan.md Phase 68 item 13).
     by_source = {cand["record"].source: cand
                  for cand in result.branch_candidates
                  if cand.get("record") is not None
-                 and cand["record"].condition is None}
+                 and (cand["record"].condition is None
+                      or cand.get("arms") is not None)}
     for follow in hints.follows:
         question = by_source.get(follow.question)
         decision = by_source.get(follow.decision)
@@ -481,8 +487,10 @@ def link_questions(result: TimelineResult, hints: hints_mod.Hints,
                 missing, "", "hints: entry.follows names no menu the walk "
                 "laid out here; the question stays a decision"))
             continue
-        q_choices = question["record"].choices
-        d_choices = decision["record"].choices
+        q_choices = _chosen(question)
+        d_choices = _chosen(decision)
+        # An `if` chain's choices are its routes' (_chosen), so its
+        # indices are its routes'.
         mapping: dict[int, list[int]] = {}
         if follow.choices is None:
             if len(q_choices) == len(d_choices):
@@ -504,6 +512,70 @@ def link_questions(result: TimelineResult, hints: hints_mod.Hints,
         question["question_of"] = (decision, mapping)
 
 
+def rename_decisions(result: TimelineResult, hints: hints_mod.Hints
+                     ) -> list[str]:
+    """The hints file's prompts and labels for the decisions the
+    converter makes itself (`decisions`; docs/plan.md Phase 68 item 13),
+    by decision id or by the source the decision is made at: a prompt
+    the converter worded (a menu with no caption, a hub's pick, a
+    decision worded by its condition) and the labels it chose (a hub's
+    buttons, a condition's words, a time-out); the game's own words stay.
+    Each change noted; the warnings for a key that names no decision."""
+    warnings: list[str] = []
+    made = [cand for cand in result.branch_candidates if "branch" in cand]
+    for key, rename in hints.decisions.items():
+        hits = [cand for cand in made if cand["branch"]["id"] == key
+                or cand["record"].source == key]
+        if not hits:
+            warnings.append(f"--hints: decisions: no decision {key!r}")
+            continue
+        for cand in hits:
+            rec, branch = cand["record"], cand["branch"]
+            ours = rec.condition is not None or rec.hub is not None
+            record: dict[str, Any] = {"decision": branch["id"]}
+            if rename.prompt is not None:
+                if ours or rec.prompt_defaulted:
+                    branch["prompt"] = rename.prompt
+                    cand["hinted_prompt"] = True
+                    record["prompt"] = rename.prompt
+                else:
+                    record["prompt"] = "not renamed: the game's own words"
+            kept = cand.get("kept") or cand.get("arms") \
+                or list(range(len(branch["routes"])))
+            for old, new in rename.labels.items():
+                k = next((n for n, route in enumerate(branch["routes"])
+                          if route["label"] == old), None)
+                if k is None:
+                    if branch["id"] == key:
+                        record.setdefault("labels", {})[old] = \
+                            "not renamed: no route so labelled"
+                    continue
+                c = kept[k] if k < len(kept) else k
+                if ours or rec.is_timeout(c) or (
+                        c < len(rec.choice_phrases)
+                        and rec.choice_phrases[c] is not None):
+                    branch["routes"][k]["label"] = new
+                    cand.setdefault("hinted_labels", set()).add(
+                        branch["routes"][k]["id"])
+                    record.setdefault("labels", {})[old] = new
+                else:
+                    record.setdefault("labels", {})[old] = \
+                        "not renamed: the game's own words"
+            hints.note("decisions", record)
+    return warnings
+
+
+def _chosen(cand: dict[str, Any]) -> list[str]:
+    """A decision candidate's choices as the reader sees them: a menu's
+    choices, an `if` chain's arms the walk made routes of (their labels,
+    by the chain's arms)."""
+    rec = cand["record"]
+    if cand.get("arms") is None:
+        return list(rec.choices)
+    return [rec.choices[a] if a < len(rec.choices) else "" for a in
+            cand["arms"]]
+
+
 def question_whens(cand: dict[str, Any], routes: list[dict[str, Any]]
                    ) -> tuple[dict[str, Any], list[list[Any]]] | None:
     """The decision a question follows and each route's `when` (link_
@@ -514,7 +586,8 @@ def question_whens(cand: dict[str, Any], routes: list[dict[str, Any]]
     if question is None or "branch" not in question[0]:
         return None
     followed, mapping = question
-    kept = cand.get("kept") or list(range(len(routes)))
+    kept = list(range(len(routes))) if cand.get("arms") is not None \
+        else cand.get("kept") or list(range(len(routes)))
     whens: list[list[Any]] = []
     for k in range(len(routes)):
         picks = mapping.get(kept[k]) if k < len(kept) else None
@@ -1771,16 +1844,18 @@ def converter_words_ledger(result: TimelineResult, base: str,
         branch, rec = cand.get("branch"), cand["record"]
         if branch is None or rec.condition is not None:
             continue
-        if rec.prompt_defaulted:
+        if rec.prompt_defaulted and not cand.get("hinted_prompt"):
             out.append({"kind": "prompt", "decision": branch["id"],
                         "source": rec.source,
                         "englishFor": english(
                             conditions.default_prompt_english)})
         kept = cand.get("kept") or range(len(branch["routes"]))
+        hinted = cand.get("hinted_labels") or set()
         labelled = [(route["id"], k)
                     for route, k in zip(branch["routes"], kept)
                     if k < len(rec.choice_phrases)
-                    and rec.choice_phrases[k] is not None]
+                    and rec.choice_phrases[k] is not None
+                    and route["id"] not in hinted]
         if labelled:
             out.append({"kind": "label", "decision": branch["id"],
                         "source": rec.source,
@@ -2115,10 +2190,13 @@ def main(argv: list[str] | None = None) -> int:
     argp.add_argument("--hints", type=hints_option,
                       default=hints_mod.Hints(), metavar="FILE",
                       help="a JSON object of hints for a free-roam or "
-                           "episodic game: `settings` (a setting's value), "
-                           "`entry` (`state`, `answers`, `follows`: where "
-                           "a build's story starts) (docs/extracting.md, "
-                           "\"Settings, galleries and save migration\")")
+                           "episodic game: `settings`, `entry` (`state`, "
+                           "`answers`, `follows`, `from`), `classes`, "
+                           "`interleave`, `scenes`, `outcomes`, "
+                           "`decisions`, `versions`, `adapter`, "
+                           "`branchRule`; an unknown key or name is "
+                           "refused (docs/extracting.md, \"Free-roam "
+                           "games: the hints file\")")
     argp.add_argument("--previous", type=previous_option, default=None,
                       metavar="FOLDER",
                       help="the folder shipped from an earlier conversion "
@@ -2145,15 +2223,45 @@ def main(argv: list[str] | None = None) -> int:
     except MediaToolsError as exc:
         print(f"kinetic-extract: {exc}", file=sys.stderr)
         return 2
-    episodes: list[_Episode] = []
+    hints: hints_mod.Hints = args.hints
+    parsed_builds: list[_Parsed] = []
     for n, project in enumerate(projects, start=1):
-        # Each build starts from where the one before it ends (docs/plan.
-        # md Phase 68 item 12).
-        carried = end_state(episodes[-1].parses) if episodes else None
-        episode = _walk_project(project, args, n if several else 0,
-                                carried)
-        if episode is None:
+        # Each build starts from where the one before it ends, or the
+        # one the hints file names (docs/plan.md Phase 68 items 12 and
+        # 13).
+        before = hints.from_build.get(n, n - 1) if several else None
+        carried = end_state(parsed_builds[before - 1].parses) \
+            if before else None
+        one = _parse_one(project, args, n if several else 0, carried)
+        if one is None:
             return 1
+        parsed_builds.append(one)
+    try:
+        # The names the hints file gives, checked before the walk
+        # (docs/plan.md Phase 68 item 13).
+        hints_mod.check(hints, [(b.prefix, b.parses, b.scene_model)
+                                for b in parsed_builds],
+                        set().union(*(b.folds.versions_found()
+                                      for b in parsed_builds)),
+                        [name for b in parsed_builds
+                         for name in b.sources.get("unknownState", [])])
+        chains: dict[str, set[str]] = {}
+        for b in parsed_builds:
+            for chain, arms in b.folds.chains().items():
+                chains[b.prefix + chain] = {b.prefix + a for a in arms}
+        hints_mod.check_outcomes(hints, chains)
+    except hints_mod.HintsError as exc:
+        print(f"kinetic-extract: --hints: {exc}", file=sys.stderr)
+        return 2
+    for b in parsed_builds:
+        hints_mod.apply_classes(hints, b.scene_model)
+        for record in b.folds.applied():
+            hints.note(record.pop("key"),
+                       {**record, "source": b.prefix + record["source"]})
+    episodes: list[_Episode] = []
+    for n, one in enumerate(parsed_builds, start=1):
+        episode = _walk_project(one, args)
+        episode.settings = settings_mod.ledger(episode.parses, one.prefix)
         if several:
             _mark_episode(n, episode)
         episodes.append(episode)
@@ -2240,8 +2348,15 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     branches, branch_notes = finalize_branches(result, parses, reports,
                                                withdrawn)
+    for warning in rename_decisions(result, args.hints):
+        print(f"kinetic-extract: warning: {warning}", file=sys.stderr)
     # Where every say line ended up (docs/plan.md Phase 68 item 5).
     script_coverage = run_coverage(episodes, result, args.max_items)
+    if not args.hints.empty():
+        hints_mod.note_scenes(
+            args.hints, [e.world for e in episodes],
+            {f"{file}:{part}" for file, parts in
+             script_coverage.placed.items() for part in parts})
     # The lines', speakers', prompts' and labels' `[name]` filled where
     # the converter knows the value (docs/plan.md Phase 60 item 9q).
     interpolations = fill_story(
@@ -2543,6 +2658,15 @@ def main(argv: list[str] | None = None) -> int:
                             [{"project": n, **m.ledger()}
                              for n, m in enumerate(models, start=1)
                              if m is not None and not m.empty()])
+    settings_record = [one for e in episodes for one in e.settings]
+    if settings_record:
+        # Each setting settled, its value and why, and what it hid
+        # (docs/extracting.md, "Settings, galleries and save migration").
+        ledger["settings"] = settings_record
+    if not args.hints.empty():
+        # The hints file's keys and what the run did with each
+        # (docs/extracting.md, "Free-roam games: the hints file").
+        ledger["hints"] = args.hints.ledger()
     # Every say line of the scripts placed, dropped or unreached
     # (docs/extracting.md, "Coverage of the script").
     ledger["coverage"] = script_coverage.ledger()
@@ -2670,26 +2794,54 @@ class _Episode:
     # Its scene model (kinetic_extract.scenes, docs/plan.md Phase 68 item
     # 8).
     scene_model: Any = None
+    # Its settled settings and what each hid (settings.ledger).
+    settings: list[dict[str, Any]] = field(default_factory=list)
+    # The hints file's for its free-roam worlds (hints.WorldHints).
+    world: Any = None
 
 
-def _walk_project(project: Path, args: argparse.Namespace, n: int = 0,
-                  carried: dict[str, Any] | None = None
-                  ) -> _Episode | None:
-    """Parse and walk one project (``n`` its place among several, 0 for
-    one alone); None (after saying why) when it has no script sources.
-    The hints file's settings hold for every project, its entry state for
-    the first, its answers for each by its sources, and ``carried`` (the
-    build before it, parser.end_state) holds for what this one reads but
-    never sets (docs/plan.md Phase 68 item 12)."""
+@dataclass
+class _Parsed:
+    """One project parsed, before its walk (_parse_one): its scripts,
+    pictures, speakers, sources, scene model, its builds' prefix
+    (`ep2:`, empty alone) and the hints file's folds it read."""
+
+    project: Path
+    game_dir: Path
+    asset_archives: Any
+    parses: list[tuple[str, FileParse]]
+    image_defs: dict[str, Any]
+    characters: dict[str, str]
+    sources: dict[str, Any]
+    scene_model: Any
+    prefix: str
+    folds: Any = None
+
+
+def _parse_one(project: Path, args: argparse.Namespace, n: int = 0,
+               carried: dict[str, Any] | None = None) -> _Parsed | None:
+    """Parse one project (``n`` its place among several, 0 for one
+    alone) up to its scene model; None (after saying why) when it has no
+    script sources. The hints file's settings hold for every project,
+    its entry state for the first, its answers, outcomes, versions
+    dropped and branch rule for each by its sources, and ``carried``
+    (the build it goes on from, parser.end_state) holds for what this
+    one reads but never sets (docs/plan.md Phase 68 items 12 and 13)."""
     game_dir = resolve_game_dir(project)
     asset_archives = AssetArchives(game_dir)
     hints = getattr(args, "hints", None) or hints_mod.Hints()
+    prefix = f"ep{n}:" if n else ""
+    folds = HintFolds(outcomes=hints.outcomes_for(prefix),
+                      dropped=list(hints.versions_dropped),
+                      branch_rule=hints.branch_rule == "pictures")
     parses, image_defs, characters, sources = parse_project(
         game_dir, args.files, statement_hook=args.statement_hook,
         setting_hints=hints.settings,
         entry_state=hints.state if n <= 1 else None,
-        answers=hints.answers_for(f"ep{n}:" if n else ""),
-        carried=carried)
+        answers=hints.answers_for(prefix),
+        carried=carried,
+        hint_folds=folds if (folds.outcomes or folds.dropped
+                             or folds.branch_rule) else None)
     if not parses:
         print(f"kinetic-extract: {game_dir}: no .rpy or .rpyc source files"
               + (f" matching {args.files!r}" if args.files else ""),
@@ -2706,9 +2858,27 @@ def _walk_project(project: Path, args: argparse.Namespace, n: int = 0,
     # read from the game as written, before the hubs are laid out; it
     # changes nothing the walk reads.
     scene_model = scenes_mod.build_safely(parses)
-    # Literal screen hubs unfolded into ordinary story (docs/plan.md
-    # Phase 68 item 7), before the menus and chains are worded.
-    hubs_mod.unfold(parses, args.base_language, scene_model)
+    return _Parsed(project, game_dir, asset_archives, parses, image_defs,
+                   characters, sources, scene_model, prefix, folds)
+
+
+def _walk_project(one: _Parsed, args: argparse.Namespace) -> _Episode:
+    """Walk one parsed project (_parse_one): its free-roam worlds laid
+    out with the hints file's (docs/plan.md Phase 68 item 13), then the
+    story."""
+    project, game_dir, asset_archives = (one.project, one.game_dir,
+                                         one.asset_archives)
+    parses, image_defs, characters, sources = (one.parses, one.image_defs,
+                                               one.characters, one.sources)
+    scene_model = one.scene_model
+    hints = getattr(args, "hints", None) or hints_mod.Hints()
+    world = hints_mod.world_hints(hints, one.prefix, scene_model, parses)
+    if adapters.named(hints.adapter).unfold:
+        # Literal screen hubs unfolded into ordinary story (docs/plan.md
+        # Phase 68 item 7), before the menus and chains are worded.
+        hubs_mod.unfold(parses, args.base_language, scene_model, world)
+    hints_mod.mark_dropped(world, parses)
+    hints_mod.mark_versions(hints, parses)
     # The if chains' kinds and words, before the walk lays them out.
     conditions.prepare(parses, args.base_language, args.condition_names,
                        args.label)
@@ -2751,7 +2921,8 @@ def _walk_project(project: Path, args: argparse.Namespace, n: int = 0,
                                  args.statement_hook)
                     if args.translations else None)
     return _Episode(project, game_dir, parses, sources, result,
-                    translations, auto, auto_setting, scene_model)
+                    translations, auto, auto_setting, scene_model,
+                    world=world)
 
 
 def _identity_configs(episode: _Episode,

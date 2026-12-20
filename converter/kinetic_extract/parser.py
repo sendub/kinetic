@@ -566,7 +566,8 @@ def parser_lines(text: str,
                  settled: dict[str, settings.Setting] | None = None,
                  kinds: dict[int, str] | None = None,
                  answers: dict[int, str] | None = None,
-                 assigned: dict[str, Any] | None = None) -> list[str]:
+                 assigned: dict[str, Any] | None = None,
+                 folds: "FileFolds | None" = None) -> list[str]:
     """A script's lines as the statement walk reads them
     (renpy_lexer.story_lines: each logical line at its first physical
     line's index), with a `call`'s `from` clause written alone on the
@@ -577,13 +578,15 @@ def parser_lines(text: str,
     left out with why: REPLAY_KIND or SETTING_KIND), and so are a menu
     whose choices set a settled toggle and a menu the hints file answers
     (``answers``, its line to the choice's text: _fold_menu; ``assigned``
-    gets what an answered choice sets)."""
+    gets what an answered choice sets), and the hints file's folds
+    (``folds``: outcomes, versions dropped, the branch rule; FileFolds)."""
     lines = story_lines(text)
     _join_from_clauses(lines)
-    if "_in_replay" in text or settled is not None or answers:
+    if "_in_replay" in text or settled is not None or answers \
+            or folds is not None and folds.any():
         _fold_runtime(lines, notes if notes is not None else [],
                       settled or {}, kinds if kinds is not None else {},
-                      answers or {}, assigned)
+                      answers or {}, assigned, folds)
     return lines
 
 
@@ -598,6 +601,73 @@ REPLAY_FALSE = ("_in_replay is None in the story (a gallery's replay "
 # takes, or one a settled setting rules out.
 REPLAY_KIND = "replay"
 SETTING_KIND = "setting"
+# A line the hints file leaves out (docs/plan.md Phase 68 item 13).
+HINTS_KIND = "hints"
+
+
+@dataclass
+class FileFolds:
+    """What the hints file folds in one file's lines (docs/plan.md Phase
+    68 item 13; HintFolds.for_file): ``outcomes`` an `if` chain's line to
+    the line of the arm taken (a roll's or minigame's outcome),
+    ``dropped`` the versions dropped (each a variable to a value: a menu
+    choice setting one is left out), ``first`` the lines of the menus
+    the branch rule reads as their first choice. The fold fills
+    ``chains`` (each outcome's chain found: its line to its arms' lines)
+    and ``applied`` (what it did: (hint key, line, statement, words))."""
+
+    outcomes: dict[int, int] = field(default_factory=dict)
+    dropped: list[dict[str, Any]] = field(default_factory=list)
+    first: set[int] = field(default_factory=set)
+    chains: dict[int, list[int]] = field(default_factory=dict)
+    applied: dict[tuple[str, int], tuple[str, str]] = field(
+        default_factory=dict)
+    # Each dropped version (its index in ``dropped``) a choice set.
+    found: set[int] = field(default_factory=set)
+
+    def any(self) -> bool:
+        return bool(self.outcomes or self.dropped or self.first)
+
+
+@dataclass
+class HintFolds:
+    """The hints file's folds of a project's lines (FileFolds): outcomes
+    by source (`game/x.rpy:12` -> `game/x.rpy:14`), the versions dropped
+    and whether the branch rule holds. ``for_file`` gives one file's;
+    ``chains`` and ``applied`` gather what the folds found and did, by
+    source."""
+
+    outcomes: dict[str, str] = field(default_factory=dict)
+    dropped: list[dict[str, Any]] = field(default_factory=list)
+    branch_rule: bool = False
+    files: dict[str, FileFolds] = field(default_factory=dict)
+
+    def for_file(self, rel: str) -> FileFolds:
+        if rel not in self.files:
+            outcomes = {}
+            for chain, arm in self.outcomes.items():
+                at, _sep, line = chain.rpartition(":")
+                if at == rel:
+                    outcomes[int(line)] = int(arm.rpartition(":")[2])
+            self.files[rel] = FileFolds(outcomes, list(self.dropped))
+        return self.files[rel]
+
+    def chains(self) -> dict[str, set[str]]:
+        return {f"{rel}:{n}": {f"{rel}:{a}" for a in arms}
+                for rel, one in self.files.items()
+                for n, arms in one.chains.items()}
+
+    def versions_found(self) -> set[int]:
+        """The dropped versions (by index) some menu choice set."""
+        return set().union(*(one.found for one in self.files.values())) \
+            if self.files else set()
+
+    def applied(self) -> list[dict[str, str]]:
+        return [{"key": key, "source": f"{rel}:{n}", "statement": statement,
+                 "what": what}
+                for rel, one in sorted(self.files.items())
+                for (key, n), (statement, what) in sorted(
+                    one.applied.items(), key=lambda kv: kv[0][1])]
 
 
 @dataclass(frozen=True)
@@ -774,7 +844,8 @@ def _fold_runtime(lines: list[str], notes: list[tuple[int, str, str]],
                   settled: dict[str, settings.Setting],
                   kinds: dict[int, str],
                   answers: dict[int, str] | None = None,
-                  assigned: dict[str, Any] | None = None) -> None:
+                  assigned: dict[str, Any] | None = None,
+                  folds: FileFolds | None = None) -> None:
     """Rewrite, in place, each `if` chain of label flow (any line but
     those of Python blocks, screens and the like: _NOT_FLOW_WORDS) a test
     of which names Ren'Py's `_in_replay` as the story runs it, where
@@ -792,7 +863,10 @@ def _fold_runtime(lines: list[str], notes: list[tuple[int, str, str]],
     ``kinds`` each blanked line's index with why (REPLAY_KIND,
     SETTING_KIND). A `menu:` of label flow whose choices each set one
     settled toggle, or one ``answers`` answers, is read as its choice
-    (_fold_menu)."""
+    (_fold_menu); so is the hints file's (``folds``): a chain given an
+    outcome read as that arm (_fold_outcome), a menu's choices setting a
+    version dropped left out, a menu the branch rule reads as its first
+    choice."""
     # The indent of the block that is not label flow the line is in (a
     # label's lines may stand at its own indent, a top-level statement
     # is flow too).
@@ -809,13 +883,18 @@ def _fold_runtime(lines: list[str], notes: list[tuple[int, str, str]],
             outside = None
         word = statement_word(head)
         if outside is None and word == "if" and head.endswith(":") \
+                and folds is not None and k + 1 in folds.outcomes \
+                and _fold_outcome(lines, k, head, indent, notes, kinds,
+                                  folds):
+            continue
+        if outside is None and word == "if" and head.endswith(":") \
                 and _fold_chain(lines, k, head, indent, notes, settled,
                                 kinds):
             continue  # the line is read again as rewritten
         if outside is None and word == "menu" and head.endswith(":") \
                 and _fold_menu(lines, k, head, indent, notes, settled,
                                kinds, (answers or {}).get(k + 1),
-                               assigned):
+                               assigned, folds):
             continue
         if outside is None and head.endswith(":") \
                 and word in _NOT_FLOW_WORDS:
@@ -915,7 +994,8 @@ def _fold_menu(lines: list[str], k: int, line: str, indent: int,
                notes: list[tuple[int, str, str]],
                settled: dict[str, settings.Setting], kinds: dict[int, str],
                answer: str | None,
-               assigned: dict[str, Any] | None = None) -> bool:
+               assigned: dict[str, Any] | None = None,
+               folds: FileFolds | None = None) -> bool:
     """A `menu:` of label flow (no name, no arguments) at index ``k``
     read as the story runs it (docs/plan.md Phase 68 item 12): when the
     hints file answers it (``answer``, a choice's text), or when every
@@ -926,7 +1006,10 @@ def _fold_menu(lines: list[str], k: int, line: str, indent: int,
     blank, its block at the menu's indent), else the menu keeps the
     choices left. An answered choice's own `$ name = literal` lines go
     into ``assigned``: an entry questionnaire's answers are the story's
-    state from its start. Whether it rewrote the menu."""
+    state from its start. The hints file's folds (``folds``) leave out
+    the choices that set a version it drops, and read a menu the branch
+    rule names as its first choice, their lines blank (HINTS_KIND).
+    Whether it rewrote the menu."""
     block, j = _gather_block(lines, k + 1, indent)
     if not block:
         return False
@@ -953,10 +1036,16 @@ def _fold_menu(lines: list[str], k: int, line: str, indent: int,
         return True  # read again with the choices it leaves
     if len(choices) < 2 or line.strip() != "menu:":
         return False
+    kind = SETTING_KIND
+    hinted = _hinted_choices(lines, choices, tests, k, folds) \
+        if answer is None and folds is not None else None
     if answer is not None:
         keep = [c for c, (_h, _s, text) in enumerate(choices)
                 if text == answer]
         why = f"the hints file answers it: {answer}"
+    elif hinted is not None:
+        keep, why, key = hinted
+        kind = HINTS_KIND
     else:
         sets: list[tuple[str, Any]] = []
         for head, stop, _text in choices:
@@ -988,13 +1077,15 @@ def _fold_menu(lines: list[str], k: int, line: str, indent: int,
             c not in keep and _holds_label(lines, head, stop)
             for c, (head, stop, _text) in enumerate(choices)):
         return False
+    if hinted is not None and folds is not None:
+        folds.applied[(key, k + 1)] = (line.strip(), why)
     for c, (head, stop, _text) in enumerate(choices):
         if c in keep:
             continue
         written = strip_comment(lines[head]).strip()
         for m in range(head, stop):
             if strip_comment(lines[m]).strip():
-                kinds[m] = SETTING_KIND
+                kinds[m] = kind
         lines[head:stop] = [""] * (stop - head)
         notes.append((head + 1, written, f"menu choice never taken: {why}; "
                       "its lines left out"))
@@ -1017,7 +1108,7 @@ def _fold_menu(lines: list[str], k: int, line: str, indent: int,
 
         for m in captions:
             # The menu's question goes with its choices.
-            kinds[m] = SETTING_KIND
+            kinds[m] = kind
             lines[m] = ""
         body = [m for m in range(head + 1, stop)
                 if strip_comment(lines[m]).strip()]
@@ -1027,6 +1118,112 @@ def _fold_menu(lines: list[str], k: int, line: str, indent: int,
             for m in range(head + 1, stop):
                 dedent(m, cut)
         notes.append((k + 1, line.strip(), f"menu read in line: {why}"))
+    return True
+
+
+def _choice_sets(lines: list[str], head: int, stop: int
+                 ) -> dict[str, Any]:
+    """What a menu choice's own block sets to a literal (`$ x = 1` at
+    the block's first depth), by name."""
+    out: dict[str, Any] = {}
+    depth = None
+    for m in range(head + 1, stop):
+        content = strip_comment(lines[m])
+        body = content.strip()
+        if not body:
+            continue
+        here = len(content) - len(content.lstrip(" \t"))
+        depth = here if depth is None else depth
+        hit = _ANSWER_SET_RE.fullmatch(body) if here == depth else None
+        if hit is not None:
+            value = settings.literal_text(hit.group(2))
+            if value is not settings.UNSETTLED:
+                out[hit.group(1)] = value
+    return out
+
+
+def _same(a: Any, b: Any) -> bool:
+    return type(a) is type(b) and a == b
+
+
+def _hinted_choices(lines: list[str], choices: list[tuple[int, int, str]],
+                    tests: list[str | None], k: int, folds: FileFolds
+                    ) -> tuple[list[int], str, str] | None:
+    """The choices of the menu at index ``k`` the hints file keeps, why
+    and the hint's key (docs/plan.md Phase 68 item 13): those not setting
+    a version it drops (every name of one of ``folds.dropped`` to its
+    value), else, for a menu the branch rule names whose first choice
+    has no test, the first; None when neither changes the menu."""
+    if folds.dropped:
+        keep: list[int] = []
+        gone: list[str] = []
+        for c, (head, stop, _text) in enumerate(choices):
+            sets = _choice_sets(lines, head, stop)
+            hit = next((v for v in folds.dropped if all(
+                name in sets and _same(sets[name], value)
+                for name, value in v.items())), None)
+            if hit is None:
+                keep.append(c)
+            else:
+                folds.found.add(folds.dropped.index(hit))
+                gone.append(", ".join(f"{n} = {v!r}"
+                                      for n, v in hit.items()))
+        if gone and keep:
+            return keep, ("the hints file drops the version "
+                          + "; ".join(dict.fromkeys(gone))), "versions"
+    if k + 1 in folds.first and tests and tests[0] is None:
+        return [0], ("the hints file's branch rule: its choices show no "
+                     "different pictures"), "branchRule"
+    return None
+
+
+def _fold_outcome(lines: list[str], k: int, line: str, indent: int,
+                  notes: list[tuple[int, str, str]], kinds: dict[int, str],
+                  folds: FileFolds) -> bool:
+    """The `if` chain at index ``k`` read as the arm the hints file's
+    `outcomes` takes (docs/plan.md Phase 68 item 13): the other arms'
+    lines blank (HINTS_KIND), the arm's block read in line. The chain's
+    arms go into ``folds.chains``; a chain whose given line is no arm,
+    or another arm of which holds a label, is left as written. Whether
+    it rewrote the chain."""
+    heads, j = _chain_heads(lines, k + 1, k + 1, line, indent)
+    arms = [n for n, _h in heads]
+    folds.chains[k + 1] = arms
+    take = folds.outcomes[k + 1]
+    if take not in arms:
+        return False
+    spans = [(n - 1, heads[a + 1][0] - 1 if a + 1 < len(heads) else j)
+             for a, (n, _h) in enumerate(heads)]
+    chosen = arms.index(take)
+    if any(a != chosen and _holds_label(lines, *spans[a])
+           for a in range(len(heads))):
+        folds.applied[("outcomes", k + 1)] = (
+            line, "not applied: an arm not taken holds a label")
+        return False
+    why = f"the hints file's outcome: {heads[chosen][1]}"
+    for a, (n, h) in enumerate(heads):
+        if a == chosen:
+            continue
+        start, stop = spans[a]
+        for m in range(start, stop):
+            if strip_comment(lines[m]).strip():
+                kinds[m] = HINTS_KIND
+        lines[start:stop] = [""] * (stop - start)
+        notes.append((n, h, f"if arm never taken: {why}; its lines left "
+                            "out"))
+    start, stop = spans[chosen]
+    lines[start] = ""
+    body = [m for m in range(start + 1, stop)
+            if strip_comment(lines[m]).strip()]
+    if body:
+        first = lines[body[0]]
+        cut = max(len(first) - len(first.lstrip(" \t")) - indent, 0)
+        for m in range(start + 1, stop):
+            text = lines[m]
+            strip = min(cut, len(text) - len(text.lstrip(" \t")))
+            lines[m] = text[strip:]
+    notes.append((take, heads[chosen][1], f"if chain read in line: {why}"))
+    folds.applied[("outcomes", k + 1)] = (line, why)
     return True
 
 
@@ -2133,6 +2330,8 @@ class SayLine:
     blocks: tuple[int, ...] = ()
     replay_only: bool = False
     setting_only: bool = False
+    # Left out by the hints file (docs/plan.md Phase 68 item 13).
+    hinted: bool = False
 
 
 _TRANSITION_CALL_RE = re.compile(
@@ -3689,10 +3888,12 @@ def say_lines(written: list[str], read: list[str], relname: str,
             continue
         blank = k < len(read) and not strip_comment(read[k]).strip()
         setting = blank and (folded or {}).get(k) == SETTING_KIND
+        hinted = blank and (folded or {}).get(k) == HINTS_KIND
         source = f"{relname}:{k + 1}"
         opened = tuple(line for _indent, line in blocks)
         out.extend(SayLine(say_key(source, p), k + 1, label, opened,
-                           blank and not setting, setting)
+                           blank and not setting and not hinted, setting,
+                           hinted)
                    for p in paragraphs)
     return out
 
@@ -5388,7 +5589,8 @@ def parse_file(text: str, relname: str,
                | None = None,
                statement_hook: Any = None,
                settled: dict[str, settings.Setting] | None = None,
-               answers: dict[int, str] | None = None
+               answers: dict[int, str] | None = None,
+               folds: FileFolds | None = None
                ) -> FileParse:
     """Parse one .rpy source; never raises on unknown statements.
     ``creator_statements`` are statement names other files register;
@@ -5401,13 +5603,15 @@ def parse_file(text: str, relname: str,
     StatementHook) asked what each creator-defined statement shows;
     ``settled`` the project's settled settings (kinetic_extract.settings),
     whose chains are read as the story runs them; ``answers`` the menus
-    the hints file answers, by line, each read as its choice."""
+    the hints file answers, by line, each read as its choice, and
+    ``folds`` the hints file's other folds (FileFolds)."""
     result = FileParse(relname=relname,
                        creator_statements=set(creator_statements),
                        statement_hook=statement_hook)
     replay_notes: list[tuple[int, str, str]] = []
     folded: dict[int, str] = {}
-    raw_lines = parser_lines(text, replay_notes, settled, folded, answers)
+    raw_lines = parser_lines(text, replay_notes, settled, folded, answers,
+                             folds=folds)
     result.assignment_scan = _scan_assignments(raw_lines, relname)
     result.attribute_sets = _scan_attribute_sets(raw_lines, relname)
     result.py_defs = _scan_py_defs(raw_lines, relname)
@@ -6118,6 +6322,7 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
                   entry_state: dict[str, Any] | None = None,
                   answers: dict[str, str] | None = None,
                   carried: dict[str, Any] | None = None,
+                  hint_folds: HintFolds | None = None,
                   ) -> tuple[list[tuple[str, FileParse]],
                              dict[str, str], dict[str, str], dict]:
     """Parse the project's script sources in filename order.
@@ -6145,7 +6350,9 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
     answers`, by source) reads those menus as the choice answered
     (_fold_menu). ``carried`` is what an earlier build of the game left
     (end_state): each variable this project reads but never sets starts
-    at that value.
+    at that value. ``hint_folds`` (HintFolds) folds the hints file's
+    outcomes, dropped versions and branch rule into the lines, and
+    gathers what it found and did (docs/plan.md Phase 68 item 13).
 
     Returns ``(parses, image_defs, characters, sources)`` where ``parses``
     is the per-file parse list (the decompiled entries carry a
@@ -6156,7 +6363,8 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
     (script members read from ``.rpa`` archives), ``rpaIgnoredTwins``
     (archive members skipped, with the reason: the key exists loose or in
     an earlier archive, or a ``.rpy`` has the same path), and
-    ``rpaFailed`` (archives whose index could not be read). The story
+    ``rpaFailed`` (archives whose index could not be read), and
+    ``unknownState`` (``entry_state`` names no script mentions). The story
     walk does not follow this order: kinetic_extract.flow reads the
     parses from `label start` (file-name order only without one).
     """
@@ -6198,6 +6406,12 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
                 sources["rpaScripts"].append(rel)
         texts.append((rel, text))
     state = dict(entry_state or {})
+    # The entry state's names no script mentions (the hints file names a
+    # variable the project does not have; hints.check refuses them).
+    sources["unknownState"] = [
+        name for name in state
+        if not any(re.search(rf"(?<![\w.]){re.escape(name)}(?![\w])", t)
+                   for _r, t in texts)]
     if carried:
         written = {name for _r, t in texts
                    for pair in _WRITTEN_NAME_RE.findall(t)
@@ -6222,6 +6436,14 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
     creator = set().union(*(creator_statement_names(t) for _r, t in texts))
     # An `if` chain's variable may be set in any file.
     lines_of = [(rel, parser_lines(text)) for rel, text in texts]
+    if hint_folds is not None and hint_folds.branch_rule:
+        # The menus the branch rule reads as their first choice, by the
+        # pictures their choices show (docs/plan.md Phase 68 item 13).
+        for rel, first in alike_menus(lines_of).items():
+            hint_folds.for_file(rel).first = first
+
+    def folds_of(rel: str) -> FileFolds | None:
+        return hint_folds.for_file(rel) if hint_folds is not None else None
     # The gallery's copies of scenes, and the settings settled to one
     # value (docs/plan.md Phase 68 item 12), before the chains are read.
     gallery = gallery_labels(lines_of)
@@ -6238,7 +6460,8 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
                   for source in choice_lines(lines, rel)),
         lambda: label_graph(lines_of))
     for rel, lines in lines_of:
-        _fold_runtime(lines, [], settled, {}, answered.get(rel))
+        _fold_runtime(lines, [], settled, {}, answered.get(rel),
+                      folds=folds_of(rel))
     variables = conditions.by_variable(
         [a for rel, lines in lines_of
          for a in _scan_assignments(lines, rel)])
@@ -6263,7 +6486,7 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
     for rel, text in texts:
         parsed = parse_file(text, rel, creator, variables, function_refs,
                             screens, statement_hook, settled,
-                            answered.get(rel))
+                            answered.get(rel), folds_of(rel))
         parsed.settled = settled
         parsed.gallery_labels = gallery
         for name, (actions, uses) in list(parsed.screens.items()):
@@ -6279,6 +6502,115 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
         kinds.update(parsed.character_kinds)
     characters.update(kind_names(characters, kinds))
     return parses, image_defs, characters, sources
+
+
+# Statements that change the picture (the branch rule, docs/plan.md
+# Phase 68 item 13), and the words after which a `show` names no more of
+# its picture.
+_PICTURE_WORDS = frozenset({"scene", "show", "hide"})
+_PICTURE_STOPS = frozenset({"at", "with", "as", "behind", "onlayer",
+                            "zorder"})
+_LITERAL_FLOW_RE = re.compile(r"(jump|call)\s+([A-Za-z_][\w.]*)\s*(?:\(|$|\s)")
+
+
+def _picture(head: str) -> str | None:
+    """The picture a `scene`, `show` or `hide` statement changes (its
+    word and the image's name), else None (`show screen` and `show text`
+    show no picture of the story's)."""
+    word = statement_word(head)
+    if word not in _PICTURE_WORDS:
+        return None
+    rest = head[len(word):].strip().rstrip(":").split()
+    if word != "scene" and rest and rest[0] in ("screen", "text"):
+        return None
+    name: list[str] = []
+    for part in rest:
+        if part in _PICTURE_STOPS:
+            break
+        name.append(part)
+    return " ".join([word, *name])
+
+
+def _alike_mark(head: str) -> str | None:
+    """What a statement adds to a menu choice's look for the branch rule
+    (alike_menus): the picture it changes (_picture), or a one-line `$`
+    statement as written, spaces left out (a value set differently
+    leads to different pictures later)."""
+    got = _picture(head)
+    if got is not None:
+        return got
+    if head.startswith("$"):
+        return "$" + re.sub(r"\s+", "", head[1:])
+    return None
+
+
+def alike_menus(lines_of: list[tuple[str, list[str]]]
+                ) -> dict[str, set[int]]:
+    """The `menu:` lines of label flow, by file, whose choices show no
+    different pictures (the hints file's branch rule, docs/plan.md Phase
+    68 item 13): each choice's pictures are the `scene`, `show` and
+    `hide` statements of its block and those of the labels its block
+    jumps to or calls by name, up to their first `jump` or `return`. A
+    menu whose choices set values differently (their one-line `$`
+    statements) is no such menu: what it sets shows later."""
+    bodies: dict[str, list[str]] = {}
+    for _rel, lines in lines_of:
+        for k, raw in enumerate(lines):
+            head = strip_comment(raw).strip()
+            if statement_word(head) != "label" or not head.endswith(":"):
+                continue
+            name = head[len("label"):].strip()[:-1].split("(")[0].strip()
+            indent = len(raw) - len(raw.lstrip(" \t"))
+            block, _j = _gather_block(lines, k + 1, indent)
+            base = block[0][2] if block else 0
+            out: list[str] = []
+            for _n, text, depth in block:
+                if depth == base and statement_word(text) in ("jump",
+                                                              "return"):
+                    break
+                got = _alike_mark(text)
+                if got is not None:
+                    out.append(got)
+            bodies.setdefault(name, out)
+    found: dict[str, set[int]] = {}
+    for rel, lines in lines_of:
+        outside: int | None = None
+        for k, raw in enumerate(lines):
+            content = strip_comment(raw)
+            head = content.strip()
+            if not head:
+                continue
+            indent = len(content) - len(content.lstrip(" \t"))
+            if outside is not None and indent <= outside:
+                outside = None
+            word = statement_word(head)
+            if outside is None and head.endswith(":") \
+                    and word in _NOT_FLOW_WORDS:
+                outside = indent
+                continue
+            if outside is not None or head != "menu:":
+                continue
+            block, _j = _gather_block(lines, k + 1, indent)
+            if not block:
+                continue
+            base = block[0][2]
+            shown: list[set[str]] = []
+            for lineno, text, depth in block:
+                if depth == base:
+                    if _menu_line(text).kind == "choice":
+                        shown.append(set())
+                    continue
+                if not shown:
+                    continue
+                got = _alike_mark(text)
+                if got is not None:
+                    shown[-1].add(got)
+                m = _LITERAL_FLOW_RE.match(text)
+                if m is not None and m.group(2) != "expression":
+                    shown[-1].update(bodies.get(m.group(2), []))
+            if len(shown) >= 2 and all(one == shown[0] for one in shown):
+                found.setdefault(rel, set()).add(k + 1)
+    return found
 
 
 # A name a script sets (`x =`, `x +=`, `default x =`, `SetVariable("x"`):

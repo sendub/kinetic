@@ -62,10 +62,14 @@ LOSING_OUTCOME = "losing outcome"
 SETTING = "setting"
 GALLERY_COPY = "gallery copy"
 SAVE_MIGRATION = "save migration"
+# A line the hints file leaves out: a scene dropped, an outcome not
+# taken, a version dropped, a choice the branch rule does not take
+# (docs/plan.md Phase 68 item 13).
+HINTS = "hints"
 DEAD_CODE = "dead code"
 DROPPED_KINDS = (GRIND, EMPTY_VISIT, REFUSAL, REPEAT, OTHER_ORDER,
-                 LOSING_OUTCOME, SETTING, GALLERY_COPY, SAVE_MIGRATION,
-                 DEAD_CODE)
+                 LOSING_OUTCOME, SETTING, HINTS, GALLERY_COPY,
+                 SAVE_MIGRATION, DEAD_CODE)
 
 # Why the walk stopped short of a line, in the order reports list them.
 SCREEN_ACTION = "screen action"
@@ -270,6 +274,9 @@ def _class_one(coverage: Coverage, say: SayLine, at: int,
         return
     if say.replay_only:
         _drop(coverage, GALLERY_COPY, file, (key, at))
+        return
+    if say.hinted:
+        _drop(coverage, HINTS, file, (key, at))
         return
     if say.setting_only:
         # An arm a settled setting rules out (kinetic_extract.settings,

@@ -47,6 +47,24 @@ older converter is unchanged):
   state and its questionnaire's answers from the hints file
   (`entry.state`, `entry.answers`) (docs/extracting.md, "Several
   episodes, one game").
+- **The hints file** (`kinetic extract --hints FILE`) fixes what the
+  converter guesses wrong in a free-roam or episodic game, each key
+  where the converter decides it: a variable's class (`classes`),
+  chains played one at a time or a scene held back until another
+  (`interleave`), a scene it left out kept after the round its gate
+  first holds in, or one it played dropped (`scenes`), a roll's or
+  minigame's outcome (`outcomes`), the prompt and labels of a decision
+  it made itself (`decisions`), versions of a global switch left out
+  (`versions`), the framework adapter (`adapter`), a menu whose choices
+  show no different pictures read as its first (`branchRule`, opt-in),
+  and which earlier build a later one goes on from (`entry.from`). A
+  later question can follow an earlier `if` chain's decision too
+  (`entry.follows`). Each name is checked before the run: an unknown
+  key, scene, variable, version or adapter stops it, named (exit 2),
+  and no key gives a full scene order. The build ledger's `hints` and
+  `settings` records, and `kinetic report`, say what each hint did and
+  how many lines each setting hid (docs/extracting.md, "Free-roam
+  games: the hints file").
 - Rolls, random pools and minigames come out as the outcome that moves
   the story on. A roll or a minigame whose losing outcome plays it
   again (a dice roll before a guard, an exam started over at a wrong

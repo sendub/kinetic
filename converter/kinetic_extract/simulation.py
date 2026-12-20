@@ -217,6 +217,20 @@ class Sim:
         # offered that reads otherwise than any taken is the reader's.
         self.outs_offered: set[tuple[Any, ...]] = set()
         self.outs_taken: set[tuple[Any, ...]] = set()
+        # The hints file's (docs/plan.md Phase 68 item 13; hints.
+        # WorldHints): chains one at a time, scenes kept and dropped (by
+        # their say keys), pins.
+        wh = getattr(hub.prog, "hints", None)
+        self.wh = wh
+        self.by_chain = wh is not None and wh.by == "chain"
+        self.keep = wh.keep_keys() if wh is not None else frozenset()
+        self.dropped = wh.drop_keys() if wh is not None else frozenset()
+        self.pins = list(wh.pins) if wh is not None else []
+        self.pins_off = False
+        # One chain at a time: the button whose step played last.
+        self.current: int | None = None
+        # How often each pinned scene was held back.
+        self.holds: Counter = Counter()
 
     # -- states -------------------------------------------------------
 
@@ -310,8 +324,32 @@ class Sim:
                 out.add(("menu", ref[1].source))
         return out
 
+    def held(self, v: Visit) -> bool:
+        """Whether a pin holds the visit back: it shows a pinned scene
+        whose earlier scene has not played yet (hints)."""
+        if self.pins_off:
+            return False
+        says = set(v.run.says)
+        return any(keys & says and after and not after & self.placed
+                   for _s, keys, _a, after in self.pins)
+
+    def kept(self, v: Visit) -> bool:
+        """A visit the simulation would leave (a refusal, an empty visit,
+        a repeat) showing a line of a scene the hints file keeps, not
+        yet shown."""
+        return bool(self.keep) and getattr(v, "cat", "") != "out" \
+            and bool(set(v.run.says) & self.keep - self.placed) \
+            and not set(v.run.says) & self.dropped and not self.held(v)
+
     def new(self, v: Visit, state: dict[str, Any]) -> bool:
         if getattr(v, "cat", "") not in ("step", "grind", "wait", "move"):
+            return False
+        if self.dropped and set(v.run.says) & self.dropped:
+            # A scene the hints file drops: passed, never shown.
+            return False
+        if self.pins and self.held(v):
+            self.holds.update(scene for scene, keys, _a, _k in self.pins
+                              if keys & set(v.run.says))
             return False
         if not self.content(v) - self.placed:
             return False
@@ -323,15 +361,20 @@ class Sim:
         return True
 
     def choose(self, visits: list[Visit]) -> Visit:
-        """The button played least lately, then the first on screen."""
+        """The button played least lately, then the first on screen; one
+        chain at a time (the hints file), the one played most lately."""
+        if self.by_chain:
+            return min(visits, key=lambda v: (
+                -self.last.get(v.button.index, -1), v.button.index))
         return min(visits, key=lambda v: (self.last.get(v.button.index, -1),
                                           v.button.index))
 
-    def search(self, state: dict[str, Any], goal: str
-               ) -> list[Visit] | None:
+    def search(self, state: dict[str, Any], goal: str,
+               only: int | None = None) -> list[Visit] | None:
         """The shortest run of visits from ``state`` to one showing
         something new (``goal`` "new", that visit last) or to a state
-        offering a way out ("out")."""
+        offering a way out ("out"); with ``only``, to that button's next
+        new visit, passing no visit that shows something new."""
         seen = {self.key(state)}
         frontier: deque[tuple[dict[str, Any], list[Visit]]] = deque(
             [(state, [])])
@@ -340,7 +383,8 @@ class Sim:
             opts = self.options(s)
             if path:
                 if goal == "new":
-                    fresh = [v for v in opts if self.new(v, s)]
+                    fresh = [v for v in opts if self.new(v, s)
+                             and (only is None or v.button.index == only)]
                     if fresh:
                         return path + [self.choose(fresh)]
                 elif any(v.cat == "out" for v in opts):
@@ -349,6 +393,8 @@ class Sim:
                 continue
             for v in opts:
                 if v.cat not in ("step", "grind", "wait", "move"):
+                    continue
+                if only is not None and self.new(v, s):
                     continue
                 k = self.key(v.after)
                 if k in seen:
@@ -369,6 +415,8 @@ class Sim:
         self.placed |= self.content(v)
         self.turn += 1
         self.last[v.button.index] = self.turn
+        if v.cat == "step":
+            self.current = v.button.index
         if v.cat == "grind":
             self.grind_day[v.button.index] = self.clock_of(state)
         if v.cat == "wait":
@@ -429,7 +477,16 @@ class Sim:
         # (the hub's own lines before its screen) shows nothing new.
         self.placed |= shows(arrival)
         self._run(state, refs)
-        if self.offered - self.placed or self.outs_offered - self.outs_taken:
+        if self.wh is not None:
+            if self.by_chain:
+                self.wh.note("interleave", {"hub": hub.label,
+                                            "by": "chain"})
+            for scene, _keys, after, _k in self.pins:
+                if self.holds[scene]:
+                    self.wh.note("interleave", {
+                        "hub": hub.label, "pin": scene, "after": after})
+        if self.offered - self.placed - self.dropped \
+                or self.outs_offered - self.outs_taken:
             # Order only reorders: a pick that leaves another's scenes
             # unplayed is the reader's (a pool), read by state instead
             # (hubs.unfold).
@@ -441,9 +498,29 @@ class Sim:
         hub = self.hub
         while True:
             opts = self.on_way(self.options(state))
+            if self.by_chain and self.current is not None and not any(
+                    v.button.index == self.current and self.new(v, state)
+                    for v in opts):
+                # One chain at a time (the hints file): the chain played
+                # last goes on, the clock moved for it, while it can.
+                path = self.search(state, "new", self.current)
+                if path:
+                    for v in path[:-1]:
+                        self.on_way(self.options(state))
+                        state = self.pass_(v)
+                    self.on_way(self.options(state))
+                    state = self.play(path[-1], state, refs)
+                    continue
             fresh = [v for v in opts if self.new(v, state)]
             if fresh:
                 state = self.play(self.choose(fresh), state, refs)
+                continue
+            kept = [v for v in opts if self.kept(v)]
+            if kept:
+                # A scene the hints file keeps (a refusal, an empty
+                # visit): played where the story has nothing newer to
+                # play, as the game offers it.
+                state = self.play(self.choose(kept), state, refs)
                 continue
             path = self.search(state, "new")
             if path is None and self.resources and not self.met:
@@ -459,6 +536,18 @@ class Sim:
                 self.on_way(self.options(state))
                 state = self.play(path[-1], state, refs)
                 continue
+            if self.pins and not self.pins_off:
+                # A pin whose earlier scene never plays: held no longer,
+                # so its scene is not lost (noted in the ledger).
+                self.pins_off = True
+                if any(self.new(v, state) for v in opts) \
+                        or self.search(state, "new") is not None:
+                    if self.wh is not None:
+                        self.wh.note("interleave", {
+                            "hub": self.hub.label, "pins": "released: an "
+                            "earlier scene never played before them"})
+                    continue
+                self.pins_off = False
             outs = [v for v in opts if v.cat == "out"]
             if not outs:
                 path = self.search(state, "out")

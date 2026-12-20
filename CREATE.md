@@ -756,6 +756,12 @@ Ren'Py runs the story in and what Ren'Py draws:
   already tells) and a label only a `Replay` reaches are dropped as
   `gallery copy`; `label after_load` as `save migration`
   (docs/extracting.md, "Settings, galleries and save migration").
+- **The hints file.** Where the converter guesses wrong about a
+  free-roam game, `--hints FILE` says what holds: a variable's class,
+  chains one at a time or a scene held back, a scene kept or dropped, a
+  roll's outcome, a decision's words, versions of a switch left out
+  (Several episodes, one game, below, has an example;
+  docs/extracting.md, "Free-roam games: the hints file").
 - **Choices made on a screen.** A `call screen` whose buttons
   (`imagebutton`, `textbutton`, `button`, an imagemap's `hotspot`) each
   `Return` a literal, followed directly by an `if` chain on `_return`,
@@ -1211,11 +1217,25 @@ kinetic extract ~/games/RainyDay/Ep1 ~/games/RainyDay/Ep2 \
 The question and decision are the two menus' sources, as `kinetic
 report` and the build ledger name them; `"choices"` maps each of the
 question's choices to the decision's when they are not in the same
-order. An episode converted alone takes its starting state and its
-questionnaire's answers from the same file (`entry.state`,
-`entry.answers`).
+order. Either may be an `if` chain the converter made a decision of,
+by its `if` line. An episode converted alone takes its starting state
+and its questionnaire's answers from the same file (`entry.state`,
+`entry.answers`), and a later episode that goes on from an earlier one
+than the episode before it names it (`"from": {"ep3": "ep1"}`).
 
-Reference: docs/extracting.md, "Several episodes, one game".
+The same file fixes what the converter guesses wrong in a free-roam
+game: a variable's class (`classes`), chains played one at a time or a
+scene held back (`interleave`), a scene it left out kept or one it
+played dropped (`scenes`), a roll's outcome (`outcomes`), the words of
+a decision it made itself (`decisions`), versions of a switch left out
+(`versions`), and menus whose choices show the same pictures read as
+their first (`branchRule`). It never gives a full scene order. Each
+name it gives is checked first: an unknown one stops the run with its
+name. `kinetic report` lists what each setting hid and what each hint
+did.
+
+Reference: docs/extracting.md, "Several episodes, one game" and
+"Free-roam games: the hints file".
 
 ### Converting again for a new episode: keeping the ids
 

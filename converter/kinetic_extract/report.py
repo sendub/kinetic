@@ -192,6 +192,18 @@ the `--json` object:
   screen's `timer` and `text` lines, which are not converted
   (`notConverted`; `[]` for a folder without a ledger or such menus).
   The text report lists them only when there are any.
+- `settings`: each setting the converter settled (docs/plan.md Phase
+  68 items 12 and 13; docs/extracting.md, "Settings, galleries and save
+  migration"), from the build ledger's `settings`: its `name`, `value`,
+  `kind` and `why`, the say lines it hid (`hid`) and the first 20
+  places it changed (`places`: `source`, `statement`, `what`); `[]` for
+  a folder without a ledger or settings. The text report names each
+  setting's first five places.
+- `hints`: the build ledger's `hints` (docs/extracting.md, "Free-roam
+  games: the hints file"): the keys the hints file gave (`keys`), the
+  adapter and interleaving in force and what the run did with each key
+  (`applied`); None for a run without a hints file. The text report
+  counts what each key applied to.
 - `scriptCoverage`: where the converter left every say line of the
   game's scripts (docs/plan.md Phase 68 item 5; docs/extracting.md,
   "Coverage of the script"), from the build ledger's `coverage`: the
@@ -1475,6 +1487,32 @@ def timed_choices_section(folder: Path) -> list[dict[str, Any]]:
             for record in _ledger_records(folder, "timedChoices")]
 
 
+# How many places of a setting the text report names.
+SETTING_PLACES_NAMED = 5
+
+
+def settings_section(folder: Path) -> list[dict[str, Any]]:
+    """The build ledger's settings (docs/plan.md Phase 68 items 12 and
+    13): each one's name, value, kind, why and what it hid (the say lines
+    left out for it, ``hid``, and the places it changed, ``places``)."""
+    keys = ("name", "value", "kind", "why", "hid", "places")
+    return [{key: record.get(key) for key in keys}
+            for record in _ledger_records(folder, "settings")]
+
+
+def hints_section(folder: Path) -> dict[str, Any] | None:
+    """The build ledger's `hints` (docs/plan.md Phase 68 item 13): the
+    keys the hints file gave and what the run did with each (None for a
+    run without one)."""
+    try:
+        ledger = json.loads((folder / "build-ledger.json").read_text(
+            encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    record = ledger.get("hints") if isinstance(ledger, dict) else None
+    return record if isinstance(record, dict) else None
+
+
 def script_coverage_section(folder: Path) -> dict[str, Any] | None:
     """Where the converter left every say line of the game's scripts
     (docs/plan.md Phase 68 item 5; docs/extracting.md, "Coverage of the
@@ -1612,6 +1650,8 @@ def build_report(folder: Path) -> dict[str, Any]:
             folder, manifest),
         "timerLoops": timer_loops_section(folder),
         "timedChoices": timed_choices_section(folder),
+        "settings": settings_section(folder),
+        "hints": hints_section(folder),
         "scriptCoverage": script_coverage_section(folder),
         "converterWords": converter_words_section(folder, manifest),
         "interpolations": interpolations_section(folder, manifest),
@@ -1920,6 +1960,13 @@ def format_text(report: dict[str, Any]) -> str:
             add(f"    not converted: {line.get('source')}: "
                 f"{_one_line(line.get('statement') or '')}")
 
+    if report.get("settings"):
+        add("")
+        out.extend(_settings_lines(report["settings"]))
+    if report.get("hints"):
+        add("")
+        out.extend(_hints_lines(report["hints"]))
+
     covered = report.get("scriptCoverage")
     if covered:
         add("")
@@ -1994,6 +2041,41 @@ def format_text(report: dict[str, Any]) -> str:
                 add(f"    pictures replaced: {replaced['replaced']} of "
                     f"{replaced['pictures']}")
     return "\n".join(out) + "\n"
+
+
+def _settings_lines(settings: list[dict[str, Any]]) -> list[str]:
+    """The text report's lines for `settings`: each setting, its value
+    and why, and what it hid, its first places named."""
+    out = [f"Settings: {len(settings)}"]
+    for one in settings:
+        hid = one.get("hid") or 0
+        places = one.get("places") or []
+        out.append(f"  {one.get('name')} = {one.get('value')!r} "
+                   f"({one.get('kind')}: {one.get('why')}): hid "
+                   f"{_plural(hid, 'line')}"
+                   + (f" at {_plural(len(places), 'place')}" if places
+                      else ""))
+        for place in places[:SETTING_PLACES_NAMED]:
+            out.append(f"    {place.get('source')}: {place.get('what')}: "
+                       f"{_one_line(place.get('statement') or '')}")
+        more = len(places) - SETTING_PLACES_NAMED
+        if more > 0:
+            out.append(f"    and {_plural(more, 'place')} more (--json "
+                       "lists the first 20)")
+    return out
+
+
+def _hints_lines(hints: dict[str, Any]) -> list[str]:
+    """The text report's lines for `hints`: the keys given and, per key,
+    how many things the run applied it to."""
+    applied = hints.get("applied") or {}
+    out = [f"Hints file: {', '.join(hints.get('keys') or []) or 'empty'}"]
+    for key in hints.get("keys") or []:
+        records = applied.get(key) or []
+        if records:
+            out.append(f"  {key}: applied {len(records)} "
+                       f"{'time' if len(records) == 1 else 'times'}")
+    return out
 
 
 def _script_coverage_lines(c: dict[str, Any]) -> list[str]:

@@ -522,3 +522,66 @@ def shown_lines(chain: Any, settled: dict[str, Setting],
     if goes_on:
         total += chain.after + reach(chain.after_target, chain.label)
     return total
+
+
+# How many places a setting's ledger record lists.
+PLACES_LISTED = 20
+
+
+def ledger(parses: list[tuple[str, Any]], prefix: str = ""
+           ) -> list[dict[str, Any]]:
+    """The build ledger's `settings` for one project (docs/plan.md Phase
+    68 item 13): each settled setting its chains or menus read, its
+    value, kind and why, and what it hid: the say lines left out for it
+    (``lines``) and the places it changed (``places``: each arm, choice
+    or menu, with what the fold did), by the parse's notes. A line is
+    the setting's when the innermost block holding it is a place a note
+    names that setting (an `elif` or `else` arm counted as its chain's
+    `if`)."""
+    if not parses:
+        return []
+    settled: dict[str, Setting] = getattr(parses[0][1], "settled", None) \
+        or {}
+    if not settled:
+        return []
+    names = sorted(settled, key=len, reverse=True)
+    words = {name: re.compile(rf"(?<![\w.]){re.escape(name)} is ")
+             for name in names}
+    hid: dict[str, dict[str, Any]] = {
+        name: {"lines": 0, "places": []} for name in settled}
+    for _rel, parsed in parses:
+        named: dict[int, list[str]] = {}
+        for report in parsed.reports:
+            reason = report.reason
+            if "setting" not in reason and "disabled" not in reason:
+                continue
+            found = [n for n in names if words[n].search(reason)]
+            if not found:
+                continue
+            line = int(report.source.rsplit(":", 1)[1])
+            named[line] = found
+            for name in found:
+                places = hid[name]["places"]
+                if len(places) < PLACES_LISTED:
+                    places.append({"source": prefix + report.source,
+                                   "statement": report.statement,
+                                   "what": reason.split(":", 1)[0]})
+        heads = getattr(parsed, "arm_heads", {}) or {}
+        for say in parsed.say_lines:
+            if not say.setting_only:
+                continue
+            for block in reversed(say.blocks):
+                found = named.get(block) or named.get(heads.get(block, -1))
+                if found:
+                    for name in found:
+                        hid[name]["lines"] += 1
+                    break
+    out = []
+    for name in sorted(settled):
+        one = settled[name]
+        if not hid[name]["places"] and one.kind == CONSTANT:
+            continue
+        out.append({"name": name, "value": one.value, "kind": one.kind,
+                    "why": one.why, "hid": hid[name]["lines"],
+                    "places": hid[name]["places"]})
+    return out

@@ -2588,33 +2588,12 @@ nor is a screen it shows read as a hub. `label after_load` is dropped as
 `save migration`: a load's repair of an older save, which the reader's
 story never runs.
 
-The hints file, `--hints FILE`, is a JSON object (`kinetic_extract/
-hints.py`; any other key is a usage error, exit 2):
-
-```json
-{
-  "settings": {"persistent.gore": false},
-  "entry": {
-    "state": {"met_guide": true},
-    "answers": {"game/script.rpy:12": "Yes, I helped"},
-    "follows": [{"question": "ep2:game/script.rpy:7",
-                 "decision": "ep1:game/script.rpy:8",
-                 "choices": {"Yes, I helped": "Help the stranger",
-                             "No, I walked on": "Walk on"}}]
-  }
-}
-```
-
-- `settings`: a setting's value by the name a test reads, in place of
-  the one the converter settles.
-- `entry.state`: variables' values as the (first) build starts, in
-  place of their `default`.
-- `entry.answers`: a menu, by its source (`epN:` with several builds),
-  read as the choice whose text is given, the others and the menu's
-  captions dropped as `setting`; what that choice sets (`$ helped =
-  True`) is the story's state from its start (an entry questionnaire).
-- `entry.follows`: a later build's question about an earlier build's
-  choice (Several episodes, one game, below).
+The hints file's `settings` gives a setting's value in place of the one
+the converter settles, and its `entry` the state the story starts in
+(Free-roam games: the hints file, below). The build ledger's `settings`
+record lists each setting settled, its value, why, how many say lines it
+hid (`hid`) and the first 20 places it changed (`places`: source,
+statement, what was done); `kinetic report` prints them (`Settings:`).
 
 ### The scene model
 
@@ -3144,6 +3123,121 @@ values shown in text).
 fixtures/free_roam/ `random_pool` (three tales over three nights, the
 fiddler's tune) and `minigame` (a reel-in bar, its miss lines dropped)
 come out so.
+
+### Free-roam games: the hints file
+
+Where the converter guesses wrong about a game, a hints file tells it
+(docs/plan.md Phase 68 items 12 and 13; `kinetic_extract/hints.py`):
+
+```sh
+.venv/bin/kinetic extract <project> [<project> ...] <out> --hints hints.json
+```
+
+It is a JSON object. Each key changes one thing the converter decides,
+where it decides it; any other key is a usage error naming it (exit 2):
+
+```json
+{
+  "settings": {"persistent.gore": false},
+  "entry": {
+    "state": {"met_guide": true},
+    "answers": {"game/script.rpy:12": "Yes, I helped"},
+    "follows": [{"question": "ep2:game/script.rpy:7",
+                 "decision": "ep1:game/script.rpy:8",
+                 "choices": {"Yes, I helped": "Help the stranger",
+                             "No, I walked on": "Walk on"}}],
+    "from": {"ep3": "ep1"}
+  },
+  "classes": {"turn": "clock", "money": "progress"},
+  "interleave": {"by": "chain",
+                 "pins": [{"scene": "bram_1", "after": "ana_2"}]},
+  "scenes": {"keep": ["cabin_door:89"], "drop": ["cafe"]},
+  "outcomes": {"game/script.rpy:22": "game/script.rpy:24"},
+  "decisions": {"game/script.rpy:41": {
+    "prompt": "Which job today?",
+    "labels": {"Garden work": "Weed the garden"}}},
+  "versions": {"drop": [{"side": "smugglers"}]},
+  "adapter": "screens",
+  "branchRule": "pictures"
+}
+```
+
+Sources are `game/FILE:LINE` as the build ledger writes them, `epN:`
+first with several builds; scene ids are the ledger's `scenes` ids
+(`LABEL` or `LABEL:LINE`, The scene model, above), `epN:` first with
+several builds.
+
+- `settings`: a setting's value by the name a test reads, in place of
+  the one the converter settles (Settings, galleries and save
+  migration, above). A name no test reads is refused.
+- `entry.state`: variables' values as the (first) build starts, in
+  place of their `default`. A name no script mentions is refused.
+- `entry.answers`: a menu, by its source, read as the choice whose text
+  is given, the others and the menu's captions dropped as `setting`;
+  what that choice sets (`$ helped = True`) is the story's state from
+  its start (an entry questionnaire).
+- `entry.follows`: a later build's question about an earlier build's
+  decision (Several episodes, one game, below). Either may be a menu or
+  an `if` chain the walk made a decision of, by its `if` line; an `if`
+  chain's choices are its routes, in order.
+- `entry.from`: which earlier build a later one goes on from (`"ep3":
+  "ep1"`; `null`, from its own defaults), in place of the build just
+  before it. A build that does not exist, or one not earlier, is
+  refused.
+- `classes`: a variable's class where the converter's guess is wrong:
+  `clock`, `progress`, `resource`, `disposition`, `switch`, `random`,
+  `setting` or `cosmetic` (The scene model, above). The ledger's
+  `scenes.variables` gives the class with `the hints file's class (the
+  converter's: ...)`. An unknown variable or class is refused.
+- `interleave.by`: `"chain"` plays a world's chains one at a time, each
+  to its end before the next starts, instead of by story day (`"day"`,
+  the default). A closed set then plays in screen order with no rounds.
+- `interleave.pins`: each `{"scene": ID, "after": ID}` holds a scene
+  back until the other has played. A pin that would leave the run with
+  nothing to play is released (the ledger says so). Pins that order
+  every scene of a world are refused: the file gives no full scene
+  order, nor does any `order` key.
+- `scenes.keep`: a scene the converter leaves out (a refusal, an empty
+  visit, a repeat) is played: in a closed set, after the round in which
+  its gate first holds; by story day, on the first day it can be.
+- `scenes.drop`: a scene the converter plays is left out, its lines
+  dropped as `hints`; what it sets still holds (a chain goes on past
+  it).
+- `outcomes`: a roll's or minigame's `if` chain, by its `if` line, to
+  the arm taken, by that arm's `if`, `elif` or `else` line: the arm is
+  read in line, the others dropped as `hints`. A chain whose other arm
+  holds a label is left as written (reported). A line that is no `if`
+  chain, or an arm of another chain, is refused.
+- `decisions`: a decision the converter makes itself (a hub's round or
+  pick, an `if` chain's decision worded by its condition, a menu with
+  no caption), by its id or the source it is made at, to `{"prompt":
+  TEXT, "labels": {LABEL: TEXT}}`. Only the converter's words change:
+  a game's own caption or choice text stays (the ledger says so), and
+  route ids stay as converted. A key that matches no decision is a
+  warning.
+- `versions.drop`: versions of a global switch (each `{NAME: VALUE}`,
+  the value the choice sets) left out: the choices that set them are
+  dropped with their lines as `hints`, a menu left with one choice is
+  read in line, and the world plays only the versions kept. An
+  unknown variable or value is refused.
+- `adapter`: how the converter reads the game's free-roam framework
+  (`kinetic_extract/adapters.py`): `screens` (the default: screen hubs
+  and dispatchers, as above) or `none` (no world laid out; the walk
+  reads the scripts as written). An unknown adapter is refused, the
+  known ones named.
+- `branchRule`: `"pictures"` reads a menu whose choices show no
+  different pictures (the same `scene` and `show` statements in each
+  choice's block and the labels it jumps to or calls, one level deep)
+  as its first choice, the others dropped as `hints`. Off by default.
+
+Each name the file gives is checked against the parsed projects before
+the walk; the first unknown one stops the run with its name (exit 2).
+The build ledger's `hints` record lists the keys given (`keys`), the
+adapter and interleaving in force, and, per key, what the run did
+(`applied`: each class replaced, scene kept or dropped with its lines
+shown, pin held or released, outcome, menu folded and decision
+renamed). `kinetic report` prints the keys and how often each applied
+(`Hints file:`), after the settings.
 
 ### Which path to follow first
 
@@ -3709,13 +3803,15 @@ then the output folder.
   and episode 2's items follow episode 1's in one manifest. Each
   episode's decisions stay within it, but for these (docs/plan.md
   Phase 68 item 12):
-  - Each build starts from where the one before it ends: a variable a
+  - Each build starts from where the one before it ends (or the
+    earlier one the hints file names, `entry.from`): a variable a
     build reads and never sets (no `default`, no `=`) starts at the
     value the build before it sets it to, when that build sets it to
     one literal only. A build's own `default` holds, as in the game.
   - A later build's question about an earlier build's choice ("Did you
     help the stranger?") follows that decision when the hints file
     maps it (`entry.follows`: the two menus' sources, `epN:` included,
+    either of them an `if` chain the walk made a decision of,
     and which choices of the question stand for which of the decision;
     without `choices`, the same order): with Play all routes off it
     shows no choice and plays the route of the earlier pick. A question
@@ -3724,7 +3820,7 @@ then the output folder.
   - A build converted alone asks its entry questionnaire as a decision
     at the start, unless the hints file answers it (`entry.answers`)
     or gives the state the earlier builds leave (`entry.state`):
-    Settings, galleries and save migration, above.
+    Free-roam games: the hints file, above.
 - Ids: every item, decision and route reference from project N gets
   the prefix `epN-` (`ep2-bg-room-008`, `ep2-menu-start-37`), so ids
   are unique and the same on every re-run with the same order. Saved

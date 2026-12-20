@@ -1698,6 +1698,9 @@ class _Prog:
     # item 8): a value the reader picked (``READER_FED``) is played once
     # per value where the story brings it one of several ways (item 10).
     classes: dict[str, str] = field(default_factory=dict)
+    # The hints file's for the worlds (hints.WorldHints, docs/plan.md
+    # Phase 68 item 13), None without one.
+    hints: Any = None
     _worlds: dict[str, frozenset[str]] | None = None
     _sites: list[Any] | None = None
     _preds: dict[str, set[str | None]] | None = None
@@ -3449,11 +3452,40 @@ class _Hub:
                 s = v.after
             seqs[button.index] = seq
 
+        wh = getattr(self.prog, "hints", None)
+        keep = wh.keep_keys() if wh is not None else frozenset()
+        dropped = wh.drop_keys() if wh is not None else frozenset()
+        # The scenes the hints file keeps (a refusal), each played after
+        # the round in which its gate first holds (docs/plan.md Phase 68
+        # item 13): round -> its visits.
+        kept: dict[int, list[Visit]] = {}
+
+        def keep_after(r: int, s: dict[str, Any], shown: set[str]
+                       ) -> dict[str, Any]:
+            while keep:
+                opts = self.options(s)
+                self.note(s, opts)
+                v = next((o for o in opts if o.kind == "idle"
+                          and set(o.run.says) & keep - shown), None)
+                if v is None:
+                    return s
+                kept.setdefault(r, []).append(v)
+                shown |= set(v.run.says)
+                # The story goes on through it: what follows is later.
+                self.edges.setdefault(self.key(s), set()).add(
+                    self.key(v.after))
+                s = v.after
+            return s
+
         def rounds(order: list[Button]) -> tuple[dict, dict] | None:
             s = s0
             got: dict[tuple[int, int], Visit] = {}
             done = {b.index: 0 for b in items}
+            shown: set[str] = set()
+            kept.clear()
             for r in range(max(len(q) for q in seqs.values())):
+                if r:
+                    s = keep_after(r - 1, s, shown)
                 for button in order:
                     if r >= len(seqs[button.index]):
                         continue
@@ -3473,8 +3505,10 @@ class _Hub:
                     got[(button.index, r)] = v
                     done[button.index] += 1
                     s = v.after
+            s = keep_after(max(len(q) for q in seqs.values()) - 1, s, shown)
             return got, s
 
+        backward = rounds(list(reversed(items)))
         forward = rounds(items)
         if forward is None:
             return None
@@ -3484,7 +3518,6 @@ class _Hub:
         if any(v.kind == "productive" for v in last) \
                 or not any(v.kind == "out" for v in last):
             return None
-        backward = rounds(list(reversed(items)))
         same = backward is not None \
             and _frozen(backward[1]) == _frozen(end) \
             and all(backward[0][k].key() == v.key() for k, v in got.items()) \
@@ -3492,20 +3525,49 @@ class _Hub:
                     for b in items for r in range(len(seqs[b.index])))
         tail = self.node(end, frozenset())
         count = max(len(q) for q in seqs.values())
+
+        def shown(v: Visit) -> bool:
+            # A scene the hints file drops: its round passes it.
+            return not set(v.run.says) & dropped
+
+        def after_round(r: int, tail: str) -> str:
+            for v in reversed(kept.get(r, [])):
+                self.unshown(v.run)
+                tail = self.consed(v.run.refs + [("jump", tail)])
+            return tail
+
+        if same and wh is not None and wh.by == "chain":
+            # One chain at a time (the hints file): each item's scenes in
+            # turn, in screen order.
+            self.layout = "order"
+            wh.note("interleave", {"hub": self.label, "by": "chain"})
+            for r in reversed(range(count)):
+                tail = after_round(r, tail)
+            for button in reversed(items):
+                for v in reversed(seqs[button.index]):
+                    if shown(v):
+                        tail = self.consed(v.run.refs + [("jump", tail)])
+            return tail
         if not same:
             # The order shows in the lines or what the scenes set: one
             # order, screen order round by round.
             self.layout = "order"
             for r in reversed(range(count)):
+                tail = after_round(r, tail)
                 for button in reversed(items):
-                    if (button.index, r) in got:
+                    if (button.index, r) in got \
+                            and shown(got[(button.index, r)]):
                         tail = self.consed(got[(button.index, r)].run.refs
                                            + [("jump", tail)])
             return tail
         self.layout = "rounds"
         for r in reversed(range(count)):
+            tail = after_round(r, tail)
             members = [got[(b.index, r)] for b in items
-                       if (b.index, r) in got]
+                       if (b.index, r) in got
+                       and shown(got[(b.index, r)])]
+            if not members:
+                continue
             entries = [(v, self.consed(v.run.refs + [("jump", tail)]))
                        for v in members]
             if len(entries) == 1:
@@ -4838,8 +4900,8 @@ _AUTO_RETRY = ("a pick leaves another's scenes unplayed: a choice, not an "
 
 
 def unfold(parses: list[tuple[str, FileParse]],
-           base: str | None = None, model: Any = None
-           ) -> list[dict[str, Any]]:
+           base: str | None = None, model: Any = None,
+           hints: Any = None) -> list[dict[str, Any]]:
     """Lay out every literal screen hub of the project, and every screen
     choice of ways out the story never comes back to (the module's
     docstring); each one's ledger record, laid out or kept and why.
@@ -4847,7 +4909,9 @@ def unfold(parses: list[tuple[str, FileParse]],
     its computed names' labels and variables' classes; a hub whose
     values hold the clock, or whose states run on with no end, and a
     dispatcher looping with no screen, are played by story day
-    (kinetic_extract.simulation, item 9)."""
+    (kinetic_extract.simulation, item 9). ``hints`` the hints file's for
+    the worlds (hints.WorldHints, item 13): chains one at a time, pins,
+    scenes kept and dropped, versions dropped."""
     records: list[dict[str, Any]] = []
     tried: set[str] = set()
     by_file = {parsed.relname: parsed for _rel, parsed in parses}
@@ -4883,6 +4947,7 @@ def unfold(parses: list[tuple[str, FileParse]],
             prog = _program(parses, computed,
                             classes if model is not None else None)
             prog.classes = classes
+            prog.hints = hints
             candidates = prog.sites()
         todo = [c for c in candidates if c.event.source not in tried]
         if not todo:
@@ -5087,7 +5152,7 @@ def unfold(parses: list[tuple[str, FileParse]],
         parses[f][1].hubs.append(record)
         records.append(record)
     records += _dispatchers(parses, dispatchers, laid_regions, computed,
-                            classes, gates, by_file)
+                            classes, gates, by_file, hints)
     return records
 
 
@@ -5124,7 +5189,8 @@ def _dispatchers(parses: list[tuple[str, FileParse]], labels: list[str],
                  laid: set[str], computed: dict[str, list[str]],
                  classes: dict[str, str],
                  gates: dict[str, list[tuple[int, str, str | None]]],
-                 by_file: dict[str, FileParse]) -> list[dict[str, Any]]:
+                 by_file: dict[str, FileParse], hints: Any = None
+                 ) -> list[dict[str, Any]]:
     """Each dispatcher label the story loops through with no screen (the
     scene model's, docs/plan.md Phase 68 item 8), played by story day
     (kinetic_extract.simulation.run_dispatcher, item 9); its ledger
@@ -5141,6 +5207,7 @@ def _dispatchers(parses: list[tuple[str, FileParse]], labels: list[str],
             # Read again only once a layout has changed the scripts.
             prog = _program(parses, computed, classes)
             prog.classes = classes
+            prog.hints = hints
             waits = {site.label for site in prog.sites()}
         if label not in prog.labels:
             continue
