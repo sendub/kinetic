@@ -14620,7 +14620,59 @@ truthful: an unchecked box means nothing was accepted.
       Hub-stage time rises 626.9 -> 657.6 s over the corpus; the larger
       per-game swings matched other users' load (one game timed back to
       back 156, 57, 67, 61 s).
-- [ ] The corpus pass (item 16).
+- [x] The corpus pass (item 16). The 45 free-roam and partly free-roam
+      corpus games converted at 10bfabe3 with scripts only and
+      placeholder media (one file per extension, no archive lookup),
+      each validated and walked with `kinetic check` (WebKit,
+      `--no-media-check`, 30-minute cap; `--steps 3000` past about
+      100,000 items), the 63 linear entries measured for coverage only.
+      Coverage, share of say lines, item 5's baseline -> now: free-roam
+      (34 games, 1,660,179 lines) placed 63.9 -> 64.7%, dropped 0.2 ->
+      11.1%, unreached 35.8 -> 24.2%; partly (11, 174,014) 90.7 -> 90.9,
+      0.1 -> 0.1, 9.2 -> 9.0; linear (63, 1,172,694) 67.7 -> 71.1, 0.1
+      -> 6.5, 32.2 -> 22.4. Most unreached lines left the count as
+      gallery copies (dropped 177,057 free-roam, 74,211 linear), not by
+      being placed; leads 16b and 16c find most of those are scenes.
+      Worlds laid out 43 and kept 3,698 over the 45 games. `kinetic
+      validate` 0 problems in every game; no stuck player or console
+      error; check exit 0 in 37 games, 3 in four (items nothing reaches,
+      matching their `unreachable` warnings), 1 in one (a route's visit
+      refused at a pause item), and three walks hit the 30-minute cap
+      still going. The hook builds with `"adapter": "hooks"` place the
+      same lines as by default (the world kept or placing under 1% of
+      the as-written lines). Defeated forms, ranked by the lines walking
+      their labels places (upper bounds): looping menus that fall
+      through once used up, about 133,000 over nine builds (item 16b);
+      `config.label_overrides` and screen- or string-named labels
+      classed gallery copies, 110,033 and 11,358 (item 16c); hub ways
+      the scripts name (run-time room registration, `for`-loop doors, a
+      move action class, a quest framework's `label=`, JSON data rooms)
+      95,900 over eight games, and event objects 47,549 in one (item
+      16e); a day list run by `renpy.call`, 56,091; an attribute plus
+      suffix in weighted random events, 18,326; `"name_{}".format(var)`
+      chapter jumps, 13,574 (item 16d); ATL image strings counted as say
+      lines, about 19,800 false (item 16f, with the two check faults).
+      Not items: `if` chains on several or unknown values (about 45,500
+      non-linear, no single scope); the item 15c hook forms (at most
+      24,700 lines, order rather than lines); the item 15d leads
+      (pictures and sound only, no lines); a calendar engine of Python
+      objects (8,997 lines with no order the script states), which with
+      the attribute-suffix events, code-built map buttons and the hook
+      engine is the new docs/future.md entry "Recording the games static
+      reading cannot order". Decisions taken: games over 100,000 items
+      and the hook builds walked 3,000 steps; a baseline entry gone from
+      the corpus left out and one with no baseline listed apart; pair
+      builds estimated from their measured twin. The orchestrator's
+      brief told the subagent to delete the Data drive's shared work
+      folder whole, and it deleted two other sessions' caches and venv
+      there; later briefs delete only their own subfolder. Orchestrator:
+      future.md entry read and scanned against corpus title words, none
+      met; no converter change in this item.
+- [ ] Looping menus that fall through once used up (item 16b).
+- [ ] `config.label_overrides` and the gallery-copy rule (item 16c).
+- [ ] Computed names read statically (item 16d).
+- [ ] Hub ways the static reader can open (item 16e).
+- [ ] Corpus pass faults (item 16f).
 - [ ] Fixtures and docs (item 17).
 - [ ] Phase-closer (Phase 68): full suites through `npm run
       verify:full`; VERSION 1.23.0, the CHANGELOG dated, tag v1.23.0,

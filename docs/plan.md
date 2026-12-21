@@ -8543,6 +8543,46 @@ The orchestrator's choices, within those decisions:
     class against item 5's baseline, with no game named. Games still defeated,
     and why, become leads (items of this phase) or a docs/future.md entry
     (recording, for a game static analysis cannot read).
+16b. Looping menus that fall through once used up (lead of item 16). A menu
+     whose every choice is guarded by a flag or by `menu: set x` and jumps back
+     to the menu goes on to the statement after it once no choice is left; the
+     walk stops there instead. Read the fall-through as the way on. Measured in
+     item 16 at about 133,000 lines over nine builds, almost all of the linear
+     class. Tests: a synthetic project with a browser walk; coverage and the
+     yardstick before and after.
+16c. `config.label_overrides` and the gallery-copy rule (leads of item 16).
+     Honour `config.label_overrides` (a label redirected to another), and class
+     a label as a gallery copy only when its original is reached: labels named
+     only by screens or by a list of strings, whose originals the walk does not
+     reach, are scenes, not copies. Measured in item 16 at about 110,000 lines
+     in one game and 11,000 in another, most of them now dropped as gallery
+     copies. Tests: synthetic projects with a browser walk; coverage before and
+     after.
+16d. Computed names read statically (leads of item 16): a list of `{'label':
+     ...}` entries run in turn by `renpy.call(lbl)` (a day list), a call naming
+     an object's attribute plus a fixed suffix (weighted random events, laid
+     out as item 11's once-each random pool), and chapter jumps by
+     `"name_{}".format(var)` over the values the script gives. Measured in item
+     16 at about 56,000, 18,000 and 13,600 lines. Tests: a synthetic project
+     per form with a browser walk; coverage before and after.
+16e. Hub ways the static reader can open (leads of item 16): rooms registered
+     at run time by a call naming a label, doors and buttons made in a `for`
+     loop over a literal list or a class's instances, a custom move action
+     class naming a place, a quest or scheduler framework's `label=` arguments,
+     rooms read from a JSON data file, and event objects (`define X =
+     Event(location=, label=, ...)`) run by a helper's jump. Work in the order
+     that places the most lines, judged by the yardstick and coverage; a form
+     that places nothing after measuring is not built. Measured in item 16 at
+     about 96,000 lines over eight games for the ways and 47,500 in one game
+     for the event objects. Tests: a synthetic project per form with a browser
+     walk.
+16f. Corpus pass faults (leads of item 16): quoted image names inside a `scene
+     X:` or `show X:` ATL block counted as say lines (about 19,800 false
+     unreached lines); items the converter writes that nothing reaches
+     (`kinetic check` exit 3 in four games, matching their `unreachable`
+     validate warnings); and `kinetic check` refusing to open a route's visit
+     at a pause item ("folder's player does not support starting at an item"
+     with a current player). Tests: a regression test per fault.
 17. Fixtures and docs. `fixtures/renpy_demo` or a new demo gains a small
     free-roam layer converted in the golden; CREATE.md ("Converting a Ren'Py
     project": free-roam games, the hints file, reading the coverage),
@@ -8554,17 +8594,19 @@ The orchestrator's choices, within those decisions:
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 7c -> 8
 -> 9 -> 9b -> 9c -> 10 -> 10b -> 14 -> 14b -> 14c -> 14d -> 11 -> 12 -> 13 ->
-15 -> 15c -> 15d -> 15b -> 16 -> 17 -> 18, serial: items 1 to 4 are the agent's
-fixes, which need nothing the phase builds; items 7 to 15 change the
-converter's walk and layout in the same files, and item 16 measures them all.
-Item 14 moved ahead of item 11 on 2026-12-18: items 9 to 10b passed their tests
-but played almost no further corpus world, each stopping at the next form the
-converter does not read, and item 14 reads the forms that hold most of them
-back. From item 14 on, items 14, 11, 12 and 15 are judged by real worlds
-played: `tools/hub_yardstick.py` (built in item 14) runs the hub stage over
-every corpus game, scripts only, and counts the worlds laid out with their
-lines placed and the worlds kept, per kept reason. Each item's evidence note
-gives the counts before and after; when an item plays no further world, what
-stops them becomes the next item of the phase, worked before the items after
-it. Items 15c and 15d were added on 2026-12-20: item 15 read the hook engine
-but laid out no world, and the game's text and pictures do not come through.
+15 -> 15c -> 15d -> 15b -> 16 -> 16b -> 16c -> 16d -> 16e -> 16f -> 17 -> 18,
+serial: items 1 to 4 are the agent's fixes, which need nothing the phase
+builds; items 7 to 15 change the converter's walk and layout in the same files,
+and item 16 measures them all. Item 14 moved ahead of item 11 on 2026-12-18:
+items 9 to 10b passed their tests but played almost no further corpus world,
+each stopping at the next form the converter does not read, and item 14 reads
+the forms that hold most of them back. From item 14 on, items 14, 11, 12 and 15
+are judged by real worlds played: `tools/hub_yardstick.py` (built in item 14)
+runs the hub stage over every corpus game, scripts only, and counts the worlds
+laid out with their lines placed and the worlds kept, per kept reason. Each
+item's evidence note gives the counts before and after; when an item plays no
+further world, what stops them becomes the next item of the phase, worked
+before the items after it. Items 15c and 15d were added on 2026-12-20: item 15
+read the hook engine but laid out no world, and the game's text and pictures do
+not come through. Items 16b to 16f were added on 2026-12-21 from item 16's
+corpus pass, in the order of the lines each would place.

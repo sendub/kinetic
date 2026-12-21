@@ -474,6 +474,50 @@ To settle:
 - Whether `--json`'s `stopsWithNoLine` keeps every stop with a kind
   field, or splits the same way as the text.
 
+## Recording the games static reading cannot order (maybe, 2026-12-21)
+
+Phase 68's corpus pass (item 16) converted the corpus's 45 free-roam
+and partly free-roam games with scripts only. Most of what stays
+unreached is in forms a reader of the scripts can follow (new items of
+the phase). In a few games the order of the scenes lives in Python
+objects the converter does not run, and walking the scenes' labels one
+by one places their lines with no order the script states:
+
+- A calendar engine of Python objects: places are objects whose linked
+  places a `for` loop draws as buttons, each character's next scene is
+  an attribute the game sets as it runs (`person.date_label = "..."`),
+  and functions pick the day's events. One game: 9,302 of its 9,435
+  say lines unreached; walking its 106 scene labels as extra entries
+  places 8,997 of them.
+- Weighted random events picked from a character object's attribute
+  and the player's stats (`call expression person.key +
+  "_suffix"`). Two builds of one game: 30,264 and 32,106 lines
+  unreached; walking the 313 labels such calls can name places 18,326
+  more in one build. A once-each random pool (Phase 68 item 11) could
+  place them without an order the game would give.
+- Map buttons the game's own code builds (739 worlds kept in one game).
+  Walking the 164 labels behind its kept worlds places 5,545 more
+  lines; 6,072 stay in blocks the walk does not read.
+- The run-time hook engine (Phase 68 item 15): with the hints file's
+  `"adapter": "hooks"`, a build's world places 672 lines where the
+  scripts read as written place 68,936 of 72,625, so the converter
+  reads them as written; the engine's own day loop decides the order.
+
+Recording (docs/free-roam/approaches.md, "B. Recording") would run the
+game's bundled engine headless with a click and menu policy and
+convert the trace into the same scene list static reading writes.
+
+To settle:
+
+- Whether so few games justify it, and which: the pass found no game
+  whose lines need it, only an order.
+- The policy: which button or menu choice the recording takes at each
+  stop, how many runs, and how runs that differ are merged.
+- Running a game's own Python: a sandbox, the Ren'Py versions to
+  launch, stand-ins for custom screens, and the time a run may take.
+- Whether a recording replaces static reading for a whole game or for
+  one world, and how the ledger and `kinetic report` show it.
+
 ## Not wanted
 
 - Supporting web hosts, such as itch.io (the user, 2026-11-14,
