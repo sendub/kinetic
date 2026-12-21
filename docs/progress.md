@@ -14531,7 +14531,62 @@ truthful: an unchecked box means nothing was accepted.
       Disk: `.tmp/hf-home` (13 GB voice model) moved to the Data drive's
       ai folder and linked back, the system volume having fallen to 5 GB
       free from other users' jobs.
-- [ ] The hook engine game's words and pictures (item 15d).
+- [x] The hook engine game's words and pictures (item 15d). Built:
+      `text_dictionary.py` detects a say override registered as the
+      empty statement whose execute passes `what` through a function
+      indexing a store dict loaded by `json.loads(renpy.file(...))` with
+      a literal columns dict, and `py_reading.py`, a small static
+      interpreter running none of the game, applies that lookup to say
+      lines, choice captions (through the choice screen's lookup),
+      speaker names and `define`/`$` values; the language is English
+      when the columns name it, else `config.language`, else the
+      script's column; other columns with text and a known name become
+      translations (`--language-map None=TAG` for the script's own), and
+      a tl/ language's own strings win over the dictionary's.
+      `statement_reading.py` reads creator statements the hook declines
+      from their `register_statement` definitions: picture (file by the
+      game's name patterns, transition from its code), sound, video,
+      sequence, stop, nothing, or unread with why; the hook gains
+      `pause`, `stop` and `video` events; summary lines and the ledger's
+      `textDictionary` and `statementReadings`. Decisions taken: choices
+      and names count as read on any hit and are rewritten only when the
+      text changes; a value becomes `__("...")` (`_("...")` for a
+      `config.` setting) so the strings table translates it; a wrapped
+      `Character` name becomes `_("English")`; a statement with no
+      definition stays reported plainly; a sequence may call only
+      pauses, other statements, hide, clear, stop and checks of its
+      arguments, and a screen given a value disqualifies it (a chat
+      statement in another corpus game read as bare waits otherwise);
+      the video statement's sound argument is ignored. Measured, scripts
+      only with placeholder media, builds 008-013: English share of
+      placed lines 0.1/9.5/9.3/8.2/4.4/4.2% ->
+      81.6/94.8/94.9/95.6/93.2/93.7% (008's rest mostly condition
+      captions and punctuation); items with a picture 340 -> 5,317 ...
+      5,733 -> 27,900; creator statements still reported 7,146 -> 57 ...
+      200,975 -> 88,409, nearly all pictures whose files a later build
+      lacks; exact text matches with the hand conversion 394 -> 8,398
+      ... 12,213 -> 143,275, same picture in a sample of 200 0-4 ->
+      89-151 (008 not checkable). The sibling game 014's dictionary goes
+      through `config.say_menu_text_filter` and is not detected; its
+      pictures 20 -> 7,870. A full `kinetic extract` of 008: exit 0 in
+      60 s, de, es and zh-Hans translations from the dictionary,
+      `validate --strict` 0 problems and 108 translation warnings,
+      `check --steps 300` exit 0 with no Cyrillic text. Leads for item
+      16: the `say_menu_text_filter` form, music statements whose
+      execute a factory builds, statements whose subject is a variable
+      (549 in 011), the overlay statement building its picture's name,
+      the video statement's separate sound track. Subagent: the new and
+      changed test modules fail at HEAD (collection), and 7 of 11
+      dictionary tests with only the modules copied onto HEAD; `--half
+      rest` 4073, `--half browser` 1110; yardstick over 119 games
+      changes only this series' placed counts. Orchestrator: `--half
+      rest` 4073 passed 1 skipped; walks, statement hook and marker
+      tests 166 passed; yardstick `--one` at HEAD and in the tree on
+      games 004 and 008-014: say lines equal, placed 004 equal and +5,
+      +370, +254, +211, +443, +113, +2 as the subagent reported, parse
+      10-45% longer and the walk faster, so each build's total time
+      falls (e.g. 263 -> 233 s); diff scanned against corpus title
+      words, only generic words met.
 - [ ] Static-reading leads after items 11, 12 and 15 (item 15b, leads
       of item 14d).
 - [ ] The corpus pass (item 16).

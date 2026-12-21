@@ -1408,6 +1408,7 @@ def _walk_state(parses: list[tuple[str, FileParse]]) -> list[Any]:
     keys = ("skip_reason", "stat_choice", "follow_first",
             "follow_first_miss", "follow_first_join")
     return [(parsed, list(parsed.reports), list(parsed.hook_converted),
+             list(parsed.read_converted),
              copy.deepcopy(parsed.timer_loops),
              [(record, {key: copy.deepcopy(getattr(record, key))
                         for key in keys}) for record in parsed.menus])
@@ -1416,9 +1417,10 @@ def _walk_state(parses: list[tuple[str, FileParse]]) -> list[Any]:
 
 def _put_back(state: list[Any]) -> None:
     """The parses as _walk_state found them."""
-    for parsed, reports, hooks, loops, records in state:
+    for parsed, reports, hooks, read, loops, records in state:
         parsed.reports[:] = reports
         parsed.hook_converted[:] = hooks
+        parsed.read_converted[:] = read
         parsed.timer_loops.clear()
         parsed.timer_loops.update(loops)
         for record, values in records:
@@ -5396,6 +5398,9 @@ def follow_labels(parses: list[tuple[str, FileParse]],
         parsed.hook_converted[:] = [
             (source, counts) for source, counts in parsed.hook_converted
             if not in_unreached_label(source)]
+        parsed.read_converted[:] = [
+            entry for entry in parsed.read_converted
+            if not in_unreached_label(entry[0])]
         for menu in parsed.menus:
             if in_unreached_label(menu.source):
                 menu.skip_reason = reason

@@ -40,7 +40,13 @@ in-process with the converter's trust.
     "PATH"`` (channel ``sound`` by default);
   - ``{"kind": "clear", "box": BOX}``: the box's next line starts a new
     run, as ``nvl clear`` does for ``nvl`` (and across menus as it
-    does), for a statement that empties a phone's screen.
+    does), for a statement that empties a phone's screen;
+  - ``{"kind": "stop", "channel": NAME}``: ``stop NAME``;
+  - ``{"kind": "pause", "seconds": N}``: ``pause N``, or without
+    ``seconds`` ``pause``, a wait for a click (docs/plan.md Phase 68 item
+    15d);
+  - ``{"kind": "video", "file": PATH}``: the video played full screen,
+    as a ``movie`` statement plays it.
 
   A return of another shape, or a hook that raises, is reported with
   the statement (HOOK_FAILED: the problem or the exception on one line)
@@ -92,6 +98,9 @@ _KEYS = {
     "hide": {"kind", "image", "with"},
     "sound": {"kind", "file", "channel"},
     "clear": {"kind", "box"},
+    "pause": {"kind", "seconds"},
+    "stop": {"kind", "channel"},
+    "video": {"kind", "file"},
 }
 # A bubble's file in a placeholder shape, so a box is checked against the
 # schema's `box` before its pictures are shipped.
@@ -148,7 +157,22 @@ class Hide:
     with_: str | None = None
 
 
-Event = Line | Show | Hide | Sound | Clear
+@dataclass(frozen=True)
+class Pause:
+    """A wait: for a click (``seconds`` None), or a hold of ``seconds``,
+    as ``pause`` and ``pause N`` make."""
+
+    seconds: float | None = None
+
+
+@dataclass(frozen=True)
+class Video:
+    """A video played full screen, as the ``movie`` statement's file."""
+
+    file: str
+
+
+Event = Line | Show | Hide | Sound | Clear | Pause | Video
 
 
 @dataclass
@@ -319,8 +343,8 @@ def _check(k: int, event: Any, boxes: frozenset[str]) -> Event | str:
         return f"{at} is {type(event).__name__}, not a dict"
     kind = event.get("kind")
     if kind not in _KEYS:
-        return (f"{at}: kind {kind!r} is not line, show, hide, sound or "
-                "clear")
+        return (f"{at}: kind {kind!r} is not line, show, hide, sound, "
+                "stop, video, pause or clear")
     unknown = sorted(set(event) - _KEYS[kind], key=str)
     if unknown:
         return f"{at}: unknown key {unknown[0]!r} for a {kind}"
@@ -387,10 +411,22 @@ def _check(k: int, event: Any, boxes: frozenset[str]) -> Event | str:
             if box is None:
                 raise ValueError(f"{at}: a clear needs a box")
             return Clear(box)
+        if kind == "pause":
+            seconds = event.get("seconds")
+            if seconds is not None and (
+                    isinstance(seconds, bool)
+                    or not isinstance(seconds, (int, float))
+                    or not seconds > 0):
+                raise ValueError(f"{at}: seconds must be a number above 0")
+            return Pause(None if seconds is None else float(seconds))
+        if kind == "video":
+            return Video(text_field("file", True))
         channel = event.get("channel", "sound")
         if not isinstance(channel, str) or not _CHANNEL_RE.fullmatch(channel):
             raise ValueError(f"{at}: channel {channel!r} is not a channel "
                              "name")
+        if kind == "stop":
+            return Sound(f"stop {channel}")
         return Sound(f"play {channel} {_quoted(text_field('file', True))}")
     except ValueError as exc:
         return str(exc)

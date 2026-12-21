@@ -1462,8 +1462,11 @@ unread value, and the `source` line).
 A game may define statements of its own with
 `renpy.register_statement` (often a phone chat: `chat anna "See you at
 eight"`). The converter matches their names before dialogue, as Ren'Py
-does, but cannot know what one shows, so it reports each
-(`creator-defined statement: not converted`). The converting agent
+does. Those whose definition says what they show (a picture, a wait,
+music, a sound or a video) it reads from the game's own code
+(Creator-defined statements read from their definitions, below); the
+rest it reports (`creator-defined statement: not converted`, or with
+why their definition was not read). The converting agent
 says what they show once, in a Python module passed with
 `--statement-hook MODULE:FUNC` (docs/plan.md Phase 64 item 12;
 `kinetic_extract/statement_hooks.py`). fixtures/renpy_demo registers a
@@ -1499,8 +1502,10 @@ statements: the statement hook", walks through one for a phone chat.
     translation's `"game/tl/german/script.rpy"`);
   - `language`: `None` for the game's script, the language's tag
     (`"de"`) for a translation.
-- **The return.** `None` leaves the statement reported as without a
-  hook. A list of events turns it into what they describe, where it
+- **The return.** `None` leaves the statement as without a hook: read
+  from its definition when the converter can, else reported. The hook
+  is asked first, so it can say what a statement the converter reads
+  wrongly shows. A list of events turns it into what they describe, where it
   stands; `[]` shows nothing and is not reported. Each event is a dict
   with `kind`:
   - `{"kind": "line", "text": "See you at eight", "speaker": "a",
@@ -1530,6 +1535,31 @@ statements: the statement hook", walks through one for a phone chat.
   - `{"kind": "clear", "box": "phone"}`: the box's next line starts a new
     run, as `nvl clear` does for `nvl`, before a menu and across one as
     it does; for a statement that empties the phone's screen.
+  - `{"kind": "stop", "channel": "music"}`: `stop music`.
+  - `{"kind": "pause", "seconds": 1.5}`: `pause 1.5`, a hold that moves
+    on by itself; without `seconds`, `pause`, a wait for a click.
+  - `{"kind": "video", "file": "video/intro.webm"}`: the video played
+    full screen, as a `movie` statement plays it (Finding a script's
+    files, below).
+
+  A game's statement that shows a picture by a number or a name
+  (`pic 1042`, `bg beach_night`) the converter usually reads itself;
+  where it does not (the picture's name comes from a table, a variable
+  or a screen), the hook maps it in a few lines, for example:
+
+  ```python
+  def hook(statement):
+      if statement["name"] == "pic":
+          number, *code = statement["text"].split()
+          event = {"kind": "show", "scene": True,
+                   "file": f"images/pics/{PICTURES[number]}.jpg"}
+          if code:
+              event["with"] = {"d": "dissolve", "f": "fade"}[code[0]]
+          return [event]
+      if statement["name"] == "hold":
+          return [{"kind": "pause", "seconds": float(statement["text"])}]
+      return None    # the rest read from their definitions
+  ```
 
   Any other shape (an unknown `kind` or key, a box the module does not
   define, a `side` without a `box`, a speaker that is no variable's
@@ -1579,7 +1609,8 @@ statements: the statement hook", walks through one for a phone chat.
 
 The summary says what the hook did (`statement hook: 40 statements
 converted (38 lines, 2 pictures, 1 sound); 3 left reported (2 declined,
-1 failed)`, and a line per language, `statement hook de: 40 statements
+1 failed)`, a declined statement the converter read from its definition
+counted there and not here, and a line per language, `statement hook de: 40 statements
 translated (38 lines), 0 declined, 0 failed, 0 not matching their
 base`), counting the statements in labels the walk reaches. The
 ledger's `statementHook` holds `hook` (as given) and `hookSha256` (the
@@ -1588,6 +1619,152 @@ sha256 of its file, as a decoder hook's), `converted`, `lines`,
 `boxes` (the module's boxes in the manifest) and, with translations,
 `translations`: per tag `statements`, `lines`, `declined`, `failed`,
 `mismatched` and up to five `failures`.
+
+### Creator-defined statements read from their definitions
+
+Many games register statements of their own for their pictures, waits
+and sound (`slide 3 d`, `wait`, `tune stop`), used thousands of times.
+The converter reads each one's definition from the game's code
+(docs/plan.md Phase 68 item 15d; `kinetic_extract/statement_reading.py`),
+running none of it, and turns the statements whose definitions it can
+read into what Ren'Py's own statements make. The statement hook (above)
+is asked first; a statement it declines, or every statement without a
+hook, is read so.
+
+- **Its arguments** come from its parse function, run over the
+  statement's text with a stand-in for Ren'Py's lexer
+  (`simple_expression`, `string`, `word`, `rest`, `float`, ...): the
+  first value it returns is the statement's subject, a later one the
+  transition when its execute function runs one.
+- **What it does** is read from its execute function and the game
+  functions that calls, four deep (other statements' execute functions
+  left out), in this order:
+  - a **video** when they make a `Movie`: the subject is the video's
+    file;
+  - a **picture** when they show a value (`renpy.show_screen` with an
+    argument after the screen's name, `renpy.show`, `Image`): the
+    picture's file is found from the subject through the names those
+    functions build around one value (`"img_" + str(n)`,
+    `"images/slides/" + name + ".png"`, the game's own lookups first,
+    the execute function's last) and the subject itself, among the
+    game's files, loose or archived (a name with no folder or extension
+    matches a file's name without its extension in any folder, as a
+    game's own index of its files does); it is shown as the scene's
+    picture (`scene expression "FILE"`), with the transition the
+    statement's code names through a literal dict in the execute
+    function (`{"d": dissolve, "f": fade}`) or as written (`pic 3
+    Dissolve(0.4)`). A function that builds a name from its argument
+    with more after it than an extension (`name + "_glow.png"`) shows
+    another picture than it names: not read;
+  - a **sound** when they play one (`renpy.music.play`, `renpy.play`,
+    `renpy.sound.play`), on the call's literal `channel` (else `music`
+    or `sound` as Ren'Py's), its file found the same way, `loop`,
+    `fadein` and `fadeout` as the call gives them literally; a subject
+    the execute function compares to a literal before it stops the
+    channel (`if name == "stop":`) is that `stop`;
+  - a **sequence** when the execute function itself waits
+    (`renpy.pause()`, a wait for a click; `renpy.pause(N)` of a number,
+    or of the statement's own seconds, a hold) or runs other
+    statements' execute functions with literal arguments (a fade to
+    black that stops the music, shows a black picture and holds): each
+    in the order written, so long as it calls nothing else but what
+    hides, clears, stops or checks its arguments (a statement that posts
+    a message through the game's own objects and then waits is no
+    plain wait, and stays reported);
+  - a **stop** when it stops a literal channel and plays nothing;
+  - **nothing** when it only sets variables, hides screens or sets
+    volumes: the statement shows nothing and is not reported.
+
+  Anything else stays reported, with why: `creator-defined statement:
+  its execute function does something the converter does not read: not
+  converted`, `... no picture file for '1042': not converted` (a
+  picture the game's build does not hold), `... it builds a picture's
+  name from its argument: not converted`, `... its argument is no name
+  or file it reads: not converted` (an expression such as
+  `random.choice(sounds)`). A statement whose definition is not in the
+  scripts is reported as before.
+- **Where reading is not enough**, the statement hook maps the
+  statement (its `show`, `sound`, `stop`, `pause` and `video` events,
+  above).
+
+The summary has one line (`creator-defined statements read from their
+definitions: 6 converted (4 pictures, 2 sounds, 2 waits, 0 videos), 1
+left reported`, the fixture's), counting the statements the
+walk reaches. The ledger's `statementReadings` holds, per statement
+name, `kind` (video, picture, sound, sequence, stop, nothing or unread),
+`converted`, the `pictures`, `sounds`, `waits` and `videos` they made,
+and `reported`: each why with its count, the name or file it names
+written `X`.
+
+### A say statement that looks lines up in a dictionary
+
+Some games replace Ren'Py's say statement with their own
+(`renpy.register_statement("", parse=P, execute=E)`) and, at run time,
+look each line up in a JSON file with a column per language: the script
+is written in one language, and the game shows the column of the
+player's. Read as written, the converted story would show the script's
+language. The converter reads the game's own code instead (docs/plan.md
+Phase 68 item 15d; `kinetic_extract/text_dictionary.py`), running none
+of it; fixtures/text_dictionary is a small game written so, in German
+with English and French columns.
+
+- **Found** when the say statement's execute function calls, in turn, a
+  function that subscripts a store the game loads from a JSON file
+  (`book = json.loads(renpy.file("book.json").read())`, directly or
+  through a variable holding the read), with the column taken from a
+  literal dict of language names (`cols = {None: 0, "english": 1,
+  "french": 2}`, `book[key][cols[language]]`). A dictionary the game's
+  files do not hold, or that is not JSON, is reported in the summary
+  and the ledger (`notRead`) and the scripts are read as written.
+- **The game's language**: English when the columns name it (the game
+  shows the player's preference, English by default), else the game's
+  `config.language` when the columns name it, else the script's own
+  column (`None`). The manifest's `language` is the base language as
+  always (`--base-language`).
+- **Each line** is read by running the game's parse and execute
+  functions over it with a stand-in interpreter: that language as
+  `_preferences.language`, the file's name as `renpy.get_filename_line`
+  gives it (a key that names the file), and the game's variables carried
+  from line to line of a file (a speaker remembered for the next line's
+  key). What the execute function hands `renpy.say` is the line's text
+  when the dictionary had its key, after whatever the game does to it
+  (sentence breaks, `%` doubled); a line the dictionary lacks is kept as
+  written and counted. A function that fills `[name]` fields from
+  `globals()` is taken as giving its text back: the converter fills them
+  (Variables in text, below). Python 2 code (`print "x"`,
+  `d.has_key(k)`) is read too.
+- **Choices** follow the same lookup when the game's `choice` screen
+  calls a looking-up function on a caption, **speakers' names** when its
+  `say` screen calls one on the speaker's name, and **values** set from a
+  looking-up function's call on a literal (`$ boat = phrase("Möwe")`,
+  `define config.name = phrase("...")`) always: such a value becomes
+  `__("Gull")` (a setting `_("...")`), so each language's value fills
+  its lines.
+- **The scripts are rewritten** with the text found, line for line,
+  before anything reads them: the say statement's string, the choice's,
+  the Character's name and the value's literal, so everything after (the
+  walk, `--previous`, `kinetic report`) reads the game's words.
+- **Other columns** become the game's translations (Translations,
+  below): each column with a text in it whose name is a language name
+  (`french` is `fr`; `--language-map NAME=TAG` gives one, and the
+  script's own column as `None=TAG`), unless the game's `tl/` folder has
+  that language's dialogue (a `tl/` language with only `strings` blocks
+  takes the dictionary's lines, its own strings winning over the
+  dictionary's). Each walked line's text in that column is read the
+  same way, and the choices', names' and values' texts go in the
+  language's strings table. `--no-translations` reads none.
+
+The summary has one line (`text dictionary phrasebook.json: 7 of 7
+say lines read in english (0 with words not in it, 0 unreadable), 2 of
+2 choices, 2 of 2 names, 2 of 2 values; translations: french as fr`,
+the fixture's). The ledger's
+`textDictionary` holds `file`, `store`, `columns`, `sayStatement`,
+`lookups`, `choiceLookup`, `nameLookup`, `language`, the counts
+(`sayLines`, `linesRead`, `linesNotInDictionary` and of those
+`linesNotInDictionaryWithWords`, `linesUnreadable`, `choices`,
+`choicesRead`, `names`, `namesRead`, `values`, `valuesRead`) and
+`translations` (column name to tag; `translationsSkipped` with why);
+one object, or one per project with its number.
 
 ### Custom text tags
 
@@ -8015,6 +8192,15 @@ archives. kinetic-extract reads them by default (docs/plan.md Phase 56
 items 9 and 9b) and writes one language file per language, `lang/<tag>.json` and its `lang/<tag>.js`, in the format of
 docs/content-format.md, "Translations"; `--no-translations` leaves them
 out. The code is `converter/kinetic_extract/translations.py`.
+
+A game whose own say statement looks its lines up in a JSON dictionary
+of languages has its translations there instead: its other columns are
+read as languages the same way (A say statement that looks lines up in
+a dictionary, above), one language file each, unless `tl/` has the
+language's dialogue too. The summary names such a language's file
+(`fr (phrasebook.json): ...`) where a `tl/` one names its folder, and
+both for a `tl/` language of strings only (`nl (tl/dutch, book.json):
+...`).
 
 What is read, per language:
 

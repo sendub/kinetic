@@ -1766,7 +1766,10 @@ def summary_lines(stats: dict[str, LanguageStats], written: list[str],
     for tag in sorted(stats):
         s = stats[tag]
         lines.append(
-            f"  {tag} (tl/{', tl/'.join(s.folders)}): dialogue blocks "
+            # A text dictionary's language (text_dictionary) names its
+            # file, a tl/ language its folders.
+            f"  {tag} ({', '.join(f if f.endswith('.json') else 'tl/' + f
+                                  for f in s.folders)}): dialogue blocks "
             f"{s.blocks}: matched to items {s.matched} (by comment only "
             f"{s.by_comment}), kept as stale {s.kept_stale}, lines not in "
             f"the story {s.not_converted}, "

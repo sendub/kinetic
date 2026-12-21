@@ -138,7 +138,8 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__, adapters, assets, chance, conditions
-from . import hook_engine
+from . import hook_engine, statement_reading, text_dictionary
+from .interpolation import percent_join
 from . import hints as hints_mod
 from . import previous_ids
 from . import screen_choices
@@ -179,9 +180,10 @@ from .schema_copy import LANG_SCHEMA_REF, SCHEMA_REF, write_schema_copy
 from .selftest import ensure_ready
 from .timeline import (ItemRecord, TimelineResult, build_timeline,
                        sounding_records)
-from .translations import (EXAMPLES_MAX, ProjectTranslations,
-                           language_files,
-                           language_map_option, read_project, summary_lines)
+from .translations import (EXAMPLES_MAX, LanguageStats, ProjectTranslations,
+                           language_files, language_map_option,
+                           language_tag, norm_key, read_project,
+                           summary_lines)
 from .version import add_version_option
 
 SIMPLIFICATIONS = [
@@ -697,6 +699,147 @@ def ship_bubble_pictures(bubbles: list[tuple[str, str, ItemRecord]],
     return shipped, media
 
 
+def _dictionary_translations(project: ProjectTranslations,
+                             sources: dict[str, Any], records: list[Any],
+                             overrides: dict[str, str] | None,
+                             base: str) -> None:
+    """A text dictionary's other columns (docs/plan.md Phase 68 item 15d)
+    as the project's translations, added to ``project`` for the
+    languages its tl/ folder does not have, and for one whose tl/ folder
+    has no dialogue (only the interface's strings): there the
+    dictionary gives the lines and its strings fill those tl/ lacks."""
+    for entry in sources.get("textDictionary") or []:
+        found = entry.get("_found")
+        if found is None:
+            continue
+        others, skipped = text_dictionary.other_languages(
+            found, overrides, base, language_tag)
+        others = {name: tag for name, tag in others.items()
+                  if tag not in project.stats
+                  or project.stats[tag].blocks == 0}
+        read = text_dictionary.project_translations(
+            found, records, others, skipped, LanguageStats,
+            ProjectTranslations, percent_join, norm_key)
+        for tag, stats in read.stats.items():
+            had = project.stats.get(tag)
+            if had is not None:
+                # The dictionary's lines are all the dialogue the
+                # language has; tl/'s own strings win over its.
+                for name in ("blocks", "matched", "unmatched", "incomplete",
+                             "same_as_base"):
+                    setattr(had, name, getattr(stats, name))
+                had.folders = had.folders + stats.folders
+                read.strings[tag] = {**read.strings.get(tag, {}),
+                                     **project.strings.get(tag, {})}
+                had.string_pairs = len(read.strings[tag])
+                stats = had
+            project.stats[tag] = stats
+        project.strings.update(read.strings)
+        project.skipped += read.skipped
+
+
+def text_dictionary_record(sources: dict[str, Any]
+                           ) -> dict[str, Any] | list[dict[str, Any]] | None:
+    """The ledger's ``textDictionary`` (docs/extracting.md, "A say
+    statement that looks lines up in a dictionary"): one object, or one
+    per project with its number; None without a dictionary."""
+    records = []
+    for entry in sources.get("textDictionary") or []:
+        found = entry.get("_found")
+        record = (text_dictionary.ledger(found) if found is not None
+                  else {"notRead": entry.get("notRead")})
+        if "project" in entry:
+            record = {"project": entry["project"], **record}
+        records.append(record)
+    if not records:
+        return None
+    return records[0] if len(records) == 1 and "project" not in records[0] \
+        else records
+
+
+def text_dictionary_summary(record: Any) -> list[str]:
+    """The summary's lines on a text dictionary."""
+    lines = []
+    for r in record if isinstance(record, list) else [record]:
+        at = f"ep{r['project']}: " if "project" in r else ""
+        if "notRead" in r:
+            lines.append(f"{at}text dictionary: not read: {r['notRead']}")
+            continue
+        language = r["language"]
+        lines.append(
+            f"{at}text dictionary {r['file']}: {r['linesRead']} of "
+            f"{r['sayLines']} say lines read in {language} "
+            f"({r['linesNotInDictionaryWithWords']} with words not in it, "
+            f"{r['linesUnreadable']} unreadable), {r['choicesRead']} of "
+            f"{r['choices']} choices, {r['namesRead']} of {r['names']} "
+            f"names, {r['valuesRead']} of {r['values']} values"
+            + (f"; translations: "
+               + ", ".join(f"{k} as {v}"
+                           for k, v in r["translations"].items())
+               if r.get("translations") else ""))
+    return lines
+
+
+def statement_readings_record(sources: dict[str, Any],
+                              parses: list[tuple[str, FileParse]],
+                              reports: list[Report]) -> dict[str, Any] | None:
+    """The ledger's ``statementReadings`` (docs/extracting.md,
+    "Creator-defined statements read from their definitions"): per
+    statement name what its definition reads as, the statements the
+    walk reaches converted, with their pictures, sounds, waits and
+    videos, and those reported by why. None when the project registers
+    no statement read so."""
+    readings = [entry["_readings"] for entry in
+                sources.get("statementReadings") or []
+                if entry.get("_readings") is not None]
+    if not readings:
+        return None
+    kinds: dict[str, str] = {}
+    names: set[str] = set()
+    for r in readings:
+        names |= set(r.regs)
+        for name in r.regs:
+            if r.kind(name).kind != "absent":
+                kinds.setdefault(name, r.kind(name).kind)
+    out: dict[str, dict[str, Any]] = {}
+
+    def entry(name: str) -> dict[str, Any]:
+        return out.setdefault(name, {
+            "kind": kinds.get(name, "unread"), "converted": 0,
+            "pictures": 0, "sounds": 0, "waits": 0, "videos": 0,
+            "reported": {}})
+
+    for _rel, parsed in parses:
+        for _source, name, counts in parsed.read_converted:
+            e = entry(name)
+            e["converted"] += 1
+            for key in ("pictures", "sounds", "waits", "videos"):
+                e[key] += counts[key]
+    for rep in reports:
+        why = statement_reading.reason_why(rep.reason)
+        if why is None:
+            continue
+        name, _rest = statement_hooks.split_statement(rep.statement, names)
+        if name not in kinds:
+            continue
+        reported = entry(name)["reported"]
+        reported[why] = reported.get(why, 0) + 1
+    return {name: out[name] for name in sorted(out)}
+
+
+def statement_readings_summary(record: dict[str, Any]) -> list[str]:
+    """The summary's line on the statements read from their
+    definitions."""
+    converted = sum(e["converted"] for e in record.values())
+    reported = sum(sum(e["reported"].values()) for e in record.values())
+    counts = {k: sum(e[k] for e in record.values())
+              for k in ("pictures", "sounds", "waits", "videos")}
+    return [f"creator-defined statements read from their definitions: "
+            f"{converted} converted ({counts['pictures']} pictures, "
+            f"{counts['sounds']} sounds, {counts['waits']} waits, "
+            f"{counts['videos']} videos), {reported} left reported"]
+
+
 def statement_hook_record(hook: StatementHook,
                           parses: list[tuple[str, FileParse]],
                           reports: list[Report],
@@ -715,7 +858,11 @@ def statement_hook_record(hook: StatementHook,
     record["converted"] = len(converted)
     for key in ("lines", "pictures", "sounds"):
         record[key] = sum(c[key] for c in converted)
-    declined = sum(r.reason == CREATOR_STATEMENT for r in reports)
+    # Declined and not read from its definition either (reported plain,
+    # or with why reading it failed).
+    declined = sum(r.reason == CREATOR_STATEMENT
+                   or statement_reading.reason_why(r.reason) is not None
+                   for r in reports)
     failed = sum(r.reason.startswith(statement_hooks.HOOK_FAILED.split(
         "{spec}")[0]) for r in reports)
     record |= {"reported": declined + failed, "declined": declined,
@@ -2594,6 +2741,20 @@ def main(argv: list[str] | None = None) -> int:
         ledger["statementHook"] = statement_hook_record(
             args.statement_hook, parses, reports, projects_tl, hook_boxes)
         hook_lines = statement_hook_summary(ledger["statementHook"])
+    dictionary_record = text_dictionary_record(sources)
+    if dictionary_record is not None:
+        # The say statement's dictionary read as the game's text
+        # (docs/extracting.md, "A say statement that looks lines up in a
+        # dictionary").
+        ledger["textDictionary"] = dictionary_record
+        hook_lines += text_dictionary_summary(dictionary_record)
+    readings_record = statement_readings_record(sources, parses, reports)
+    if readings_record:
+        # The creator-defined statements read from their definitions
+        # (docs/extracting.md, "Creator-defined statements read from
+        # their definitions").
+        ledger["statementReadings"] = readings_record
+        hook_lines += statement_readings_summary(readings_record)
     tags_record = tags_applied.record()
     if tags_record is not None:
         # What TEXT_TAGS did and the custom tags kept as written, in texts
@@ -3052,6 +3213,10 @@ def _walk_project(one: _Parsed, args: argparse.Namespace) -> _Episode:
                                   for record in parsed.menus],
                                  args.statement_hook)
                     if args.translations else None)
+    if translations is not None:
+        _dictionary_translations(translations, sources, result.items,
+                                 args.language_map,
+                                 args.base_language or DEFAULT_LANGUAGE)
     return _Episode(project, game_dir, parses, sources, result,
                     translations, auto, auto_setting, scene_model,
                     world=world)

@@ -48,9 +48,9 @@ from kinetic_extract import statement_hooks
 from kinetic_extract import translations as tl
 from kinetic_extract.cli import main as cli_main
 from kinetic_extract.parser import CREATOR_STATEMENT, parse_file
-from kinetic_extract.statement_hooks import (Clear, Hide, Line, Show,
-                                             Sound,
-                                             StatementHook,
+from kinetic_extract.statement_hooks import (Clear, Hide, Line, Pause,
+                                             Show, Sound,
+                                             StatementHook, Video,
                                              StatementHookError, call,
                                              check_boxes,
                                              load_statement_hook,
@@ -216,7 +216,11 @@ def test_the_hook_gets_the_statement_and_its_events_are_read() -> None:
                 {"kind": "sound", "file": "audio/a.ogg", "channel": "ui"},
                 {"kind": "clear", "box": "text"},
                 {"kind": "hide", "image": "phone", "with": "dissolve"},
-                {"kind": "hide", "image": "phone"}]
+                {"kind": "hide", "image": "phone"},
+                {"kind": "stop", "channel": "music"},
+                {"kind": "pause"},
+                {"kind": "pause", "seconds": 1.5},
+                {"kind": "video", "file": "video/v.webm"}]
 
     got = call(hook_of(func), "chat", "anna:", ["a 1", "  b"],
                "game/s.rpy", 3, "de")
@@ -231,7 +235,11 @@ def test_the_hook_gets_the_statement_and_its_events_are_read() -> None:
         Sound('play ui "audio/a.ogg"'),
         Clear("text"),
         Hide("phone", "dissolve"),
-        Hide("phone")]
+        Hide("phone"),
+        Sound("stop music"),
+        Pause(),
+        Pause(1.5),
+        Video("video/v.webm")]
     assert call(hook_of(lambda s: None), "chat", "", [], "f", 1) is None
     assert call(hook_of(lambda s: []), "chat", "", [], "f", 1) == []
 
@@ -240,7 +248,7 @@ def test_the_hook_gets_the_statement_and_its_events_are_read() -> None:
     ("text", "returned str, not a list of events or None"),
     ([1], "returned event 1 is int, not a dict"),
     ([{"kind": "say"}],
-     "kind 'say' is not line, show, hide, sound or clear"),
+     "kind 'say' is not line, show, hide, sound, stop, video, pause or clear"),
     ([{"kind": "hide"}], "event 1: image must be a non-empty one-line"),
     ([{"kind": "line", "text": "x", "colour": 1}],
      "event 1: unknown key 'colour' for a line"),
@@ -263,6 +271,11 @@ def test_the_hook_gets_the_statement_and_its_events_are_read() -> None:
     ([{"kind": "sound", "file": "a.ogg", "channel": "1x"}],
      "is not a channel name"),
     ([{"kind": "clear"}], "a clear needs a box"),
+    ([{"kind": "pause", "seconds": 0}], "seconds must be a number above 0"),
+    ([{"kind": "pause", "seconds": True}],
+     "seconds must be a number above 0"),
+    ([{"kind": "stop", "channel": "1x"}], "is not a channel name"),
+    ([{"kind": "video"}], "event 1: file must be a non-empty one-line"),
 ])
 def test_a_bad_return_says_what_is_wrong(returned, why: str) -> None:
     got = call(hook_of(lambda s: returned, {"phone": {}}), "chat", "", [],

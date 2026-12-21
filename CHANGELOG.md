@@ -105,6 +105,28 @@ older converter is unchanged):
   of the scenes ready, the ones the clock lets play soonest go first.
   `tools/hub_yardstick.py` counts the games whose hook engine it found
   and did not use.
+- A game whose say statement is its own and looks each line up in a
+  JSON dictionary of languages (the script written in one language, the
+  game showing the player's, English by default) converts in the
+  game's words: the converter reads the game's code (running none of
+  it) and takes each line, choice, speaker's name and looked-up value
+  from the dictionary's English column, or the game's language when it
+  has no English; the other columns become the game's translations
+  (`--language-map None=TAG` names the script's own). The summary's
+  `text dictionary` line and the build ledger's `textDictionary` say
+  what was read (docs/extracting.md, "A say statement that looks lines
+  up in a dictionary").
+- A game's own statements for its pictures, waits, music, sounds and
+  videos (`slide 3 d`, `wait`, `tune stop`) are read from their
+  definitions instead of reported: the converter works out from the
+  game's code which file a statement shows or plays, the transition its
+  code names, a wait for a click or a hold, and a statement made of
+  others (a fade to black that stops the music); one it cannot read
+  stays reported with why. The statement hook is asked first and gains
+  `stop`, `pause` and `video` events for the statements reading cannot
+  map. The summary's line and the ledger's `statementReadings` count
+  them (docs/extracting.md, "Creator-defined statements read from their
+  definitions").
 - Rolls, random pools and minigames come out as the outcome that moves
   the story on. A roll or a minigame whose losing outcome plays it
   again (a dice roll before a guard, an exam started over at a wrong

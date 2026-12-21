@@ -95,6 +95,7 @@ import textwrap
 import warnings
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any
 
 from . import (conditions, cutscenes, interpolation, settings, sprites,
@@ -2163,6 +2164,16 @@ class FileParse:
     # reach, as it drops their reports).
     statement_hook: Any = field(default=None, repr=False, compare=False)
     hook_converted: list[tuple[str, dict[str, int]]] = field(
+        default_factory=list)
+    # The project's creator-defined statements read from their
+    # definitions (kinetic_extract.statement_reading; docs/plan.md Phase
+    # 68 item 15d), asked about each statement the hook does not
+    # convert; None for none. The statements it turned into events, each
+    # ``(source, name, counts)``, dropped where the walk does not reach
+    # as hook_converted is.
+    statement_readings: Any = field(default=None, repr=False,
+                                    compare=False)
+    read_converted: list[tuple[str, str, dict[str, int]]] = field(
         default_factory=list)
     # The label-like string literals written anywhere in the file's code
     # (name_literals), candidates for a computed jump or call.
@@ -5046,14 +5057,15 @@ def statement_block(raw_lines: list[str], start: int,
 
 def _hook_statement(raw_lines: list[str], i: int, line: str, indent: int,
                     relname: str, lineno: int, result: FileParse,
-                    events: list[Event]) -> None:
+                    events: list[Event]) -> bool:
     """Ask the statement hook what the creator-defined statement ``line``
     (at ``lineno``, its block from index ``i``) shows (docs/plan.md Phase
     64 item 12): its lines, pictures, sounds and clears become the events
     a say, `show` or `scene`, `hide`, `play` and `nvl clear` statement
     make, where it stands (``counts``: its lines, its picture shows and
-    hides, its sounds). One the hook declines is reported as without a
-    hook; one it fails on, with why."""
+    hides, its sounds). False when the hook declines it (it is read
+    from its definition, or reported, as without a hook); one it fails
+    on is reported with why."""
     source = f"{relname}:{lineno}"
     hook = result.statement_hook
     name, rest = statement_hooks.split_statement(line,
@@ -5062,13 +5074,46 @@ def _hook_statement(raw_lines: list[str], i: int, line: str, indent: int,
         else []
     got = statement_hooks.call(hook, name, rest, block, relname, lineno)
     if got is None:
-        result.reports.append(Report(source, line, CREATOR_STATEMENT))
-        return
+        return False
     if isinstance(got, str):
         result.reports.append(Report(
             source, line, statement_hooks.failed_reason(hook, got)))
-        return
-    counts = {"lines": 0, "pictures": 0, "sounds": 0}
+        return True
+    result.hook_converted.append((source, _statement_events(
+        got, source, line, result, events)))
+    return True
+
+
+def _read_statement(line: str, source: str, result: FileParse,
+                    events: list[Event]) -> bool:
+    """Read the creator-defined statement ``line`` from its definition
+    (kinetic_extract.statement_reading; docs/plan.md Phase 68 item 15d):
+    its events where it stands, or its report saying why it is not
+    read. False when the project's readings do not know its name."""
+    readings = result.statement_readings
+    name, rest = statement_hooks.split_statement(line,
+                                                 result.creator_statements)
+    got = readings.read(name, rest) if name in readings.regs else None
+    if got is None:
+        return False
+    if isinstance(got, str):
+        result.reports.append(Report(source, line, got))
+        return True
+    result.read_converted.append((source, name, _statement_events(
+        got, source, line, result, events)))
+    return True
+
+
+def _statement_events(got: list[Any], source: str, line: str,
+                      result: FileParse, events: list[Event]
+                      ) -> dict[str, int]:
+    """Add the events a creator-defined statement makes (statement_hooks
+    events, from the hook or its definition) as the say, `show` or
+    `scene`, `hide`, `play` or `stop`, `nvl clear`, `pause` and `movie`
+    statements make them; the counts of its lines, pictures, sounds,
+    waits and videos."""
+    counts = {"lines": 0, "pictures": 0, "sounds": 0, "waits": 0,
+              "videos": 0}
     for event in got:
         if isinstance(event, statement_hooks.Line):
             events.append(Event(
@@ -5098,11 +5143,21 @@ def _hook_statement(raw_lines: list[str], i: int, line: str, indent: int,
                 visual.scene = True
             add_visual(events, visual)
             counts["pictures"] += 1
+        elif isinstance(event, statement_hooks.Pause):
+            if event.seconds is None:
+                events.append(Event("interact", source, text=line))
+            else:
+                events.append(Event("pause", source, text=line,
+                                    delay=repr(event.seconds)))
+            counts["waits"] += 1
+        elif isinstance(event, statement_hooks.Video):
+            events.append(Event("video", source, asset=event.file))
+            counts["videos"] += 1
         else:
             _audio_event(result, events, source, event.statement,
                          read_statement(event.statement))
             counts["sounds"] += 1
-    result.hook_converted.append((source, counts))
+    return counts
 
 
 @dataclass(frozen=True)
@@ -5590,7 +5645,8 @@ def parse_file(text: str, relname: str,
                statement_hook: Any = None,
                settled: dict[str, settings.Setting] | None = None,
                answers: dict[int, str] | None = None,
-               folds: FileFolds | None = None
+               folds: FileFolds | None = None,
+               statement_readings: Any = None
                ) -> FileParse:
     """Parse one .rpy source; never raises on unknown statements.
     ``creator_statements`` are statement names other files register;
@@ -5603,11 +5659,15 @@ def parse_file(text: str, relname: str,
     StatementHook) asked what each creator-defined statement shows;
     ``settled`` the project's settled settings (kinetic_extract.settings),
     whose chains are read as the story runs them; ``answers`` the menus
-    the hints file answers, by line, each read as its choice, and
-    ``folds`` the hints file's other folds (FileFolds)."""
+    the hints file answers, by line, each read as its choice,
+    ``folds`` the hints file's other folds (FileFolds), and
+    ``statement_readings`` the project's creator-defined statements read
+    from their definitions (statement_reading.Readings), for those the
+    hook does not convert."""
     result = FileParse(relname=relname,
                        creator_statements=set(creator_statements),
-                       statement_hook=statement_hook)
+                       statement_hook=statement_hook,
+                       statement_readings=statement_readings)
     replay_notes: list[tuple[int, str, str]] = []
     folded: dict[int, str] = {}
     raw_lines = parser_lines(text, replay_notes, settled, folded, answers,
@@ -5741,10 +5801,11 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                     and not _PYTHON_EARLY_RE.match(line)) else None
 
         if _is_creator_statement(line, result.creator_statements):
-            if result.statement_hook is not None:
-                _hook_statement(raw_lines, i, line, indent, relname, lineno,
-                                result, events)
-            else:
+            done = result.statement_hook is not None and _hook_statement(
+                raw_lines, i, line, indent, relname, lineno, result, events)
+            if not done and result.statement_readings is not None:
+                done = _read_statement(line, source, result, events)
+            if not done:
                 result.reports.append(Report(source, line,
                                              CREATOR_STATEMENT))
             open_block()
@@ -6428,6 +6489,17 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
     texts, adapted = hook_engine.adapt(texts, adapter, read_data)
     if adapted is not None:
         sources["adapter"] = [adapted]
+    # A say statement that looks its lines up in a JSON dictionary: the
+    # scripts rewritten with the game's own text (docs/plan.md Phase 68
+    # item 15d; kinetic_extract.text_dictionary).
+    from . import statement_reading
+    texts = _dictionary_text(texts, read_data, sources)
+    # Creator-defined statements read from their definitions (item 15d).
+    readings = statement_reading.find(
+        texts, lambda: statement_reading.scan_files(
+            game_dir, rpa_mod.archives_in(game_dir)))
+    if readings is not None:
+        sources["statementReadings"] = [{"_readings": readings}]
     state = dict(entry_state or {})
     # The entry state's names no script mentions (the hints file names a
     # variable the project does not have; hints.check refuses them).
@@ -6509,7 +6581,8 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
     for rel, text in texts:
         parsed = parse_file(text, rel, creator, variables, function_refs,
                             screens, statement_hook, settled,
-                            answered.get(rel), folds_of(rel))
+                            answered.get(rel), folds_of(rel),
+                            statement_readings=readings)
         parsed.settled = settled
         parsed.gallery_labels = gallery
         for name, (actions, uses) in list(parsed.screens.items()):
@@ -6525,6 +6598,31 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
         kinds.update(parsed.character_kinds)
     characters.update(kind_names(characters, kinds))
     return parses, image_defs, characters, sources
+
+
+def _dictionary_text(texts: list[tuple[str, str]],
+                     read_data: Callable[[str], bytes | None],
+                     sources: dict[str, Any]) -> list[tuple[str, str]]:
+    """``texts`` with a text dictionary's lines read in (kinetic_extract.
+    text_dictionary): ``sources["textDictionary"]`` holds what was found
+    (text_dictionary.Found), or why the dictionary was not read."""
+    from . import text_dictionary
+    from .translations import language_tag
+    try:
+        found = text_dictionary.find(texts, read_data)
+    except ValueError as exc:
+        sources["textDictionary"] = [{"notRead": str(exc)}]
+        return texts
+    if found is None:
+        return texts
+    found.language = text_dictionary.pick_language(found, texts,
+                                                   language_tag)
+    creator = set().union(*(creator_statement_names(t) for _r, t in texts))
+    out = text_dictionary.apply(texts, found, creator)
+    # The object rides along for the translations; the ledger drops the
+    # keys starting `_`.
+    sources["textDictionary"] = [{"_found": found}]
+    return out
 
 
 # Statements that change the picture (the branch rule, docs/plan.md

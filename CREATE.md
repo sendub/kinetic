@@ -684,11 +684,23 @@ Ren'Py runs the story in and what Ren'Py draws:
   the lines (since 1.19.0; docs/extracting.md, "NVL mode and show
   text").
 - **A game's own statements and text tags.** Statements a game
-  registers with `renpy.register_statement` (a phone chat, say) and its
-  custom text tags (`{shout}`) are reported and kept as written, unless
-  you describe them in a statement hook: lines in the game's own text
-  box and bubbles, pictures, sounds, and a table of tags (since 1.19.0;
-  A game's own statements: the statement hook, below).
+  registers with `renpy.register_statement` for its pictures, waits,
+  music, sounds and videos (`slide 3 d`, `wait`) are read from their
+  definitions in the game's code (since 1.23.0; docs/extracting.md,
+  "Creator-defined statements read from their definitions"). Others (a
+  phone chat, say), and its custom text tags (`{shout}`), are reported
+  and kept as written, unless you describe them in a statement hook:
+  lines in the game's own text box and bubbles, pictures, sounds, waits,
+  videos, and a table of tags (since 1.19.0; A game's own statements:
+  the statement hook, below).
+- **A say statement of the game's own that looks lines up in a
+  dictionary.** A game written in one language whose own say statement
+  shows each line from a JSON file of languages converts with the
+  dictionary's English (or the game's language), and its other columns
+  as translations (since 1.23.0; docs/extracting.md, "A say statement
+  that looks lines up in a dictionary"). Check the summary's `text
+  dictionary` line: a large count of lines "with words not in it" means
+  the converter did not read the game's lookup as the game does.
 - **Queued sound.** `queue sound "bell.ogg"` while a one-shot may still
   play on that channel becomes a one-shot with `"after": "sound"`,
   which waits for the one before it to end, as Ren'Py's queue does; a
