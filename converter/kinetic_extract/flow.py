@@ -1725,6 +1725,13 @@ def _successors(ops: list[_Op], labels: dict[str, int],
     return out
 
 
+def _shown_screen(op: _Op) -> bool:
+    """Whether a fork is a shown screen's buttons (`show screen`, which
+    does not wait): the story goes on past it at once."""
+    return op.kind == "fork" and op.screen \
+        and op.statement.lstrip().startswith("show screen ")
+
+
 def _back_jumps(ops: list[_Op], labels: dict[str, int],
                 parsed_of: list[FileParse], way_end: Any, way_to_menu: Any
                 ) -> frozenset[int]:
@@ -5144,8 +5151,17 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                             inner = stops | {join}
                             if awaiting[0] is not None:
                                 awaiting[0].add(join)
+                        alts = op.alts
+                        if _shown_screen(op):
+                            # A shown screen does not wait: the story goes
+                            # on past it first, and its buttons' ways are
+                            # read after, so a menu after it reads its
+                            # choices before a button's scene (a door
+                            # shown with a menu whose choice opens it too;
+                            # docs/plan.md Phase 68 item 15b).
+                            alts = alts[-1:] + alts[:-1]
                         tasks += [(alt, inner, -1, ctx, floor, None, bind,
-                                   rets) for alt in reversed(op.alts)]
+                                   rets) for alt in reversed(alts)]
                         ended = ""
                         break
                     elif rets and len(ctx) > floor and rets[-1].call:

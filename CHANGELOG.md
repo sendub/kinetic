@@ -165,6 +165,14 @@ older converter is unchanged):
   an arm of a chain whose arms meet at the next place's label, one arm
   going there by `jump`, is a decision again (it was read as lines,
   `its own join has no item of its own while the story goes on`).
+- A menu shown with a door button (`show screen
+  door_button("open_door")`, then the menu), one of whose choices opens
+  the same door, is a decision again, and so are the menus written in
+  its choices. Before, the walk read the door's scene first, before the
+  menu, and kept the menus as lines (`choice 1 ("One moment") rejoins
+  content read at ...`). A `show screen` does not wait, so the story
+  past it is read first and the scenes its buttons lead to after
+  (docs/extracting.md, "Screens").
 - More free-roam worlds play: a world whose way out comes to another
   world's screen (a second shift's floor after the first's); a world
   played by story day whose scene's menu cuts the scene short, jumping

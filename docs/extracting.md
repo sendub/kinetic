@@ -975,7 +975,18 @@ game whose story order differs from its file order read out of order.
   on past it, so a hub whose buttons jump reads each place they lead
   (a hub the converter can read for the reader is laid out first:
   Screen hubs, below). A `call screen` of a countdown that only its timer ends is a jump to
-  the timer's label (A timed choice's time-out, above).
+  the timer's label (A timed choice's time-out, above). A `show screen`
+  does not wait, so the walk reads the story going on past it first
+  and the places its buttons lead after (docs/plan.md Phase 68 item
+  15b): a door button shown with a menu (`show screen
+  door_button("open_door")`, then the menu), one of whose choices opens
+  the same door, keeps the menu a decision whose choice reads the
+  door's scene. Before, the door's scene was read first, before the
+  menu, and the choice opening it rejoined content read (`choice 1
+  ("One moment") rejoins content read at ...`), so the menu and the
+  menus around it stayed linear, their lines read in a row. A button
+  no choice leads to is still read, after the story the menu goes on
+  to.
 - **Computed targets**: `jump expression`, `call expression` and `$
   renpy.jump(var)`/`renpy.call(var)` name their label when the game
   runs, often from a list or table in Python (a scene picked by a
@@ -2566,7 +2577,12 @@ again (its buttons going to labels inside the menu's choice blocks, a
 still decides where the menu's choices meet, as before, and so does
 one in a menu whose other choices jump away and none goes on past it
 (`jump danced` beside "too poor" and "not today" back to the map):
-the statement's way on is then no place its choices meet.
+the statement's way on is then no place its choices meet. Read the
+other way, such a menu's choices would meet at the statement written
+after the menu, often the label of the scene the jumping choice goes
+to, which the choices going back to the map never reach: "not today"
+would read on into the dance (docs/plan.md Phase 68 item 15b measured
+this and kept the rule).
 The summary counts them:
 
 ```text

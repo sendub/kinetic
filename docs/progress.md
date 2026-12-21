@@ -14587,8 +14587,39 @@ truthful: an unchecked box means nothing was accepted.
       10-45% longer and the walk faster, so each build's total time
       falls (e.g. 263 -> 233 s); diff scanned against corpus title
       words, only generic words met.
-- [ ] Static-reading leads after items 11, 12 and 15 (item 15b, leads
-      of item 14d).
+- [x] Static-reading leads after items 11, 12 and 15 (item 15b, leads of
+      item 14d). Built one form: the walk reads the story going on past
+      a `show screen` first and its buttons' targets after
+      (`_shown_screen` in flow.py), so a door button shown before a menu
+      whose choice opens the same door keeps the menu, and the menus in
+      its choices, as decisions. Yardstick at cd0be061 and on the tree,
+      125 games, scripts only: worlds laid out, lines shown and placed
+      in worlds, kept worlds and reasons, and say lines unchanged;
+      `walkPlaced` changes only in five games, 051 +4 (decisions 272 ->
+      274, 3 of the 19 lost against b8da2ecc back; the other 16 come
+      from content read earlier through the map screens' buttons), 086
+      +1 (+2 decisions), 056 -1, 115 -1, 071 -2 (-1 decision); every key
+      lost is a choice, menu or `if` key, never a say line; corpus
+      decisions 52,734 -> 52,737. Measured and not built, leads of item
+      16: the story brings no one value (575; taking the default plays
+      no world, each falls to its next reason); a scene shows another
+      screen (279; letting every shown screen pass lays out up to 8 more
+      games' hubs, 051 and 096 placing 37 and 47 more lines, 060 two
+      choice screens); nothing outside leads in (437, mostly galleries
+      and replays); menus jumping from a choice (166); computed jumps
+      (254 in the two hook builds, 38 refusal labels in one game).
+      Decision: the `goes_on` gate stays. Lifting it in 068 brings back
+      16 of its 29 decisions and loses 7, and a menu whose choices jump
+      on or go back to the map would read "not today" on into the scene
+      the jump reaches; a fix needs the join placed where the choices
+      really meet (docs/extracting.md records why). Subagent: the unit
+      tests and the DOOR walk fail with HEAD's flow.py; `--half rest`
+      4075, `--half browser` 1112. Orchestrator: `--half rest` 4075
+      passed 1 skipped; every walks file and the marker test 121 passed;
+      diff scanned against corpus title words, only generic words met.
+      Hub-stage time rises 626.9 -> 657.6 s over the corpus; the larger
+      per-game swings matched other users' load (one game timed back to
+      back 156, 57, 67, 61 s).
 - [ ] The corpus pass (item 16).
 - [ ] Fixtures and docs (item 17).
 - [ ] Phase-closer (Phase 68): full suites through `npm run
