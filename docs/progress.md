@@ -14668,7 +14668,43 @@ truthful: an unchecked box means nothing was accepted.
       there; later briefs delete only their own subfolder. Orchestrator:
       future.md entry read and scanned against corpus title words, none
       met; no converter change in this item.
-- [ ] Looping menus that fall through once used up (item 16b).
+- [x] Looping menus that fall through once used up (item 16b). A menu
+      with a `set` line, or whose every choice has a test its own
+      block's `$ x = literal` lines make false (judged by
+      `hubs.evaluate`; unknown, chance or still true does not count),
+      every way out of every choice coming back to it or going on past
+      it and at least one coming back, now goes on to the statement
+      after it (`_fall_throughs` in flow.py,
+      `MenuRecord.falls_through`). Decision taken: it reads as a pure
+      choice of `"return"` routes with the content after the menu laid
+      out after them, so the reader picks the order and reads every
+      route before the story goes on (the existing pure-choice close; no
+      format or player change), not the choices read in a row. Also
+      decided: one-choice menus count; `+=` counters and unknown values
+      do not; a choice that can come back or go on is `"return"`; the
+      menu meets past its statement only when its post-dominator chains
+      meet nowhere; a choice's way back through content read before the
+      menu must run straight to it (keeps a guarded menu's decision);
+      the way-back search is capped at 5,000 ops. Coverage, scripts
+      only, placed before -> after: games 96 and 97 18,206 -> 42,966
+      (unreached 24,911 -> 150), 98 18,206 -> 45,938, 86 114 -> 28,583,
+      87 114 -> 27,669, 73 1,059 -> 9,700 (the rest screen actions and
+      another story mode), 101 12,379 -> 19,405, 28 16,569 -> 16,702, 68
+      41,088 -> 41,190; games 3, 43, 72 and 47 unchanged (item 16's
+      traces there were not this form). Yardstick on all 122 games at
+      HEAD and the tree: `walkPlaced` changes only in those nine plus
+      game 49 (+1), worlds identical, no game loses a line. Game 96
+      extracted in full: validate 0 problems, assemble 0, `check --steps
+      3000` exit 0, and a walk from before its first used-up menu read
+      all three routes and went on. Subagent: 12 unit tests and 9
+      browser walks new, 13 of them failing with the change backed out;
+      `--half rest` 4088 passed, `--half browser` 1120 passed and the
+      wheel test failing only on a cross-device hard link. Orchestrator:
+      docs paragraph rewrapped; name scan clean; `--half rest` 4088
+      passed; `.media-tools` moved to the Data drive as a link beside
+      `.tmp` (setup's self-test passes through it), after which
+      `tools/test_build_wheel.py` 10 passed; the walk files and marker
+      test 130 passed.
 - [ ] `config.label_overrides` and the gallery-copy rule (item 16c).
 - [ ] Computed names read statically (item 16d).
 - [ ] Hub ways the static reader can open (item 16e).

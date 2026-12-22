@@ -2013,6 +2013,12 @@ class MenuRecord:
     # timeline lays out before this menu or chain, which the pure choice
     # closes onto.
     follow_first_join: str | None = None
+    # A menu that falls through once used up (docs/plan.md Phase 68 item
+    # 16b; kinetic_extract.flow._fall_throughs): ``by``, `set` (a `menu:
+    # set x`) or `tests` (each choice's test false once its block ran),
+    # and ``at``, the statement after the menu where Ren'Py goes on once
+    # no choice is left. None for any other menu.
+    falls_through: dict[str, str] | None = None
     # A decision a literal screen hub became (docs/plan.md Phase 68 item
     # 7; kinetic_extract.hubs): ``hub`` the hub's label, ``layout``
     # (rounds, order or tree), ``round`` for a round; None for any other.

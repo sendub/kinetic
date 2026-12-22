@@ -2131,7 +2131,10 @@ class Values:
             elif op.kind == "goto":
                 nexts = [op.to]
             elif op.kind == "fork":
-                nexts = list(op.alts)
+                # A menu used up goes on past its statement (docs/plan.md
+                # Phase 68 item 16b).
+                nexts = list(op.alts) + ([n + 1] if op.falls_through
+                                         else [])
             else:
                 nexts = []
             succ.append([m for m in nexts if 0 <= m <= len(ops)])

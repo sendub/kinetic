@@ -1779,6 +1779,18 @@ def finalize_branches(result: TimelineResult,
                 elif rec.follow_first is not None \
                         and "pureAt" in rec.follow_first:
                     note += "; " + follow_first_note(rec, decision)
+                elif rec.falls_through is not None:
+                    # Phase 68 item 16b.
+                    note += (
+                        "; a pure choice whose choices are each used up "
+                        "once taken (" + (
+                            "the menu's `set`"
+                            if rec.falls_through["by"] == "set" else
+                            "each choice's test false once its block ran")
+                        + ") and come back to it: once every route is "
+                        "read the story goes on past the menu, at "
+                        f"{rec.falls_through['at']}, as Ren'Py does when "
+                        "no choice is left")
                 else:
                     note += "; a pure choice (no join item to continue at)"
                 if rec.prompt_defaulted:

@@ -165,6 +165,19 @@ older converter is unchanged):
   an arm of a chain whose arms meet at the next place's label, one arm
   going there by `jump`, is a decision again (it was read as lines,
   `its own join has no item of its own while the story goes on`).
+- A looping menu goes on once used up. A menu whose choices each jump
+  back to it and are each gone once taken, by the menu's `set` line
+  (`menu talk:` then `set asked`) or by a test the choice's own block
+  makes false (`"Ask about the mill" if not asked_mill:` with `$
+  asked_mill = True`), goes on to the statement after it once no choice
+  is left, as Ren'Py does. Before, the story ended at the menu and
+  everything after it was unreached. Now the menu is a choice the reader
+  comes back to until every route is read, and the story goes on past
+  it; its `branchDetection` note says so. Choices that come back with
+  nothing used up still stop the story there, as in Ren'Py, where they
+  are offered for ever, and a menu behind an `if` on what it uses up,
+  left by that `if`'s `else`, reads as before (docs/extracting.md, "The
+  walk follows labels").
 - A menu shown with a door button (`show screen
   door_button("open_door")`, then the menu), one of whose choices opens
   the same door, is a decision again, and so are the menus written in

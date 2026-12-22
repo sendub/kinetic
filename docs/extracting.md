@@ -930,6 +930,58 @@ game whose story order differs from its file order read out of order.
   goes to label too_slow; the walk reads it as a jump there`); with no
   known label it stays as before (Screens, below).
 
+  A looping menu used up falls through (docs/plan.md Phase 68 item 16b;
+  `_fall_throughs` in flow.py). Ren'Py drops a choice of a `menu:` with
+  a `set x` line once it is taken, and hides a choice whose test is
+  false; once no choice is left it goes on to the statement after the
+  menu. So a menu each choice of which is gone once taken, by the menu's
+  `set` or by a test its own block makes false (`"Ask about the mill" if
+  not asked_mill:` with `$ asked_mill = True`, or `if talk_1 == 0:` with
+  `$ talk_1 = 1`, read from the block's own `$ x = value` lines), and
+  every choice of which comes back to the menu on every way (by its
+  name, its label or a lead-in), goes on past its statement: the walk's
+  way on from the menu is that statement, as for a choice that falls
+  through. The decision is a pure choice whose routes are `"return"`,
+  and the walk lays out what follows the menu after its routes, so the
+  reader picks the order, reads every route, and the player, closing a
+  pure choice once every route has played, goes on into it
+  (docs/content-format.md, "Branches"). Its ledger note says `a pure
+  choice whose choices are each used up once taken (the menu's set) and
+  come back to it: once every route is read the story goes on past the
+  menu, at <source>`. A menu of one such choice (`menu ask_mill:` with
+  one `"Ask about the mill" if not asked_mill:` choice, chained one
+  after another), which stays linear (`fewer than two choices`), reads
+  its choice's lines once and goes on past it in the same way. A choice
+  that comes back to the menu or goes on to the statement after it once
+  the menu is used up (a count of choices taken, `if tricks == 2: jump
+  park`, `label park:` coming after the menu) is read so too: its route
+  is `"return"`, `jumps back to the menu, or on to <source> once the
+  menu is used up`; before, such a route reached the join and the reader
+  went on after reading one choice. A menu nested in a choice is judged
+  first, so an outer menu's choice may come back through one; a used-up
+  menu in a called label goes on to the label's `return`, and so after
+  the `call`. When the choices' ways meet nowhere else, as in a route of
+  an enclosing menu (a chapter a menu's `if` chain jumps to, the
+  chapter's end jumping back to that menu), they meet past the menu's
+  statement. A choice's way back that reaches what the story read before
+  the menu (lines written before it in its file, or reached from `start`
+  other than through it) must run from there straight to the menu, as
+  the walk's way back does (its label, a lead-in of lines): a menu
+  behind a guard on what it uses up (`if not asked_lake or not
+  asked_woods:` with the menu inside, its choices jumping back to a
+  label before the guard) is left by the guard's `else`, never by
+  running out, and reads as before. A choice's own scenes (labels it
+  jumps to, reached through it alone) may hold `if` chains and menus.
+  Before, a used-up menu was a pure choice the story ended at,
+  everything after it unreached. The reading kept is the game's: the
+  choices in the reader's order, every one read, then the way on, not
+  the choices read in a row (which would take the order from the
+  converter). Choices that come back with nothing used up (no `set`, a
+  choice with no test, a test its block does not make false, a counter
+  moved by `+=`) are offered for ever in Ren'Py, and the walk still
+  stops there; a menu with a choice that leaves meets where that choice
+  goes, as before.
+
   Linear and reported (`menu unsupported (...): branch skipped, its
   choices' lines kept in a row`, `skipped` in `branchDetection`): a
   menu every choice of which is empty that does not meet at one join

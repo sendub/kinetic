@@ -240,6 +240,8 @@ class _Program:
                 todo.append(op.to)
             elif op.kind == "fork":
                 todo.extend(op.alts)
+                if op.falls_through:
+                    todo.append(n + 1)
             for kind, m in self.spaced.get(n, ()):
                 todo.append(m)
                 if kind == "call":
@@ -430,7 +432,7 @@ class Arrivals:
         if op.kind == "goto":
             return [op.to]
         if op.kind == "fork":
-            return list(op.alts)
+            return list(op.alts) + ([n + 1] if op.falls_through else [])
         return []
 
     def _targets(self, op: Any) -> list[int]:
@@ -554,7 +556,9 @@ class Arrivals:
                 (test, frozenset(_WORD.findall(test or "")))
                 for test in (head_test(h) for h in heads)]
         if not tests:
-            return list(op.alts)
+            # A menu used up goes on past its statement (docs/plan.md
+            # Phase 68 item 16b).
+            return list(op.alts) + ([n + 1] if op.falls_through else [])
         out: list[int] = []
         for k, alt in enumerate(op.alts):
             test, words = tests[k] if k < len(tests) else (None, frozenset())

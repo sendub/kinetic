@@ -239,6 +239,10 @@ class _Op:
     # The menu fork whose choice block holds the op, through the `if`
     # chains in it (_successors), or -1.
     choice_of: int = -1
+    # A menu every choice of which is used up once taken and comes back
+    # to it: once none is left Ren'Py goes on past its statement, its
+    # fall-through (docs/plan.md Phase 68 item 16b; _fall_throughs).
+    falls_through: bool = False
 
 
 class _Cont:
@@ -456,7 +460,224 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
                     ops[m].choice_of = held
             ops.append(_Op("goto", fork.file, to=at + 1))
     _timer_loops(parses, ops, labels)
+    _fall_throughs(parses, ops, labels)
     return ops, labels
+
+
+# How many ops a choice's way back to its menu may pass (_fall_throughs).
+_FALL_THROUGH_MAX = 5000
+
+
+def _fall_throughs(parses: list[tuple[str, FileParse]], ops: list[_Op],
+                   labels: dict[str, int]) -> None:
+    """Mark the menus that fall through once used up (docs/plan.md Phase
+    68 item 16b): a menu written `menu: set x`, or one each choice of
+    which has a test its own block makes false (`"Ask" if not asked:`
+    with `$ asked = True`), every choice's every way coming back to the
+    menu. Ren'Py drops each choice as it is taken, and once none is left
+    it goes on to the statement after the menu, so that statement is the
+    menu's way on (_successors). Menus nested in a choice are judged
+    first, so an outer menu's choice may come back through one."""
+    exit_ = len(ops)
+    found: list[tuple[int, str]] = []
+    for n in range(exit_ - 1, -1, -1):
+        op = ops[n]
+        if op.kind != "fork" or op.menu is None:
+            continue
+        record = parses[op.file][1].menus[op.menu]
+        record.falls_through = None
+        by = _used_up(record) if record.condition is None \
+            and record.screen is None and op.alts else None
+        if by is not None:
+            found.append((n, by))
+    if not found:
+        return
+    succ = _successors(ops, labels, {})
+    before = _Before(ops, succ, labels.get("start"))
+    for n, by in found:
+        op = ops[n]
+        # Where it goes on, past the ends of blocks it closes.
+        on, m, steps = {n + 1}, n + 1, 0
+        while m < exit_ and ops[m].kind == "goto" and not ops[m].source \
+                and steps < _CHAIN_MAX:
+            m, steps = ops[m].to, steps + 1
+            on.add(m)
+        ways = [_comes_back(ops, labels, succ, lo, n, on, before)
+                for lo in op.alts]
+        if not all(ways) or "menu" not in ways:
+            continue
+        op.falls_through = True
+        succ[n] = succ[n] + [n + 1]
+        at = ops[m].source if m < exit_ else ""
+        if not at and m < exit_:
+            at = f"the end of {parses[ops[m].file][0]}"
+        parses[op.file][1].menus[op.menu].falls_through = {
+            "by": by, "at": at or "the story's end"}
+
+
+def _used_up(record: Any) -> str | None:
+    """How each choice of the menu ``record`` is gone once taken: `set`,
+    the menu has a `set` clause; `tests`, each choice's test is false
+    once the assignments written in its block have run; else None."""
+    from .hubs import CHANCE, UNKNOWN, evaluate
+    from .parser import statement_word
+    if any(statement_word(text.strip()) == "set"
+           for _source, text in record.passed):
+        return "set"
+    if not record.choice_tests \
+            or len(record.choice_tests) != len(record.choices):
+        return None
+    for k, test in enumerate(record.choice_tests):
+        if not test:
+            return None
+        state: dict[str, Any] = {}
+        for name, operator, expression in (
+                record.assignments[k] if k < len(record.assignments)
+                else ()):
+            if operator != "=":
+                state.pop(name, None)
+                continue
+            try:
+                state[name] = ast.literal_eval(expression.strip())
+            except (ValueError, SyntaxError, TypeError, MemoryError,
+                    RecursionError):
+                state.pop(name, None)
+        if not state:
+            return None
+        got = evaluate(test, state)
+        if got is UNKNOWN or got is CHANCE or bool(got):
+            return None
+    return "tests"
+
+
+class _Before:
+    """What the walk has read by a menu fork: the ops written before it in
+    its file, and those the story reaches from its `start` label without
+    passing it (a menu does not dominate them in the graph from `start`,
+    _post_dominators on the graph reversed: one pass for every menu)."""
+
+    def __init__(self, ops: list[_Op], succ: list[list[int]],
+                 start: int | None) -> None:
+        self.ops = ops
+        size = len(succ)
+        self.pre = [-1] * size
+        self.post = [-1] * size
+        if start is None:
+            return
+        back: list[list[int]] = [[] for _ in range(size)]
+        for n, nexts in enumerate(succ):
+            for m in nexts:
+                if m < size:
+                    back[m].append(n)
+        back[start].append(size)   # the root, as the reversed exit
+        idom = _post_dominators(back)
+        children: list[list[int]] = [[] for _ in range(size)]
+        for n, d in enumerate(idom):
+            if 0 <= d < size and d != n:
+                children[d].append(n)
+        clock = 0
+        stack: list[tuple[int, int]] = [(start, 0)]
+        self.pre[start] = clock
+        while stack:
+            node, k = stack[-1]
+            if k < len(children[node]):
+                stack[-1] = (node, k + 1)
+                child = children[node][k]
+                clock += 1
+                self.pre[child] = clock
+                stack.append((child, 0))
+            else:
+                stack.pop()
+                self.post[node] = clock
+
+    def has(self, m: int, menu: int) -> bool:
+        """Whether op ``m`` is read by the time the walk is at ``menu``."""
+        if m < menu and self.ops[m].file == self.ops[menu].file:
+            return True
+        if self.pre[m] < 0:
+            return False   # the story does not reach it from `start`
+        # Read before unless the menu dominates it.
+        return not (self.pre[menu] >= 0
+                    and self.pre[menu] <= self.pre[m] <= self.post[menu])
+
+
+def _straight_to(ops: list[_Op], labels: dict[str, int], m: int,
+                 menu: int) -> bool:
+    """Whether op ``m`` runs straight to the fork ``menu`` as the walk's
+    way back to a menu reads it (_way_to_menu in follow_labels): labels,
+    story lines and the ends of blocks, jumps before the first line."""
+    lead, steps = False, 0
+    while 0 <= m < len(ops) and steps < _LEAD_IN_MAX:
+        if m == menu:
+            return True
+        op = ops[m]
+        if op.kind in ("label", "emit"):
+            lead = lead or (op.event is not None
+                            and op.event.kind in _STORY_KINDS)
+            m += 1
+        elif op.kind == "goto":
+            m = op.to
+        elif op.kind == "jump" and op.target in labels and not lead:
+            m = labels[op.target or ""]
+        else:
+            return False
+        steps += 1
+    return False
+
+
+def _comes_back(ops: list[_Op], labels: dict[str, int],
+                succ: list[list[int]], lo: int, menu: int, on: set[int],
+                before: _Before) -> str | None:
+    """Where every way on from op ``lo``, a choice's block, leads: `menu`
+    when one comes back to the fork ``menu``, `on` when each goes on to
+    where the menu does (``on``, the statement after it: a counter's
+    `if` jumping there once every choice is taken); None when one
+    reaches the exit (a `return`, a file's end, a jump the walk does not
+    follow) or stays away for good, or past _FALL_THROUGH_MAX ops. A way
+    reaching what the story read before the menu (``before``) must run
+    straight from there to the menu, as the walk's way back does: a menu
+    behind an `if` there (a guard on what the menu uses up, the game's
+    own way past it) is read as before."""
+    exit_ = len(ops)
+    seen = {lo}
+    back_at: set[int] = set()   # ops read before, running to the menu
+    todo = [lo]
+    while todo:
+        m = todo.pop()
+        if m == menu or m in on:
+            continue
+        if before.has(m, menu):
+            if not _straight_to(ops, labels, m, menu):
+                return None
+            back_at.add(m)
+            continue
+        for x in succ[m]:
+            if x >= exit_:
+                return None
+            if x not in seen:
+                if len(seen) >= _FALL_THROUGH_MAX:
+                    return None
+                seen.add(x)
+                todo.append(x)
+    # Each op reached must be able to come back or go on: no loop
+    # elsewhere that never leads to the menu.
+    preds: dict[int, list[int]] = {}
+    for m in seen:
+        if m != menu and m not in on and m not in back_at:
+            for x in succ[m]:
+                preds.setdefault(x, []).append(m)
+    ends = {menu} | on | back_at
+    back = set(ends)
+    todo = list(ends)
+    while todo:
+        m = todo.pop()
+        for p in preds.get(m, ()):
+            if p not in back:
+                back.add(p)
+                todo.append(p)
+    if not back >= seen:
+        return None
+    return "menu" if menu in seen or back_at else "on"
 
 
 # How many ops the search for a loop a screen's timer ends reads from
@@ -1541,6 +1762,19 @@ def _menu_join(ops: list[_Op], n: int, ipdom: list[int],
     left out as one looping back to this menu is. (Choices whose chains
     meet before such a menu, a route of it looping back past this menu's
     join, meet there as before.)"""
+    join = _menu_meets(ops, n, ipdom, ups, back)
+    if join[0] < 0 and ops[n].falls_through:
+        # A menu used up meets past its statement (docs/plan.md Phase 68
+        # item 16b) when its chains meet nowhere, as when an enclosing
+        # menu's choices pass there too.
+        return n + 1, 0
+    return join
+
+
+def _menu_meets(ops: list[_Op], n: int, ipdom: list[int],
+                ups: list[int] | tuple[int, ...],
+                back: frozenset[int]) -> tuple[int, int]:
+    """_menu_join's reading of the post-dominator chains."""
     exit_ = len(ops)
     fork = ops[n]
     blocks = list(zip(fork.alts, fork.alt_ends))
@@ -1696,7 +1930,7 @@ def _successors(ops: list[_Op], labels: dict[str, int],
     for n, op in enumerate(ops):
         if n in back:
             out.append([])
-        elif op.kind in ("emit", "label", "call"):
+        elif op.kind in ("emit", "label", "call", "set"):
             out.append([n + 1])
         elif op.kind == "jump" and op.target is None:
             out.append(cands.get(n) or [exit_])
@@ -1718,6 +1952,10 @@ def _successors(ops: list[_Op], labels: dict[str, int],
             # choices meet, and taking it there loses the other choices'
             # lines when the menu stays linear.
             out.append([n + 1])
+        elif op.kind == "fork" and op.falls_through:
+            # A menu used up goes on past its statement (docs/plan.md
+            # Phase 68 item 16b): there its choices meet.
+            out.append(list(op.alts) + [n + 1])
         elif op.kind == "fork":
             out.append(list(op.alts))
         else:
@@ -4435,6 +4673,17 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                                f"{ops[target].source}" + (
                                    f" through its lead-in at {way}"
                                    if way else ""))
+                elif "join" in ends and "menu" in ends \
+                        and ops[fork].falls_through:
+                    # A choice of a menu used up that comes back to it,
+                    # or goes on where the menu does once every choice is
+                    # taken (a counter's `if`; docs/plan.md Phase 68 item
+                    # 16b): read with the others, then the way on.
+                    results.append("return")
+                    how.append("jumps back to the menu" + (
+                        f" through its lead-in at {lead}" if lead else "")
+                        + f", or on to {join_source} once the menu is "
+                        "used up")
                 elif "join" in ends:
                     results.append("continue")
                     how.append(f"reaches the join at {join_source}" + (
@@ -5535,7 +5784,10 @@ class Resets:
             elif op.kind == "goto":
                 nexts = [op.to]
             elif op.kind == "fork":
-                nexts = list(op.alts)
+                # A menu used up goes on past its statement (Phase 68
+                # item 16b).
+                nexts = list(op.alts) + ([n + 1] if op.falls_through
+                                         else [])
             else:
                 nexts = []   # a return, a file's end
             self.succ.append([m for m in nexts if 0 <= m < len(ops)])

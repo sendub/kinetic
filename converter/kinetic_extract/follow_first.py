@@ -346,7 +346,10 @@ def recognise(parses: list[tuple[str, FileParse]],
             elif op.kind == "goto":
                 nexts, more = [op.to], []
             elif op.kind == "fork":
-                nexts, more = list(op.alts), []
+                # A menu used up goes on past its statement (docs/plan.md
+                # Phase 68 item 16b).
+                nexts, more = list(op.alts) + (
+                    [n + 1] if op.falls_through else []), []
             else:
                 nexts, more = [exit_], []
             succ.append(nexts)
