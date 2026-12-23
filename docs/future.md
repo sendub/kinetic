@@ -489,12 +489,6 @@ by one places their lines with no order the script states:
   and functions pick the day's events. One game: 9,302 of its 9,435
   say lines unreached; walking its 106 scene labels as extra entries
   places 8,997 of them.
-- Weighted random events picked from a character object's attribute
-  and the player's stats (`call expression person.key +
-  "_suffix"`). Two builds of one game: 30,264 and 32,106 lines
-  unreached; walking the 313 labels such calls can name places 18,326
-  more in one build. A once-each random pool (Phase 68 item 11) could
-  place them without an order the game would give.
 - Map buttons the game's own code builds (739 worlds kept in one game).
   Walking the 164 labels behind its kept worlds places 5,545 more
   lines; 6,072 stay in blocks the walk does not read.

@@ -193,6 +193,17 @@ older converter is unchanged):
   written inside a scene's block, where a replay starts, is part of that
   scene, not a copy (docs/extracting.md, "Settings, galleries and save
   migration").
+- Computed jumps and calls play their labels in the script's own order
+  where the script gives one. A story kept as a list of days (`{"label":
+  "arrival_day"}` entries, each called in turn with `renpy.call(lbl)`)
+  is read day by day in the list's order, and `renpy.jump("part_{}"
+  .format(n))`, not followed before, goes to the label each value of `n`
+  makes, a counter's in counting order, so chapters follow one another.
+  A label a main menu's button starts the story at (`Start("story_mode")`)
+  is walked after the story when the story does not reach it; before,
+  what only it leads to was unreached. The build ledger's `walk` lists
+  such labels as `startWays` (docs/extracting.md, "The walk follows
+  labels").
 - A menu shown with a door button (`show screen
   door_button("open_door")`, then the menu), one of whose choices opens
   the same door, is a decision again, and so are the menus written in

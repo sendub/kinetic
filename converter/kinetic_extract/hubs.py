@@ -2859,8 +2859,8 @@ class _Hub:
 
     def computed(self, step: FlowStep, state: dict[str, Any]) -> str:
         """The label a computed jump or call names with ``state``."""
-        from .scenes import _expression
-        expr = _expression(step.statement)
+        from .computed_names import expression
+        expr = expression(step.statement)
         got = evaluate(expr, state) if expr else UNKNOWN
         if not isinstance(got, str) or got is UNKNOWN:
             raise Unknown(f"a computed jump at {step.source}",
@@ -4669,8 +4669,8 @@ def _computed_target(prog: _Prog, event: Event) -> str | None:
     """The label a computed jump names with the values the story brings
     to it (kinetic_extract.arrivals), None when they do not tell it."""
     from .arrivals import arrivals
-    from .scenes import _expression
-    expr = _expression(event.flow.statement)
+    from .computed_names import expression
+    expr = expression(event.flow.statement)
     if not expr:
         return None
     names = names_in(expr)

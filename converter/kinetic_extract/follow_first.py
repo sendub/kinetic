@@ -332,7 +332,7 @@ def recognise(parses: list[tuple[str, FileParse]],
                 nexts, more = [n + 1], []
             elif op.kind in ("jump", "call"):
                 if op.target is None:
-                    to = [labels[x] for x in op.candidates
+                    to = [labels[x] for x in [*op.candidates, *op.made]
                           if x in labels] + named
                 else:
                     to = [labels[op.target]] if op.target in labels \

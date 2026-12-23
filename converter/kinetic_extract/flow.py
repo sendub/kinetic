@@ -19,11 +19,15 @@ story events in that order, each statement once:
   (their own expression, or the Python that sets their variable, names
   it: _tied_names), else the nearest site in its file, else the first
   site the walk reaches. A site tries its own expression's labels, then
-  its share, then the unowned labels; those not yet walked are walked
+  its share (the names a list's entries or a format string make first,
+  in the script's order: kinetic_extract.computed_names), then the
+  unowned labels; those not yet walked are walked
   there: for a call each as a call returning to the site, for a jump
   each as a path of its own (a fork with no join), the site's path
   ending after them, as a jump's does. With no candidate it is reported,
   not followed.
+- A label a screen starts the story at (`Start("x")`) that nothing
+  before reached is walked after the story (other_starts).
 - The end of a file returns, as a `return` does. (In Ren'Py falling off
   the end of a file inside a call ends the game; a return keeps the
   content after the call.)
@@ -165,6 +169,7 @@ import itertools
 import re
 
 from . import conditions
+from .computed_names import ComputedNames
 from .parser import (CALL_SCREEN, Event, FileParse, FlowStep, Report,
                      ScreenTimer, call_arguments, code_literals, say_key,
                      spaced_action)
@@ -215,6 +220,9 @@ class _Op:
     alts: list[int] = field(default_factory=list)
     candidates: list[str] = field(default_factory=list)
     scope: str | None = None
+    # A computed target's names as a list's entries or a format string
+    # make them, in the script's order (kinetic_extract.computed_names).
+    made: list[str] = field(default_factory=list)
     # A menu that becomes a decision: its index in its file's menus, and
     # the op index each alternative's block ends at (its `goto`).
     menu: int | None = None
@@ -461,6 +469,12 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
             ops.append(_Op("goto", fork.file, to=at + 1))
     _timer_loops(parses, ops, labels)
     _fall_throughs(parses, ops, labels)
+    computed = [op for op in ops
+                if op.kind in ("jump", "call") and op.target is None]
+    if computed:
+        names = ComputedNames([parsed for _rel, parsed in parses], labels)
+        for op in computed:
+            op.made = names.of(op.statement, op.scope)
     return ops, labels
 
 
@@ -2173,6 +2187,21 @@ ENTRY_LABELS = frozenset({
 
 def entry_label(name: str) -> bool:
     return name in ENTRY_LABELS or name.startswith("_")
+
+
+def other_starts(parses: list[tuple[str, FileParse]], labels: dict[str, int]
+                 ) -> list[tuple[str, str]]:
+    """The labels a screen starts the story at (`Start("label")`, a main
+    menu's other way in; docs/plan.md Phase 68 item 16d), each with its
+    first such button's place, in script order: not one Ren'Py runs
+    itself (`start` among them) nor a gallery's copy of a scene."""
+    out: dict[str, str] = {}
+    for _rel, parsed in parses:
+        for name, source in parsed.start_actions:
+            if name in labels and not entry_label(name) \
+                    and name not in parsed.gallery_labels:
+                out.setdefault(name, source)
+    return list(out.items())
 
 
 _STRING_RE = re.compile(r"""\w?(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')""")
@@ -5460,11 +5489,18 @@ def follow_labels(parses: list[tuple[str, FileParse]],
     # sets their variables, names it), else to the nearest site in its
     # own file, else to whichever site the walk reaches first. A site
     # tries the labels its own expression names first, then its share,
-    # then the unowned ones, each group in file order.
+    # then the unowned ones, each group in file order (a share's names a
+    # list or a format string makes first, in the script's order).
     # A label a world played by story day read into its copies
     # (kinetic_extract.hubs) is shown there: no candidate (docs/plan.md
     # Phase 68 item 9c).
-    eligible = [n for name, n in in_order if name in literals
+    # The names a site makes from a list's entries or a format string
+    # (_Op.made, docs/plan.md Phase 68 item 16d) are tied to it, and
+    # read in the order the script gives them.
+    made = {d: [labels[x] for x in ops[d].made] for d in dynamic_ops}
+    all_made = {n for found in made.values() for n in found}
+    eligible = [n for name, n in in_order
+                if (name in literals or n in all_made)
                 and not first[n] and not entry_label(name)
                 and name not in parsed_of[ops[n].file].world_labels]
     assigned: dict[str, list[tuple[str | None, str]]] = {}
@@ -5481,7 +5517,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                      if x in labels]
         tied[d] = {labels[x] for x in _tied_names(
             ops[d].statement, ops[d].scope, assigned, functions)
-            if x in labels}
+            if x in labels} | set(made[d])
     owners: dict[int, list[int]] = {}   # label op -> its sites; [] all
     for n in eligible:
         sites = [d for d in dynamic_ops if n in tied[d] or n in own_of[d]]
@@ -5499,6 +5535,8 @@ def follow_labels(parses: list[tuple[str, FileParse]],
         for d in dynamic_ops:
             own = own_of[d]
             mine = [n for n in eligible if d in owners[n] and n not in own]
+            order = {n: k for k, n in enumerate(made[d])}
+            mine.sort(key=lambda n: order.get(n, len(order)))
             first_part = own + mine
             share[d] = len(first_part)
             cands[d] = first_part + [n for n in unowned
@@ -5507,6 +5545,28 @@ def follow_labels(parses: list[tuple[str, FileParse]],
 
     entries = [(labels[start], frozenset(), -1)] + [
         (labels[name], frozenset(), -1) for name in also_labels or []]
+    # The other labels a screen starts the story at, each read after the
+    # story when nothing before it reached it (other_starts).
+    starts = other_starts(parses, labels) if start_label is None else []
+
+    def tells(name: str, seen: bytearray
+              ) -> tuple[bytearray, list[int]] | None:
+        """What is read, and the computed sites met, once the story is
+        walked from the label ``name`` too, ``seen`` read before; None
+        when that shows no line of dialogue more (a main menu's updater
+        or save tool)."""
+        at = labels[name]
+        if seen[at]:
+            return None
+        after = bytearray(seen)
+        sites = run([(at, frozenset(), -1)], cands, ipdom, after,
+                    False)["sites"]
+        for n, op in enumerate(ops):
+            if after[n] and not seen[n] and op.event is not None \
+                    and op.event.kind == "dialogue":
+                return after, sites
+        return None
+
     # A label whose sites the walk never reaches goes to whichever site
     # it reaches first, until that settles.
     for _round in range(len(dynamic_ops) + 1):
@@ -5515,6 +5575,11 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                                              back_jumps))
         trial = bytearray(exit_)
         reached = set(run(entries, cands, ipdom, trial, False)["sites"])
+        for name, _source in starts:
+            told = tells(name, trial)
+            if told is not None:
+                trial = told[0]
+                reached.update(told[1])
         moved = False
         for n, sites in owners.items():
             if sites and not trial[n] and not reached.intersection(sites):
@@ -5527,6 +5592,13 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                True)
     also = run([(labels[name], frozenset(), -1)
                 for name in also_labels or []], cands, ipdom, visited, True)
+    begun: list[dict[str, Any]] = []
+    others: list[dict[str, Any]] = []
+    for name, source in starts:
+        if tells(name, visited) is not None:
+            begun.append({"label": name, "source": source})
+            others.append(run([(labels[name], frozenset(), -1)], cands,
+                              ipdom, visited, True))
     # Each label's dialogue lines, up to the next label of its file.
     label_lines: dict[int, int] = {}
     current = None
@@ -5549,7 +5621,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                                  "lines": label_lines[n]})
                 extra.append(run([(n, frozenset(), -1)], cands, ipdom,
                                  visited, True))
-    walks = [main, also, *extra]
+    walks = [main, also, *others, *extra]
     events = [e for w in walks for e in w["events"]]
     rejoins = sum(w["rejoins"] for w in walks)
     not_repeated = [e for w in walks for e in w["not_repeated"]]
@@ -5696,6 +5768,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
         "dynamic": dynamic,
         "entryLabelsUnreached": entries_unreached,
         "alsoLabels": list(also_labels or []),
+        "startWays": begun,
         "appendedUnreached": appended,
     }
     names = [u["label"] for u in unreached]
@@ -5717,6 +5790,10 @@ def follow_labels(parses: list[tuple[str, FileParse]],
     if also_labels:
         summary.append(f"walk: --also-label walked {', '.join(also_labels)}"
                        " after the story")
+    if begun:
+        summary.append("walk: a screen also starts the story at "
+                       + ", ".join(b["label"] for b in begun)
+                       + ": walked after the story")
     if include_unreached:
         summary.append(
             f"walk: --include-unreached appended {len(appended)} labels "
@@ -5773,7 +5850,7 @@ class Resets:
                 nexts = [n + 1]
             elif op.kind in ("jump", "call"):
                 if op.target is None:
-                    to = [labels[x] for x in op.candidates
+                    to = [labels[x] for x in [*op.candidates, *op.made]
                           if x in labels] + named
                 else:
                     to = [labels[op.target]] if op.target in labels else []
@@ -5803,6 +5880,12 @@ class Resets:
                 self.preds[m].append(n)
         self.from_start = self._closure(
             [] if self.start is None else [self.start], self.succ)
+        if start_label is None and self.start is not None:
+            for name, _source in other_starts(parses, labels):
+                if not self.from_start[labels[name]]:
+                    more = self._closure([labels[name]], self.succ)
+                    self.from_start = bytearray(
+                        a | b for a, b in zip(self.from_start, more))
 
     @staticmethod
     def _closure(roots: list[int], edges: list[list[int]]) -> bytearray:

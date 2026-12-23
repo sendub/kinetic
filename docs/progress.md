@@ -14742,7 +14742,44 @@ truthful: an unchecked box means nothing was accepted.
       skips for demo builds not yet made, both passing on a rerun); the
       walk files and marker test 132 passed; `tools/test_build_wheel.py`
       10 passed.
-- [ ] Computed names read statically (item 16d).
+- [x] Computed names read statically (item 16d). A computed jump or call
+      takes its labels, in the script's order, from the entries of a
+      list or dict written in the script (`DAYS[n]['label']`,
+      `STOPS[n]`, `.get()`, through variables), or from a format string
+      over one plain variable and the values the script gives it,
+      counters in counting order (`computed_names.py`). A label a screen
+      starts the story at (`Start(label=...)`) that the story does not
+      reach is walked after it when it adds an unread line of dialogue
+      (`other_starts` in flow.py; ledger `walk.startWays`); games 66 and
+      67 reach their day list only so. Decisions taken: other starts
+      come after the story from `start`, which stays the main line;
+      gallery copies, Ren'Py's entry labels and `--label` runs have
+      none; a name made from two variables or a function's result is not
+      read; the `[name]` values and the chains that follow menus use the
+      new names and starts, to match the walk. Not built: the third
+      form, an object's attribute plus a suffix. Its only two games, 44
+      and 45, are two builds of one game with sexual scenes with
+      school-age characters (read in 45's scripts), which the form would
+      open; the form is out of the plan and docs/future.md, and no item
+      works on those games. Coverage, scripts only, placed before ->
+      after: game 66 4,289 -> 37,957, 67 3,050 -> 34,661, 100 23,256 ->
+      36,830, 26 10,373 -> 11,757, 32 22,665 -> 22,925, 79 377 -> 843,
+      88 5,927 -> 6,360, 89 6,225 -> 6,658, 69 25,249 the same (+3
+      decisions, +5 walk entries not traced); dropped counts the same.
+      Some unreached lines only changed class, to blocks not read (300
+      -> 4,754 in 66, 218 -> 4,604 in 67, 179 -> 697 in 100). Yardstick
+      on the 118 games in both runs (three patched copies of one title
+      left the corpus between them): `walkPlaced` 2,332,941 ->
+      2,415,573, only those nine games changing, none losing a placed
+      line, worlds identical. Game 66 extracted in full: validate 0
+      problems and 17 warnings, `check --steps 3000` exit 0 from the
+      opening and from inside the new days. Subagent: 22 unit tests and
+      2 browser walks new; with the walk change backed out the 4 tests
+      that extract and both walks fail; `--half browser` 1125 passed.
+      Orchestrator: diff read, name scan clean; `--half rest` 4126
+      passed; the walk files and marker test 134 passed;
+      `tools/test_build_wheel.py` 10 passed; `npm run check` clean, `npm
+      test` 3022 passed.
 - [ ] Hub ways the static reader can open (item 16e).
 - [ ] Corpus pass faults (item 16f).
 - [ ] Fixtures and docs (item 17).

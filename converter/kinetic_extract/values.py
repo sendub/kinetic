@@ -2117,7 +2117,7 @@ class Values:
                 nexts = [n + 1]
             elif op.kind in ("jump", "call"):
                 if op.target is None:
-                    to = [labels[x] for x in op.candidates
+                    to = [labels[x] for x in [*op.candidates, *op.made]
                           if x in labels] + ([hub] if named else [])
                 else:
                     to = [labels[op.target]] if op.target in labels else []
@@ -2147,17 +2147,29 @@ class Values:
         self._succ, self._callees = succ, callees
         start = labels.get(self._start_label or "start")
         seen = bytearray(len(succ))
-        todo = [] if start is None else [start]
-        for n in todo:
-            seen[n] = 1
-        while todo:
-            n = todo.pop()
-            more = succ[n] + callees.get(n, []) + (
-                [n + 1] if n in callees else [])
-            for m in more:
-                if m < len(seen) and not seen[m]:
-                    seen[m] = 1
-                    todo.append(m)
+        # Where the story starts: `start`, then each label a screen
+        # starts it at that nothing before leads to (docs/plan.md Phase
+        # 68 item 16d).
+        roots = [] if start is None else [start]
+        if self._start_label is None and start is not None:
+            from .flow import other_starts
+            roots += [labels[name] for name, _source
+                      in other_starts(self.parses, labels)]
+        self._starts: list[int] = []
+        for root in roots:
+            if seen[root]:
+                continue
+            self._starts.append(root)
+            seen[root] = 1
+            todo = [root]
+            while todo:
+                n = todo.pop()
+                more = succ[n] + callees.get(n, []) + (
+                    [n + 1] if n in callees else [])
+                for m in more:
+                    if m < len(seen) and not seen[m]:
+                        seen[m] = 1
+                        todo.append(m)
         self._reached = seen
 
     def _walk(self, start_label: str | None) -> None:
@@ -2171,7 +2183,7 @@ class Values:
             self.tracked = set()
             return
         succ, callees = self._succ, self._callees
-        state = self._by_call(start, succ, callees, self._initial())
+        state = self._by_call(self._starts, succ, callees, self._initial())
         if state is None:
             for var in self.tracked:
                 self.why[var] = Unknown("is set as the story runs, in a "
@@ -2227,10 +2239,10 @@ class Values:
                      else repr(v)) for v in env.values())
         return self._envs.setdefault(key, env)
 
-    def _by_call(self, start: int, succ: list[list[int]],
+    def _by_call(self, starts: list[int], succ: list[list[int]],
                  callees: dict[int, list[int]], init: dict[str, Any]
                  ) -> list[dict[str, Any] | None] | None:
-        """The values before each op, every way from ``start`` met, each
+        """The values before each op, every way from ``starts`` met, each
         label a `call` enters walked once per call (its `return` going
         back after that call alone: call strings of length one); None
         when that takes more than CALL_VISITS_MAX steps."""
@@ -2265,7 +2277,8 @@ class Values:
                     at[ctx] = self._one(merged)
                     queue(m, ctx)
 
-        push(start, top, self._one(init))
+        for start in starts:
+            push(start, top, self._one(init))
         visits = 0
         while todo:
             n, ctx = heapq.heappop(todo)

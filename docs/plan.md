@@ -8559,12 +8559,14 @@ The orchestrator's choices, within those decisions:
      copies. Tests: synthetic projects with a browser walk; coverage before and
      after.
 16d. Computed names read statically (leads of item 16): a list of `{'label':
-     ...}` entries run in turn by `renpy.call(lbl)` (a day list), a call naming
-     an object's attribute plus a fixed suffix (weighted random events, laid
-     out as item 11's once-each random pool), and chapter jumps by
-     `"name_{}".format(var)` over the values the script gives. Measured in item
-     16 at about 56,000, 18,000 and 13,600 lines. Tests: a synthetic project
-     per form with a browser walk; coverage before and after.
+     ...}` entries run in turn by `renpy.call(lbl)` (a day list) and chapter
+     jumps by `"name_{}".format(var)` over the values the script gives.
+     Measured in item 16 at about 56,000 and 13,600 lines. Tests: a synthetic
+     project per form with a browser walk; coverage before and after. A third
+     form, an object's attribute plus a fixed suffix, was dropped on
+     2026-12-23: the only two games that use it (44 and 45) have sexual scenes
+     with school-age characters, which the form would open. No item works on
+     those two games.
 16e. Hub ways the static reader can open (leads of item 16): rooms registered
      at run time by a call naming a label, doors and buttons made in a `for`
      loop over a literal list or a class's instances, a custom move action
@@ -8579,7 +8581,7 @@ The orchestrator's choices, within those decisions:
 16f. Corpus pass faults (leads of item 16): quoted image names inside a `scene
      X:` or `show X:` ATL block counted as say lines (about 19,800 false
      unreached lines); items the converter writes that nothing reaches
-     (`kinetic check` exit 3 in four games, matching their `unreachable`
+     (`kinetic check` exit 3 in games 31 and 76, matching their `unreachable`
      validate warnings); and `kinetic check` refusing to open a route's visit
      at a pause item ("folder's player does not support starting at an item"
      with a current player). Tests: a regression test per fault.

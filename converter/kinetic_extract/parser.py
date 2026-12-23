@@ -1393,7 +1393,10 @@ def _join_from_clauses(lines: list[str]) -> None:
 _REPLAY_ACTION_RE = re.compile(
     r"""(?:\bReplay|\brenpy\.call_replay)\s*\(\s*["']([A-Za-z_][\w.]*)["']""")
 _NAMING_ACTION_RE = re.compile(
-    r"""\b(?:Jump|Call|Start)\s*\(\s*["']([A-Za-z_][\w.]*)["']""")
+    r"""\b(?:Jump|Call|Start)\s*\(\s*(?:label\s*=\s*)?"""
+    r"""["']([A-Za-z_][\w.]*)["']""")
+_START_ACTION_RE = re.compile(
+    r"""\bStart\s*\(\s*(?:label\s*=\s*)?["']([A-Za-z_][\w.]*)["']""")
 _OPENS_SCREEN_RE = re.compile(
     r"""\b(?:Show|ShowMenu|ToggleScreen|ShowTransient)\s*\(\s*["']"""
     r"""([A-Za-z_]\w*)["']|^use\s+([A-Za-z_]\w*)""")
@@ -1428,7 +1431,8 @@ _OVERRIDE_FLOW_RE = re.compile(
     + r")(?![\w.])", re.M)
 _OVERRIDE_ACTION_RE = re.compile(
     r"""(\b(?:Jump|Call|Start|Replay|renpy\.(?:jump|call|call_replay|"""
-    r"""call_in_new_context|jump_out_of_context))\s*\(\s*)(["'])("""
+    r"""call_in_new_context|jump_out_of_context))\s*\(\s*"""
+    r"""(?:label\s*=\s*)?)(["'])("""
     + _OVERRIDE_NAME + r")\2")
 
 
@@ -2494,6 +2498,9 @@ class FileParse:
         default_factory=dict)
     call_sites: list[tuple[str, str | None, str]] = field(
         default_factory=list)
+    # The labels the file's screens start the story at (`Start("x")`),
+    # each with its button's source (docs/plan.md Phase 68 item 16d).
+    start_actions: list[tuple[str, str]] = field(default_factory=list)
     # Screen name -> its literal `Jump`/`Call` actions as jump and call
     # steps, in order, and the screens it includes with `use`.
     screens: dict[str, tuple[list[FlowStep], list[str]]] = field(
@@ -3700,6 +3707,9 @@ def _screen_flow(head: str, block: list[tuple[int, str, int]],
                 actions.append(FlowStep(act.group(1).lower(),
                                         f"{relname}:{lineno}", text,
                                         target.strip()))
+        result.start_actions += [
+            (act.group(1), f"{relname}:{lineno}")
+            for act in _START_ACTION_RE.finditer(text)]
         use = _SCREEN_USE_RE.match(text)
         if use:
             uses.append(use.group(1))

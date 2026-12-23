@@ -39,6 +39,7 @@ from dataclasses import dataclass, field
 from typing import Any, Iterator
 
 from . import hubs, values
+from .computed_names import expression
 from .conditions import UNKNOWN as COND_UNKNOWN
 from .flow import computed_pattern
 from .interpolation import Unknown
@@ -504,26 +505,6 @@ def _parse_code(code: str) -> ast.Module | None:
     return _PARSED_CODE[text]
 
 
-def _expression(statement: str) -> str | None:
-    """A computed jump's or call's expression (`jump expression X`,
-    `call expression X pass (a)`, `$ renpy.jump(X)`), None when none can
-    be read."""
-    text = re.sub(r"\s+from\s+\w+\s*$", "", statement.strip())
-    m = re.match(r"(?:jump|call)\s+expression\s+(.*)$", text)
-    if m:
-        expr = re.sub(r"\s+pass\s*\(.*\)\s*$", "", m.group(1)).strip()
-        return expr if values.parse_expr(expr) is not None else None
-    m = re.match(r"\$?\s*(renpy\.\w+)\s*\((.*)\)\s*$", text, re.S)
-    if m is None:
-        return None
-    node = values.parse_expr(f"f({m.group(2)})")
-    if not isinstance(node, ast.Call) or not node.args:
-        label = next((k.value for k in getattr(node, "keywords", [])
-                      if k.arg == "label"), None)
-        return ast.unparse(label) if label is not None else None
-    return ast.unparse(node.args[0])
-
-
 class _Outlines:
     """Every label's outline, the labels in file order and what falls
     into what."""
@@ -652,7 +633,7 @@ class _Outlines:
         node = _Node(step.kind, step.source, target=step.target,
                      statement=step.statement)
         if step.target is None:
-            node.expr = _expression(step.statement)
+            node.expr = expression(step.statement)
             self.computed.append((label, node, step.scope or label))
         return node
 

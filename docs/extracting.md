@@ -1091,7 +1091,9 @@ game whose story order differs from its file order read out of order.
 
   A site tries the labels its own expression names first (written
   order, even ones literal flow reaches), then its share, then the
-  labels nobody owns, each group in file order, and walks those not
+  labels nobody owns, each group in file order (but a share's names
+  that a list or a format string makes come first, in the script's
+  order: next), and walks those not
   walked yet: a `call expression` calls each in turn, returning to the
   site after each, and goes on (each candidate's `return` goes on into
   the next, as they are laid out, the last's after the site, so a
@@ -1103,6 +1105,44 @@ game whose story order differs from its file order read out of order.
   its own path ends after them, as a jump's does. Each site is reported
   with how many candidates it had and walked; one with none is reported
   as not followed.
+- **Names in the script's order** (docs/plan.md Phase 68 item 16d;
+  `kinetic_extract/computed_names.py`). Two forms of a computed target
+  say which labels it plays and in what order, so the site reads those
+  first, in that order:
+  - *A list's entries.* `DAYS[n - 1]["label"]`, with `DAYS` a list (or
+    a dict) written in the script: each entry's `"label"`, in the
+    list's order. `STOPS[n]` of a list of names, `.get("label")`, and
+    an entry kept in a variable first are read too. A story kept as a
+    list of days, each day's label called in turn
+    (`$ renpy.call(lbl)`, then the loop's own label again with the next
+    number), so reads day by day, wherever the labels are written.
+  - *A format string.* `"part_{}".format(n)`, `"part_%d" % n` or
+    `f"part_{n}"`, with `n` a variable: a label for each literal value
+    the script gives it (`$ n = 2`, `default n = 0`, a button's
+    `SetVariable("n", 3)`), in the order it gives them. A counter (`$ n
+    += 1`) counts on from each of those while the name is a label, and
+    its labels are read in counting order: chapters that each end at
+    one label, which jumps to `"chapter_{}".format(n)`, follow one
+    another. No string of the game holds these names, so before such a
+    jump was not followed.
+
+  A variable between (`$ lbl = DAYS[n]["label"]`) is followed through
+  its assignments in the site's own label and outside every label, as
+  above. A name made from an object's attribute (`person.key`), a
+  function's result or two variables is not read so: nothing in the
+  script says which it is, or when.
+- **Other starts** (docs/plan.md Phase 68 item 16d). A main menu may
+  start the story at another label: `Start("story_mode")` or
+  `Start(label="story_mode")` in a screen, for a game offering the same
+  story as a map to explore or told in order. Each such label the story
+  from `label start` does not reach is walked after the story, as
+  `--also-label` walks one, its scenes already read not read again; not
+  one of Ren'Py's entry labels, nor a gallery's copy of a scene, nor
+  one that shows no new line (an updater, a save tool), and none with
+  `--label`. The summary names them (`walk: a screen also
+  starts the story at ...: walked after the story`). A value the
+  button sets with it (`SetVariable("free_play", False)`) is not
+  followed.
 - **Not followed, and reported**: a target no walked script defines as
   a label, a computed target with no candidate, and anything Python
   decides without naming the label in a literal.
@@ -1146,6 +1186,9 @@ added; the entry labels not walked), and the ledger's `walk` holds:
   labels nobody owns (also in `report`);
 - `entryLabelsUnreached`: the entry labels the game has that were not
   walked;
+- `startWays`: the labels a screen's `Start` action starts the story
+  at that were walked after it, `{"label", "source"}` each, the source
+  the button's;
 - `alsoLabels` (the `--also-label` names) and `appendedUnreached` (the
   labels `--include-unreached` appended, `{"label", "source",
   "lines"}`).

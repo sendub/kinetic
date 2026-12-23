@@ -447,8 +447,12 @@ Ren'Py runs the story in and what Ren'Py draws:
   candidates the labels the game's code names in string literals, gives
   each to the site whose own Python names it (else the nearest site in
   its file), and walks them there; the summary lists each site with its
-  candidates. A label that Python builds without naming it is not
-  followed, and is reported.
+  candidates. A list of `{"label": ...}` entries is read in its own
+  order, and `"part_{}".format(n)` as a label for each value the script
+  gives `n`, in order. Any other label that Python builds without
+  naming it is not followed, and is reported. A label a main menu's
+  `Start("label")` button starts the story at is walked after the story
+  when the story does not reach it.
 - **Menus.** A menu of two or more plain choices becomes a decision,
   whether its choices' blocks hold the lines in place or set variables
   and `jump` (or `call`, or `return`) elsewhere. Each choice's path up
