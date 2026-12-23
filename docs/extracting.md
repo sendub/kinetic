@@ -148,6 +148,32 @@ game whose story order differs from its file order read out of order.
   paths share, is read once, as the converter's routes rejoin the line
   they left); a call to it goes on after the call. The ledger counts
   both.
+- **Labels a mod redirects** (docs/plan.md Phase 68 item 16c;
+  `label_overrides` and `with_label_overrides` in parser.py): a mod that
+  sets `config.label_overrides` makes a `jump` or `call` of one label
+  play another, and the walk follows it as Ren'Py does. The mapping is
+  the one init leaves: `config.label_overrides = {...}` (on one line or
+  several), `config.label_overrides["a"] = "b"`, its `update({...})` and
+  `del` of an entry, at an `init python` block's top level or in a
+  `define`, run by init priority, then in file order. An entry set
+  inside a function, a class or an `if` runs only when the game calls it
+  and is not read. Each `jump` and `call` of label flow, a literal
+  `renpy.jump` and `renpy.call`, and a screen's `Jump`, `Call`, `Start`
+  and `Replay` naming a label the mapping holds names the label it
+  plays. Ren'Py looks a name up once, so a mod wrapping a scene
+  (`"dawn": "dawn_new", "dawn_old": "dawn"`) plays its own label from
+  the story's `jump dawn` and the scene from its own `call dawn_old`,
+  not its label again. Falling into a label from the one above it is no
+  lookup and is not redirected, nor is a computed name. A label an entry
+  replaces that no entry plays and nothing falls into, and a label only
+  such a label leads to, is dropped as `dead code` (Coverage of the
+  script), not a gallery copy of the mod's version. The ledger's
+  `labelOverrides` lists each entry honoured (`label`, `plays`,
+  `source`, `sites`: the jumps, calls and actions it redirected) and the
+  summary prints `label overrides: N honoured, M jumps, calls and
+  actions redirected`. Before, the mapping was not read: the walk played
+  the labels the mod replaces, never its own. A `start` entry is not
+  followed: the walk still starts at `label start` (or `--label NAME`).
 - **`pass`**: a `pass` in label flow (a label's body, an `if` arm, a
   menu's choice block) is passed over with no item and no report, as an
   empty choice block is (docs/plan.md Phase 68 item 2b; before, it was
@@ -1150,8 +1176,10 @@ blocks and creator-defined statements are no say lines.
   (an arm, a menu choice or a menu a settled setting never takes:
   the same section), `save migration` (`label after_load`, Ren'Py's
   hook after a load), `dead code` (a line no label leads to, after a `jump` or a `return`
-  or before a file's first label; or an `if` arm no value the script
-  gives takes, reported `if arm never taken`), and a screen hub's
+  or before a file's first label; an `if` arm no value the script
+  gives takes, reported `if arm never taken`; or a label a
+  `config.label_overrides` entry replaces: The walk follows labels,
+  above), and a screen hub's
   `refusal`, `empty visit`, `repeat` and `other order` (Screen hubs, and
   The simulation by story day, below), and a roll's or a minigame's
   `losing outcome` (Rolls, pools and minigames, below). The list holds
@@ -2821,23 +2849,39 @@ A gallery copy is a label only a gallery reaches: no `jump` or `call` of
 label flow names it (nor the game's Python, `renpy.jump("x")`, nor a
 `config.label_overrides` entry), no label of the story falls into it (a
 `jump` or `return` inside an `if` arm, `if replaying: return`, lets a
-label fall on), and it is not `start` (a label falling into it counts,
-unless only a replay names that one); and either only a `Replay("x")`
-(or `renpy.call_replay`) names it, or 80% or more of its say lines a
-more original label holds too, three or more of them saying something
-(not a helper's lone `""` pause), and it is named by the `Jump`, `Call`
-or `Start` of a screen the story never shows (nor includes or opens from
-one it shows), or by nothing but a string (a gallery's list of its
-scenes, called by a computed `Call(ev.label)`; then only a label of
-label flow is more original). A label is more original when the story
-names it more directly, then when it holds more say lines, then when it
-is written first. A label only gallery copies' flow names or falls into
-(a replayed scene's own menu, `jump scene_menu`) is one too, and a
-label's flow naming itself does not count. Their lines are dropped as
-`gallery copy`, not unreached; a screen's button to it is not followed,
-nor is a screen it shows read as a hub. `label after_load` is dropped as
-`save migration`: a load's repair of an older save, which the reader's
-story never runs.
+label fall on; a label written inside a label's block, a menu choice's
+scene a replay starts at, is fallen into unless a `jump` or `return`
+just above it ends the block), and it is not `start` (a label falling
+into it counts, unless only a replay names that one); and either only a
+`Replay("x")` (or `renpy.call_replay`) names it, or 80% or more of its
+say lines a more original label holds too, three or more of them saying
+something (not a helper's lone `""` pause), and it is named by the
+`Jump`, `Call` or `Start` of a screen the story never shows (nor
+includes or opens from one it shows), or by nothing but a string (a
+gallery's list of its scenes, called by a computed `Call(ev.label)`;
+then only a label of label flow is more original). A label is more
+original when the story names it more directly, then when it holds more
+say lines, then when it is written first. A label only gallery copies'
+flow names or falls into (a replayed scene's own menu, `jump
+scene_menu`) is one too, and a label's flow naming itself does not
+count. Their lines are dropped as `gallery copy`, not unreached; a
+screen's button to it is not followed, nor is a screen it shows read as
+a hub.
+
+A label named by a screen or a string is a copy only while the walk
+reaches one of the labels it copies, reading that label or showing one
+of its lines (a scene a hub's layout lays out) (docs/plan.md Phase 68
+item 16c; `Gallery.copies` in parser.py, applied by the coverage once
+the walk is done). One whose originals the walk never reaches (a shop's
+scenes, a map's places, copying scenes of a chapter the story does not
+come to) is a scene of its own, its lines unreached for the reason its
+label is (`screen action`, `object`), so the coverage shows where the
+story stopped short instead of hiding it as a copy. Before, such a label
+was dropped as a copy whatever the walk reached. The walk itself reads
+as before: a screen's button to a label found a copy is still not
+followed. A label only a `Replay` names stays the gallery's, copy or
+bonus scene alike. `label after_load` is dropped as `save migration`: a
+load's repair of an older save, which the reader's story never runs.
 
 The hints file's `settings` gives a setting's value in place of the one
 the converter settles, and its `entry` the state the story starts in

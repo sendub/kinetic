@@ -11,8 +11,9 @@ decompiled `.rpyc` files, archived ones too, as parsed; Python, screens,
 - ``dropped``: the converter left it out on purpose, by kind
   (DROPPED_KINDS): ``gallery copy`` (an arm of a chain on `_in_replay`
   only a gallery's replay takes), ``dead code`` (no label leads to it:
-  after a `jump` or `return`, before a file's first label; or in an `if`
-  arm no value the script gives takes, reported `if arm never taken`),
+  after a `jump` or `return`, before a file's first label; in an `if`
+  arm no value the script gives takes, reported `if arm never taken`;
+  or in a label `config.label_overrides` replaces, Phase 68 item 16c),
   and a literal screen hub's ``refusal``, ``empty visit``, ``repeat``
   and ``other order`` (kinetic_extract.hubs, Phase 68 item 7). The
   other kinds are those later items of the phase drop.
@@ -250,6 +251,7 @@ def build(coverage: Coverage, parses: list[tuple[str, FileParse]],
     flow.WalkLines (None for a file-order walk), ``placed`` placed_ids,
     ``prefix`` its `epN:` in a game of several projects and
     ``max_items`` the run's --max-items."""
+    copies = _copies(parses, lines, placed)
     for _rel, parsed in parses:
         reports: dict[str, list[Any]] = {}
         for report in parsed.reports:
@@ -258,14 +260,36 @@ def build(coverage: Coverage, parses: list[tuple[str, FileParse]],
             reports.setdefault(source, []).append(report)
         for at, say in enumerate(parsed.say_lines):
             _class_one(coverage, say, at, parsed, lines, placed, prefix,
-                       reports, max_items)
+                       reports, max_items, copies)
+
+
+def _copies(parses: list[tuple[str, FileParse]], lines: Any,
+            placed: dict[str, list[str]]) -> frozenset[str]:
+    """The gallery's copies whose originals the story reaches
+    (parser.Gallery.copies, docs/plan.md Phase 68 item 16c): an original
+    is reached when the walk read its label or an item shows one of its
+    lines (a scene a hub's layout laid out under labels of its own).
+    Every copy found for a file-order walk."""
+    if not parses:
+        return frozenset()
+    facts = parses[0][1].gallery
+    if not (facts.fixed or facts.needs):
+        # None found, or a parse that names its copies alone.
+        return parses[0][1].gallery_labels
+    if lines is None or not lines.sources:
+        return facts.copies()
+    reached = set(lines.reached)
+    reached.update(say.label.split(".")[0] for _rel, parsed in parses
+                   for say in parsed.say_lines
+                   if say.label is not None and say.key in placed)
+    return facts.copies(reached)
 
 
 def _class_one(coverage: Coverage, say: SayLine, at: int,
                parsed: FileParse, lines: Any,
                placed: dict[str, list[str]], prefix: str,
-               reports: dict[str, list[Any]], max_items: int | None
-               ) -> None:
+               reports: dict[str, list[Any]], max_items: int | None,
+               copies: frozenset[str]) -> None:
     key = prefix + say.key
     file, part = _file(key), _line_part(key)
     ids = placed.get(say.key)
@@ -321,7 +345,14 @@ def _class_one(coverage: Coverage, say: SayLine, at: int,
               if label in lines.sources else None)
     if label in lines.unreached:
         reason, entry = lines.unreached[label]
-        kind = _left_out(label, entry, parsed)
+        if (entry or label) in getattr(parsed, "replaced_labels", ()):
+            # A label `config.label_overrides` replaces: every jump and
+            # call naming it plays another (docs/plan.md Phase 68 item
+            # 16c), and nothing falls into it; or a label only such a
+            # label leads to.
+            kind: str | None = DEAD_CODE
+        else:
+            kind = _left_out(label, entry, copies)
         if kind is not None:
             _drop(coverage, kind, file, (key, at))
             return
@@ -344,14 +375,14 @@ def _class_one(coverage: Coverage, say: SayLine, at: int,
         (label, source, reason, None, None, None), []).append((key, at))
 
 
-def _left_out(label: str, entry: str | None, parsed: FileParse
+def _left_out(label: str, entry: str | None, gallery: frozenset[str]
               ) -> str | None:
     """The kind a label the walk does not reach is left out as
     (docs/plan.md Phase 68 item 12): ``gallery copy`` for a copy of a
-    scene only a gallery replays (parser.gallery_labels) and ``save
+    scene only a gallery replays (``gallery``, parser.Gallery.copies:
+    one whose original the walk reached, item 16c) and ``save
     migration`` for Ren'Py's `after_load`, and for a label only such a
     label leads to (``entry``); else None."""
-    gallery = getattr(parsed, "gallery_labels", frozenset())
     for name in (label, entry):
         if name is None:
             continue

@@ -2133,6 +2133,11 @@ def build_ledger(result: TimelineResult, reports: list[Report],
             ledger["rpaIgnoredTwins"] = sources["rpaIgnoredTwins"]
         if sources.get("rpaFailed"):
             ledger["rpaFailed"] = sources["rpaFailed"]
+        if sources.get("labelOverrides"):
+            # The `config.label_overrides` entries honoured, each with
+            # the jumps, calls and actions it redirects (docs/plan.md
+            # Phase 68 item 16c).
+            ledger["labelOverrides"] = sources["labelOverrides"]
         if sources.get("adapter"):
             # The run-time hook engine's adapter: what it read and wrote
             # (docs/extracting.md, "Free-roam games: the run-time hook
@@ -2173,6 +2178,17 @@ def write_outputs(out_dir: Path, manifest: dict[str, Any],
     (out_dir / "build-ledger.json").write_text(
         json.dumps(ledger, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8", newline="\n")
+
+
+def label_overrides_summary(sources: dict[str, Any]) -> list[str]:
+    """The summary's line for the `config.label_overrides` entries
+    honoured (docs/plan.md Phase 68 item 16c), none without one."""
+    records = sources.get("labelOverrides") or []
+    if not records:
+        return []
+    sites = sum(r["sites"] for r in records)
+    return [f"label overrides: {len(records)} honoured, {sites} jumps, "
+            f"calls and actions redirected"]
 
 
 def print_summary(result: TimelineResult, reports: list[Report],
@@ -2916,6 +2932,7 @@ def main(argv: list[str] | None = None) -> int:
                   [(f"ep{n}: " if several else "") + line
                    for n, e in enumerate(episodes, start=1)
                    for line in e.result.walk_summary]
+                  + label_overrides_summary(sources)
                   + script_coverage.summary(),
                   auto_voice_mod.summary_lines(
                       auto_setting, args.auto_voice, bool(autos),

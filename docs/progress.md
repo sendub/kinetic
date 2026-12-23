@@ -14705,7 +14705,43 @@ truthful: an unchecked box means nothing was accepted.
       `.tmp` (setup's self-test passes through it), after which
       `tools/test_build_wheel.py` 10 passed; the walk files and marker
       test 130 passed.
-- [ ] `config.label_overrides` and the gallery-copy rule (item 16c).
+- [x] `config.label_overrides` and the gallery-copy rule (item 16c). The
+      mapping init leaves (`=`, `[k] = v`, `.update`, `del`, `define`,
+      literal values only, by init priority then file order) redirects
+      each `jump`, `call`, literal `renpy.jump`/`call` and screen action
+      naming a mapped label, once per lookup as in Ren'Py, before
+      anything reads the flow (`label_overrides`, `with_label_overrides`
+      in parser.py; ledger `labelOverrides`, one summary line). A label
+      named only by a screen or a string list is a `gallery copy` only
+      while the walk reaches one of its originals (`Gallery.copies`,
+      applied by coverage.py after the walk). Decisions taken: the
+      script texts are rewritten before parsing, not each lookup;
+      entries set in a function, class or `if` and at run time are not
+      read; a `start` entry is not followed; a replaced label nothing
+      plays is `dead code`; Replay-only labels stay copies; copies are
+      demoted in the coverage only, the walk still not following a
+      button to one; an original counts as reached when its label was
+      read or one of its lines is placed; a label nested in a block that
+      falls into it is part of that scene. Coverage, scripts only: game
+      72 placed 138,368 -> 138,457 (+248 of the mod's lines, -159 of
+      labels it replaces, now dead code), game 6 132 -> 134, game 52
+      8,726 lines dropped -> unreached, game 73 1,147 the same; 21 other
+      candidates unchanged. Item 16's estimate for game 72 (110,033)
+      does not hold: 100,882 of its 101,273 copy lines have their text
+      placed elsewhere, so they are copies. Game 52's scenes need its
+      map laid out (item 16e). Yardstick on 122 games: `walkPlaced`
+      rises in three (+6, +4, +89), worlds unchanged, one dispatcher
+      gone with a replaced label. Game 72 extracted in full: 140,807
+      items, validate 0 problems, `check --steps 3000` exit 0. Subagent:
+      16 unit tests and 2 walks new, all 18 failing at HEAD. Its wheel
+      tests, and a rerun of `--half rest`, met git hanging on this Mac
+      (`access()` stalled on folders under Documents until a reboot).
+      Orchestrator, after the reboot and the move to a worktree on the
+      AI drive: diff read, name scan clean; `--half rest` 4104 pass (one
+      failure from a Swift module cache holding the old path and 11
+      skips for demo builds not yet made, both passing on a rerun); the
+      walk files and marker test 132 passed; `tools/test_build_wheel.py`
+      10 passed.
 - [ ] Computed names read statically (item 16d).
 - [ ] Hub ways the static reader can open (item 16e).
 - [ ] Corpus pass faults (item 16f).

@@ -178,6 +178,21 @@ older converter is unchanged):
   are offered for ever, and a menu behind an `if` on what it uses up,
   left by that `if`'s `else`, reads as before (docs/extracting.md, "The
   walk follows labels").
+- A mod's `config.label_overrides` is followed. A `jump`, `call`,
+  `renpy.jump` or screen button naming a label the mapping holds plays
+  the label it names instead, looked up once as Ren'Py does, so a mod
+  wrapping a scene plays its own label and then the scene. Before, the
+  walk played the labels the mod replaces and never its own. A label the
+  mapping replaces is dropped as `dead code`, and the build ledger's
+  `labelOverrides` lists each entry with the jumps and calls it
+  redirected (docs/extracting.md, "The walk follows labels").
+- A label named only by a screen or a list of strings is a gallery copy
+  only while the story reaches a label it copies; one whose originals
+  the walk never reaches is a scene, its lines unreached rather than
+  dropped, so the coverage shows where the story stops short. A label
+  written inside a scene's block, where a replay starts, is part of that
+  scene, not a copy (docs/extracting.md, "Settings, galleries and save
+  migration").
 - A menu shown with a door button (`show screen
   door_button("open_door")`, then the menu), one of whose choices opens
   the same door, is a decision again, and so are the menus written in

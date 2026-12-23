@@ -1406,6 +1406,218 @@ _QUOTED_NAME_RE = re.compile(r"""["']([A-Za-z_]\w*)["']""")
 # One entry of a `config.label_overrides` mapping: the label played.
 _OVERRIDE_PAIR_RE = re.compile(
     r"""["'][A-Za-z_][\w.]*["']\s*:\s*["']([A-Za-z_][\w.]*)["']""")
+# `config.label_overrides` written at init (label_overrides): the whole
+# mapping (`= {...}`, `define` too), one entry (`["a"] = "b"`), an
+# `update({...})` or a `del` of one entry.
+_OVERRIDES_SET_RE = re.compile(
+    r"(?:define\s+(?:[+-]?\d+\s+)?)?config\.label_overrides\s*"
+    r"(?:\[(.+)\])?\s*=(?!=)\s*(.*)", re.S)
+_OVERRIDES_UPDATE_RE = re.compile(
+    r"config\.label_overrides\.update\s*\((.*)\)\s*", re.S)
+_OVERRIDES_DEL_RE = re.compile(r"del\s+config\.label_overrides\[(.+)\]\s*",
+                               re.S)
+_INIT_PRIORITY_RE = re.compile(r"init\s+([+-]?\d+)")
+_DEFINE_PRIORITY_RE = re.compile(r"define\s+([+-]?\d+)\s")
+# A label name an override may map (the global name, `a.b` too).
+_OVERRIDE_NAME = r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?"
+# The places Ren'Py looks a label up by its name, where an override
+# plays another (with_label_overrides): a `jump` or `call` of label flow,
+# and the Python and screen actions naming one.
+_OVERRIDE_FLOW_RE = re.compile(
+    r"^([ \t]*)((?:jump|call)[ \t]+)(" + _OVERRIDE_NAME
+    + r")(?![\w.])", re.M)
+_OVERRIDE_ACTION_RE = re.compile(
+    r"""(\b(?:Jump|Call|Start|Replay|renpy\.(?:jump|call|call_replay|"""
+    r"""call_in_new_context|jump_out_of_context))\s*\(\s*)(["'])("""
+    + _OVERRIDE_NAME + r")\2")
+
+
+@dataclass
+class LabelOverride:
+    """One `config.label_overrides` entry the scripts set at init
+    (label_overrides): a jump or call of ``label`` plays ``plays``
+    instead; ``source`` where the entry is written, ``sites`` the
+    jumps, calls and actions it redirects (with_label_overrides)."""
+
+    label: str
+    plays: str
+    source: str
+    sites: int = 0
+
+
+def _bracket_depth(text: str) -> int:
+    """How many brackets ``text`` leaves open, strings and comments
+    aside."""
+    depth = 0
+    quote = ""
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            if ch == "\\":
+                i += 1
+            elif ch == quote:
+                quote = ""
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "#":
+            while i < len(text) and text[i] != "\n":
+                i += 1
+        elif ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        i += 1
+    return depth
+
+
+def _override_statements(rel: str, text: str
+                         ) -> list[tuple[int, str, str]]:
+    """The `config.label_overrides` statements a script runs at init:
+    ``(priority, source, statement)``, a statement over several lines
+    joined; those of an `init python` block's top level (or `python
+    early`, or a `python:` block of an `init:` block) and `define`
+    lines. One inside a function, a class or an `if` is not read: it
+    runs only when the game calls it."""
+    raw = script_lines(text)
+    out: list[tuple[int, str, str]] = []
+    init_indent: int | None = None
+    n = 0
+    while n < len(raw):
+        content = strip_comment(raw[n])
+        stripped = content.strip()
+        indent = len(content) - len(content.lstrip(" \t"))
+        n += 1
+        if not stripped:
+            continue
+        if init_indent is not None and indent <= init_indent:
+            init_indent = None
+        if _INIT_BLOCK_RE.fullmatch(stripped):
+            init_indent = indent
+            continue
+        if stripped.startswith("define ") \
+                and "config.label_overrides" in stripped:
+            m = _DEFINE_PRIORITY_RE.match(stripped)
+            source = f"{rel}:{n}"
+            stmt, n = _joined_statement(raw, n - 1)
+            out.append((int(m.group(1)) if m else 0, source, stmt))
+            continue
+        if not (_STORE_PY_RE.fullmatch(stripped)
+                or (init_indent is not None
+                    and _PYTHON_BLOCK_RE.fullmatch(stripped))):
+            continue
+        m = _INIT_PRIORITY_RE.match(stripped)
+        priority = int(m.group(1)) if m else (
+            -999 if "early" in stripped else 0)
+        block, end = _gather_block(raw, n, indent)
+        base = block[0][2] if block else 0
+        k = 0
+        while k < len(block):
+            lineno, line, depth = block[k]
+            k += 1
+            if depth != base or "config.label_overrides" not in line:
+                continue
+            stmt, after = _joined_statement(raw, lineno - 1)
+            out.append((priority, f"{rel}:{lineno}", stmt))
+            while k < len(block) and block[k][0] <= after:
+                k += 1
+        n = end
+    return out
+
+
+def _joined_statement(raw: list[str], at: int) -> tuple[str, int]:
+    """The statement starting at index ``at`` of ``raw``, its lines joined
+    while a bracket stays open, and the line number of its last line."""
+    parts = [strip_comment(raw[at]).strip()]
+    k = at
+    while _bracket_depth("\n".join(parts)) > 0 and k + 1 < len(raw):
+        k += 1
+        parts.append(strip_comment(raw[k]).strip())
+    return " ".join(parts), k + 1
+
+
+def label_overrides(texts: list[tuple[str, str]]
+                    ) -> dict[str, LabelOverride]:
+    """The `config.label_overrides` mapping the scripts leave once init
+    has run (docs/plan.md Phase 68 item 16c): label -> LabelOverride. Its
+    statements run by init priority, then in file order; a value that is
+    not a literal string is left out."""
+    found: list[tuple[int, int, str, str]] = []
+    for f, (rel, text) in enumerate(texts):
+        if "label_overrides" not in text:
+            continue
+        found += [(priority, f, source, stmt) for priority, source, stmt
+                  in _override_statements(rel, text)]
+    found.sort(key=lambda e: (e[0], e[1]))
+    out: dict[str, LabelOverride] = {}
+
+    def literal(text: str) -> Any:
+        try:
+            return ast.literal_eval(text.strip())
+        except (ValueError, SyntaxError, TypeError, MemoryError,
+                RecursionError):
+            return None
+
+    def put(mapping: Any, source: str) -> None:
+        if not isinstance(mapping, dict):
+            return
+        for key, value in mapping.items():
+            if isinstance(key, str) and isinstance(value, str) \
+                    and re.fullmatch(_OVERRIDE_NAME, key) \
+                    and re.fullmatch(_OVERRIDE_NAME, value):
+                out[key] = LabelOverride(key, value, source)
+
+    for _priority, _f, source, stmt in found:
+        m = _OVERRIDES_DEL_RE.fullmatch(stmt)
+        if m is not None:
+            out.pop(literal(m.group(1)), None)
+            continue
+        m = _OVERRIDES_UPDATE_RE.fullmatch(stmt)
+        if m is not None:
+            put(literal(m.group(1)), source)
+            continue
+        m = _OVERRIDES_SET_RE.fullmatch(stmt)
+        if m is None:
+            continue
+        if m.group(1) is not None:
+            put({literal(m.group(1)): literal(m.group(2))}, source)
+        else:
+            out.clear()
+            put(literal(m.group(2)), source)
+    return out
+
+
+def with_label_overrides(texts: list[tuple[str, str]],
+                         overrides: dict[str, LabelOverride]
+                         ) -> list[tuple[str, str]]:
+    """The scripts with each jump, call and action naming a label
+    ``overrides`` maps naming the label it plays (docs/plan.md Phase 68
+    item 16c): Ren'Py looks the name up once, so `jump a` with `"a":
+    "b"` plays `b`, and `jump b` with `"b": "a"` too plays `a`, not
+    another override of `a`. A `label` line, falling into a label and a
+    computed name are not looked up so (no line moves). Each override's
+    ``sites`` counts what it redirected."""
+    if not overrides:
+        return texts
+
+    def flow(m: re.Match[str]) -> str:
+        found = overrides.get(m.group(3))
+        if found is None:
+            return m.group(0)
+        found.sites += 1
+        return f"{m.group(1)}{m.group(2)}{found.plays}"
+
+    def action(m: re.Match[str]) -> str:
+        found = overrides.get(m.group(3))
+        if found is None:
+            return m.group(0)
+        found.sites += 1
+        return f"{m.group(1)}{m.group(2)}{found.plays}{m.group(2)}"
+
+    return [(rel, _OVERRIDE_ACTION_RE.sub(action, _OVERRIDE_FLOW_RE.sub(
+        flow, renpy_newlines(text)))) for rel, text in texts]
+
+
 # The share of a label's say lines that more original labels must hold for
 # it to be a gallery's copy (gallery_labels).
 COPY_SHARE = 0.8
@@ -1414,7 +1626,49 @@ COPY_LEAST = 3
 _BARE_SAYS = frozenset({'""', "''", '"..."', "'...'"})
 
 
+@dataclass
+class Gallery:
+    """What gallery_facts finds (docs/plan.md Phase 68 items 12 and
+    16c): ``fixed`` the labels only a gallery's replay names, ``needs``
+    each other copy -> the more original labels holding its lines, of
+    which one must be reached for it to be a copy, and ``flow_by`` and
+    ``on_shown`` for the labels only copies lead to (copies)."""
+
+    fixed: frozenset[str] = frozenset()
+    needs: dict[str, frozenset[str]] = field(default_factory=dict)
+    flow_by: dict[str, frozenset[str | None]] = field(default_factory=dict)
+    on_shown: frozenset[str] = frozenset()
+
+    def copies(self, reached: Any = None) -> frozenset[str]:
+        """The gallery's copies: every label found, or with ``reached``
+        (the labels the walk read) only the copies one of whose originals
+        it read, the replays' and the labels only such copies lead to (a
+        replayed scene's own menu, `jump scene_menu`). A label named only
+        by a screen or a string whose original the story never reaches
+        is a scene of its own, not a copy (item 16c)."""
+        out = set(self.fixed)
+        out.update(name for name, originals in self.needs.items()
+                   if reached is None or originals & reached)
+        grown = bool(out)
+        while grown:
+            grown = False
+            for name, by in self.flow_by.items():
+                if name not in out and name not in self.on_shown \
+                        and by - {name} and all(
+                            b is not None and (b in out or b == name)
+                            for b in by):
+                    out.add(name)
+                    grown = True
+        return frozenset(out)
+
+
 def gallery_labels(lines_of: list[tuple[str, list[str]]]) -> frozenset[str]:
+    """Every label gallery_facts finds a gallery's copy, before the walk
+    says which originals it reaches."""
+    return gallery_facts(lines_of).copies()
+
+
+def gallery_facts(lines_of: list[tuple[str, list[str]]]) -> Gallery:
     """The labels only a gallery replays, copies of the story's scenes
     (docs/plan.md Phase 68 item 12; coverage `gallery copy`): a label
     that no `jump` or `call` of label flow names, that no label of the
@@ -1458,6 +1712,7 @@ def gallery_labels(lines_of: list[tuple[str, list[str]]]) -> frozenset[str]:
         screen: str | None = None
         last_word = ""
         body: int | None = None
+        prev_word, prev_indent = "", 0
         overrides = any("label_overrides" in raw for raw in lines)
         for raw in lines:
             content = strip_comment(raw)
@@ -1513,6 +1768,17 @@ def gallery_labels(lines_of: list[tuple[str, list[str]]]) -> frozenset[str]:
                     names_of.setdefault(screen, set())
                     opens.setdefault(screen, set())
                 continue
+            m = _LABEL_FULL_RE.match(head) if scope is not None else None
+            if m is not None and "." not in m.group(1):
+                # A label written inside a label's block (a menu choice's
+                # scene a replay starts at): the story falls into it
+                # unless a `jump` or `return` just above ends the block.
+                name = m.group(1)
+                order.setdefault(name, len(order))
+                if not (prev_word in ("jump", "return")
+                        and prev_indent == indent):
+                    fall_in[name] = scope
+            prev_word, prev_indent = word, indent
             m = _FLOW_SITE_RE.fullmatch(head)
             if m and m.group(2) not in ("expression", "screen"):
                 name = full_label(m.group(2), scope).split(".")[0]
@@ -1566,7 +1832,7 @@ def gallery_labels(lines_of: list[tuple[str, list[str]]]) -> frozenset[str]:
     orphans = (set(says) & quoted) - named - on_screen - replayed
     candidates = (on_screen | replayed | orphans) - named
     if not candidates:
-        return frozenset()
+        return Gallery()
 
     def rank(name: str) -> tuple[int, int, int]:
         direct = (3 if name in flow_named else 2 if name in on_shown
@@ -1578,6 +1844,7 @@ def gallery_labels(lines_of: list[tuple[str, list[str]]]) -> frozenset[str]:
         for line in lines:
             holders.setdefault(line, set()).add(name)
     out: set[str] = set()
+    needs: dict[str, frozenset[str]] = {}
     for name in candidates:
         if name in on_shown:
             # A choice of a screen the story shows is story, however
@@ -1596,21 +1863,15 @@ def gallery_labels(lines_of: list[tuple[str, list[str]]]) -> frozenset[str]:
                             for other in holders[line] - {name}))
         if copied >= COPY_SHARE * len(lines) \
                 and len(set(lines) - _BARE_SAYS) >= COPY_LEAST:
-            # A scene's copy, not a helper's lone `""` pause.
-            out.add(name)
-    # A label only gallery copies go to (a replayed scene's own menu,
-    # `jump scene_menu`) is the gallery's too.
-    grown = bool(out)
-    while grown:
-        grown = False
-        for name, by in flow_by.items():
-            if name not in out and name not in on_shown \
-                    and by - {name} and all(
-                        b is not None and (b in out or b == name)
-                        for b in by):
-                out.add(name)
-                grown = True
-    return frozenset(out)
+            # A scene's copy, not a helper's lone `""` pause: a copy
+            # only while the walk reaches one of the labels it copies
+            # (Gallery.copies).
+            needs[name] = frozenset(
+                other for line in lines for other in holders[line] - {name}
+                if rank(other) > mine and rank(other) >= least)
+    return Gallery(frozenset(out), needs,
+                   {name: frozenset(by) for name, by in flow_by.items()},
+                   frozenset(on_shown))
 
 
 def say_key(source: str, paragraph: int = 0) -> str:
@@ -2327,6 +2588,12 @@ class FileParse:
     # file (parse_project; docs/plan.md Phase 68 item 12).
     settled: dict[str, Any] = field(default_factory=dict)
     gallery_labels: frozenset[str] = frozenset()
+    # What gallery_facts found, for coverage to keep only the copies whose
+    # originals the walk reaches (docs/plan.md Phase 68 item 16c).
+    gallery: Gallery = field(default_factory=Gallery)
+    # The labels a `config.label_overrides` entry replaces and none plays
+    # (docs/plan.md Phase 68 item 16c): no jump or call reaches them.
+    replaced_labels: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -6506,6 +6773,16 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
             game_dir, rpa_mod.archives_in(game_dir)))
     if readings is not None:
         sources["statementReadings"] = [{"_readings": readings}]
+    # `config.label_overrides` honoured (docs/plan.md Phase 68 item 16c):
+    # each jump, call and action naming a label it maps names the label
+    # it plays, before anything reads the story's flow.
+    overrides = label_overrides(texts)
+    replaced = frozenset(overrides) - {o.plays for o in overrides.values()}
+    if overrides:
+        texts = with_label_overrides(texts, overrides)
+        sources["labelOverrides"] = [
+            {"label": o.label, "plays": o.plays, "source": o.source,
+             "sites": o.sites} for o in overrides.values()]
     state = dict(entry_state or {})
     # The entry state's names no script mentions (the hints file names a
     # variable the project does not have; hints.check refuses them).
@@ -6547,7 +6824,8 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
         return hint_folds.for_file(rel) if hint_folds is not None else None
     # The gallery's copies of scenes, and the settings settled to one
     # value (docs/plan.md Phase 68 item 12), before the chains are read.
-    gallery = gallery_labels(lines_of)
+    found_gallery = gallery_facts(lines_of)
+    gallery = found_gallery.copies()
     settled = settings.settle(
         lines_of,
         conditions.by_variable([a for rel, lines in lines_of
@@ -6591,6 +6869,8 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
                             statement_readings=readings)
         parsed.settled = settled
         parsed.gallery_labels = gallery
+        parsed.gallery = found_gallery
+        parsed.replaced_labels = replaced
         for name, (actions, uses) in list(parsed.screens.items()):
             if any(a.target in gallery for a in actions):
                 parsed.screens[name] = (
