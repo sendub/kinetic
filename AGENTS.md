@@ -3,6 +3,37 @@
 Working rules for agents in this repo. Read docs/plan.md for the phase you
 are implementing and docs/stack.md for settled decisions.
 
+## Where work happens
+
+The internal drive holds only this repo and what is committed to it.
+Everything else goes on the AI drive, whose root is `$AI_DRIVE`; if that
+is empty the drive is not mounted, so stop and tell the user before any
+build, install or download.
+
+- Work in a git worktree at `<task dir>/src`, the task directory made
+  once per phase with `ai-task kinetic phase-N` (`ai-task -l kinetic`
+  finds it again). The worktree has its own `.venv`, `node_modules` and
+  builds; install none of them in the main checkout. Its branch is
+  `phase-N`; after each commit push it with `git push origin
+  phase-N:develop`, then bring the main checkout level with `git merge
+  --ff-only phase-N` there.
+- A new worktree needs the venv and the editable install (Commands,
+  below), `npm ci` and `npm run build` in `player/`, and the demo builds
+  the tests read: `fixtures/build_demo.py`, `build_audio_demo.py` and
+  `build_showcase_demo.py`.
+- `.tmp` and `.media-tools` in a worktree are links to
+  `$AI_DRIVE/builds/kinetic/tmp` and `$AI_DRIVE/builds/kinetic/media-tools`,
+  which outlive a phase (`ln -s`; `.git/info/exclude` ignores the links).
+  Model weights are in `$AI_DRIVE/models/kinetic-hf-home`, which
+  `.tmp/hf-home` links to.
+- A subagent works in the same worktree and puts its trial conversions,
+  yardstick output and logs in its own folder, `<task dir>/tmp/item<N>/`,
+  deleting exactly that folder when done and nothing beside it.
+- pip, npm and Go caches, `TMPDIR` and pytest's temp folders already go
+  to the AI drive through the environment; pass no `--cache` and set no
+  `PYTEST_DEBUG_TEMPROOT`.
+- After a phase closes, remove its worktree with `git worktree remove`.
+
 ## Commands
 
 - Player: from `player/`: `npm test`, `npm run check`, `npm run build`,
@@ -17,7 +48,7 @@ are implementing and docs/stack.md for settled decisions.
   `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` if
   missing.
 - Converter and `kinetic`: editable install once per venv:
-  `.venv/bin/pip install -e ./converter --cache .tmp/pip-cache`; then
+  `.venv/bin/pip install -e ./converter`; then
   the pinned media tools once per checkout: `.venv/bin/kinetic setup`
   (downloads the static ffmpeg/ffprobe named in
   `converter/media-tools.json` into the gitignored
@@ -279,7 +310,7 @@ are implementing and docs/stack.md for settled decisions.
   `.venv/bin/pytest apps/voice/tests -q -n auto` (a fake engine; no
   model). The casting tool needs its own venv, made once:
   `python3 -m venv .venv-voice && .venv-voice/bin/pip install --no-deps
-  --only-binary :all: -r requirements-voice.txt --cache .tmp/pip-cache`
+  --only-binary :all: -r requirements-voice.txt`
   (gitignored); `.venv/bin/python tools/cast_voices.py design|pick|record`
   (`design` runs the real model: about 4.5 GB downloaded once, Apple
   silicon; its test, `.venv/bin/pytest tools/test_cast_voices.py -q`, uses
@@ -304,10 +335,8 @@ are implementing and docs/stack.md for settled decisions.
 
 ## Sandbox gotchas
 
-- `npm install` fails writing `~/.npm`; add `--cache ../.tmp/npm-cache`
-  (from `player/`) or `--cache .tmp/npm-cache` (from root).
-- No sudo, no system package installs, writes stay inside the repo
-  (`.tmp/` and `.venv/` are gitignored and available).
+- No sudo, no system package installs. Write only in the worktree and
+  its task directory ("Where work happens", above).
 - Headless Chrome for `file://` checks:
   `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
   --headless=new --no-sandbox --disable-gpu --disable-audio-output
