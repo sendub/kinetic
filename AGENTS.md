@@ -19,8 +19,12 @@ build, install or download.
   --ff-only phase-N` there.
 - A new worktree needs the venv and the editable install (Commands,
   below), `npm ci` and `npm run build` in `player/`, and the demo builds
-  the tests read: `fixtures/build_demo.py`, `build_audio_demo.py` and
-  `build_showcase_demo.py`.
+  the tests read, or they skip: `fixtures/build_demo.py`,
+  `build_audio_demo.py`, `build_showcase_demo.py`, `build_lang_demo.py`
+  and `build_voice_demo.py`. Delete the Swift module caches once `.tmp`
+  is linked (`.tmp/mac-app-build/module-cache`,
+  `.tmp/webkit-driver-build/module-cache`): they hold the last
+  worktree's path and fail every compile from another.
 - `.tmp` and `.media-tools` in a worktree are links to
   `$AI_DRIVE/builds/kinetic/tmp` and `$AI_DRIVE/builds/kinetic/media-tools`,
   which outlive a phase (`ln -s`; `.git/info/exclude` ignores the links).
