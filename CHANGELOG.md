@@ -19,6 +19,14 @@ something more of an author.
 
 ## 1.24.0-dev
 
+- **`kinetic routes` says how far each choice reaches.** For every
+  choice it prints the last item a later test of it holds, the decisions
+  that test it, how many parts of the story differ on each of its routes,
+  and what is read only with one route of it and one of another choice;
+  and for the story, the most choices in play at one item. `--json` lists
+  the parts themselves under `reach`, and `--dot` shows the counts on each
+  choice. CREATE.md, "kinetic routes".
+
 ## 1.23.0 (2026-12-24)
 
 The converter now finds most of the story in free-roam games, where the

@@ -62,6 +62,15 @@ drawn into the named decision's join, as the map draws it. One marked
 routes never picks a filler one, so its items are not listed as never
 reached; it takes one with content.
 
+How far each choice reaches comes last (choice_reach.py says what each
+word means): for every decision a reader answers, drawn or not, the items
+from its `after` item to the last that a later test of it holds, the tests,
+how many parts of the story differ on each of its routes, and what is read
+only with one route of it and one of another choice; and the most choices
+in play at one item. The JSON's `reach` lists the parts and pairings
+themselves; in DOT they are lines of the choice's diamond and of the
+graph's label.
+
 Default output: an indented outline. `--dot` prints Graphviz DOT
 (stretches as boxes, decisions as diamonds, endings as double circles,
 shared spans as bold rounded boxes; each route's edge from its decision
@@ -87,6 +96,13 @@ from pathlib import Path
 from typing import Any, Callable
 
 from kinetic_extract import text_tags
+from kinetic_extract.choice_reach import (
+    ChoiceReach,
+    Pairing,
+    Part,
+    Picks,
+    choice_reach,
+)
 from kinetic_extract.folder_model import (
     Chapter,
     Decision,
@@ -239,6 +255,8 @@ class Model:
     # and those drawn on a line, in the order the map lays them out.
     chapters: list[Chapter] = field(default_factory=list)
     drawn_chapters: list[Chapter] = field(default_factory=list)
+    # How far each choice reaches, by the indices of `decisions`.
+    reach: ChoiceReach = field(default_factory=ChoiceReach)
 
     def stretches(self) -> list[Stretch]:
         out: list[Stretch] = []
@@ -485,7 +503,8 @@ def build_model(manifest: dict[str, Any]) -> Model:
         drawn=[placed[d.index] for d in decisions if d.index in placed],
         dropped=dropped,
         unreachable=[k for k in range(len(items)) if k not in shown],
-        chapters=chapters, drawn_chapters=drawn_chapters)
+        chapters=chapters, drawn_chapters=drawn_chapters,
+        reach=choice_reach(decisions))
 
 
 # ---------------------------------------------------------------------------
@@ -597,6 +616,54 @@ def model_json(model: Model, folder: Path, manifest: dict[str, Any]
         "chapters": [{"id": c.id, "label": c.label, "start": iid(c.start),
                       "drawn": c in model.drawn_chapters}
                      for c in model.chapters],
+        "reach": reach_json(model, manifest),
+    }
+
+
+def reach_json(model: Model, manifest: dict[str, Any]) -> dict[str, Any]:
+    """How far each choice reaches (choice_reach.py), by ids."""
+    reach, decisions = model.reach, model.decisions
+    route_ids = [[r.get("id") for r in manifest["branches"][d.branch]
+                  ["routes"]] for d in decisions]
+
+    def picks_json(picks: Picks) -> dict[str, Any]:
+        return {"decision": decisions[picks.decision].id,
+                "routes": [route_ids[picks.decision][r]
+                           for r in picks.routes]}
+
+    def place(part: Part | Pairing) -> dict[str, Any]:
+        """A decision's route, or null where the decision is passed."""
+        passed = part.route < 0
+        return {
+            "decision": decisions[part.decision].id,
+            "route": (None if passed
+                      else route_ids[part.decision][part.route]),
+            "items": 0 if passed else part.end - part.start + 1,
+            "first": (None if passed
+                      else _item_id(model.items[part.start], part.start)),
+            "last": (None if passed
+                     else _item_id(model.items[part.end], part.end)),
+        }
+
+    return {
+        "mostInPlay": reach.most_in_play,
+        "mostInPlayFrom": (_item_id(model.items[reach.most_at], reach.most_at)
+                           if reach.most_at >= 0 else None),
+        "choices": [{
+            "id": decisions[c.decision].id,
+            "items": c.end - decisions[c.decision].after,
+            "last": _item_id(model.items[c.end], c.end),
+            "testedBy": [decisions[at].id for at in c.followers],
+            "routes": [{
+                "id": route_ids[c.decision][at],
+                "parts": [place(part) | {"needs": list(map(picks_json,
+                                                           part.needs))}
+                          for part in parts],
+            } for at, parts in enumerate(c.parts)],
+        } for c in reach.choices],
+        "pairings": [place(pair) | {"picks": list(map(picks_json,
+                                                      pair.picks))}
+                     for pair in reach.pairings],
     }
 
 
@@ -744,7 +811,44 @@ def format_outline(data: dict[str, Any]) -> str:
             f"({_list(data['unreachable'])})")
     else:
         add("every item is reached from the opening")
+    reach = data["reach"]
+    if reach["choices"]:
+        add("")
+        add(f"how far each choice reaches (at most {reach['mostInPlay']} in "
+            f"play at once, first at {reach['mostInPlayFrom']}):")
+    paired = _paired(reach)
+    for choice in reach["choices"]:
+        tested = f"tested by {_list(choice['testedBy'])}; parts per route: " \
+            f"{_parts(choice)}" if choice["testedBy"] \
+            else "no later decision tests it"
+        add(f"  {choice['id']}: {_plural(choice['items'], 'item')}, to "
+            f"{choice['last']}; {tested}")
+        for (own, other), places in paired.get(str(choice["id"]), {}).items():
+            add(f"    {own} with {other}: {_list(places)}")
     return "\n".join(out) + "\n"
+
+
+def _parts(choice: dict[str, Any]) -> str:
+    """How many parts of the story each route of a choice has."""
+    return ", ".join(f"{route['id']} {len(route['parts'])}"
+                     for route in choice["routes"])
+
+
+def _paired(reach: dict[str, Any]
+            ) -> dict[str, dict[tuple[str, str], list[str]]]:
+    """What is read only with one route of each of two choices: for each
+    choice, by its own route (or any one of several) and the other's."""
+    out: dict[str, dict[tuple[str, str], list[str]]] = {}
+    for pair in reach["pairings"]:
+        text = f"{route_name(pair['decision'], pair['route'])} " \
+            f"({_plural(pair['items'], 'item')})"
+        for own, other in (pair["picks"], pair["picks"][::-1]):
+            picks = ("|".join(map(str, own["routes"])),
+                     route_name(other["decision"],
+                                "|".join(map(str, other["routes"]))))
+            out.setdefault(str(own["decision"]), {}).setdefault(
+                picks, []).append(text)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -767,8 +871,22 @@ def format_dot(model: Model, manifest: dict[str, Any]) -> str:
            '  node [fontname="Helvetica", fontsize=10];',
            '  edge [fontname="Helvetica", fontsize=9];']
     title = _str(manifest.get("title"))
-    if title:
-        out.append(f"  label={_dot_str(title)};")
+    reach = reach_json(model, manifest)
+    reaches = {c.decision: choice for c, choice
+               in zip(model.reach.choices, reach["choices"])}
+    paired: dict[str, dict[str, None]] = {}  # the choices each pairs with
+    for pair in reach["pairings"]:
+        one, two = (str(picks["decision"]) for picks in pair["picks"])
+        paired.setdefault(one, {})[two] = None
+        paired.setdefault(two, {})[one] = None
+    heading = [title] if title else []
+    if reaches:
+        most = _plural(reach["mostInPlay"], "choice")
+        heading.append(f"at most {most} in play at once, first at "
+                       f"{reach['mostInPlayFrom']}")
+    if heading:
+        text = _dot_str("\n".join(heading))
+        out.append(f"  label={text};")
     add = out.append
     ends = 0
 
@@ -840,6 +958,14 @@ def format_dot(model: Model, manifest: dict[str, Any]) -> str:
             label = f"{node.decision.id}\n{prompt}"
             if node.follows is not None:
                 label += f"\nfollows {node.follows}"
+            if node.decision.index in reaches:
+                choice = reaches[node.decision.index]
+                label += f"\nreach {_plural(choice['items'], 'item')}"
+                if choice["testedBy"]:
+                    label += f"\nparts {_parts(choice)}"
+                if str(choice["id"]) in paired:
+                    label += "\npaired with " \
+                        f"{_list(list(paired[str(choice['id'])]))}"
             add(f"  {name} [shape=diamond, label={_dot_str(label)}];")
             def lead_on(outcome: str, name: str = name,
                         after: Follow = after) -> Follow:

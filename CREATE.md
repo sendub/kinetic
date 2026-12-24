@@ -1077,6 +1077,31 @@ status is as for `report`, except
 that a decision breaking the span rules prints nothing but those
 problems, on stderr, and exits 1.
 
+Last comes how far each choice reaches: for every decision a reader
+answers (one that follows nothing), how many items there are from its
+`after` item to the last one it matters at, which later decisions test
+it (they follow it, follow one that follows it, or name it in a `when`
+path), and how many parts of the story differ on each of its routes: the
+route's own span, then what it reads or passes at each later test where
+the routes differ. Under it stands what is read only with one route of
+it and one of another choice. The first line gives the most choices in
+play at one item: a choice is in play from the item after its `after`
+item to the last it matters at, but not in the other routes of a choice
+whose route holds it. `--json` lists the parts and the pairings
+themselves under `reach`, a part's `needs` being the picks at other
+choices without which its route does not come to it; `--dot` puts the
+counts on each choice.
+
+```text
+how far each choice reaches (at most 2 in play at once, first at k0):
+  first: 8 items, to y0; tested by second; parts per route: a 2, b 3
+    b with rooms/k: second/y (1 item)
+  rooms: 6 items, to y0; tested by second; parts per route: k 2, t 2
+    k with first/b: second/y (1 item)
+```
+
+The outline of the demo:
+
 ```text
 main line: 29 items
   chapter ch-lines "Lines and pictures" from intro-title

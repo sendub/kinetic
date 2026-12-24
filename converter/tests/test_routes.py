@@ -14,6 +14,8 @@ from pathlib import Path
 import pytest
 
 from kinetic_extract import kinetic_cli, routes
+from kinetic_extract.choice_reach import Picks, choice_reach
+from kinetic_extract.folder_model import resolve_decisions
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEMO = REPO_ROOT / "fixtures" / "demo"
@@ -69,6 +71,57 @@ def test_counts_equal_the_branch_maps(case: dict) -> None:
     assert routes.build_model(shape_manifest(case)).counts() == case["expect"]
 
 
+def reach_text(manifest: dict) -> dict:
+    """How far each choice reaches in the words route-shapes.json gives it,
+    as player/src/machine/choicereach.testkit.ts `describeReach`."""
+    items, branches = manifest["items"], manifest["branches"]
+    decisions = resolve_decisions(items, branches)
+    reach = choice_reach(decisions)
+
+    def route_id(at: int, route: int) -> str:
+        return branches[decisions[at].branch]["routes"][route]["id"]
+
+    def picks(pick: Picks) -> str:
+        return f"{decisions[pick.decision].id}/" \
+            + "|".join(route_id(pick.decision, r) for r in pick.routes)
+
+    def place(at: int, route: int) -> str:
+        return f"{decisions[at].id} passes" if route < 0 \
+            else f"{decisions[at].id}/{route_id(at, route)}"
+
+    def words(part: tuple) -> str:
+        needs = " + ".join(map(picks, part.needs))
+        return place(part.decision, part.route) \
+            + (f" with {needs}" if needs else "")
+
+    return {
+        "most": reach.most_in_play,
+        "mostAt": (items[reach.most_at]["id"] if reach.most_at >= 0
+                   else None),
+        "choices": {
+            decisions[c.decision].id: {
+                "items": c.end - decisions[c.decision].after,
+                "last": items[c.end]["id"],
+                "followers": [decisions[at].id for at in c.followers],
+                "routes": {route_id(c.decision, r): list(map(words, parts))
+                           for r, parts in enumerate(c.parts)}}
+            for c in reach.choices},
+        "pairings": [
+            f"{place(pair.decision, pair.route)}: "
+            + " + ".join(map(picks, pair.picks)) for pair in reach.pairings],
+    }
+
+
+@pytest.mark.parametrize("case", SHAPES, ids=[c["name"] for c in SHAPES])
+def test_each_choice_reaches_as_far_as_the_player_says(case: dict) -> None:
+    """player/src/machine/choicereach.ts, held to the same answers by
+    player/src/render/routeshape.test.ts (docs/plan.md Phase 69 item 1)."""
+    if "folder" in case and not (REPO_ROOT / case["folder"]
+                                 / "manifest.json").is_file():
+        pytest.skip(f"{case['folder']} not built")
+    assert reach_text(shape_manifest(case)) == case["reach"]
+
+
 def test_outline_of_nested_decisions_and_rejoins(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     folder = write_folder(tmp_path, shape_manifest(NESTED))
@@ -112,6 +165,12 @@ branches the player drops (kinetic validate says why): broken
 items on no line: 3 items (gap0, w0, w1)
 
 never reached from the opening: 3 items (gap0, w0, w1)
+
+how far each choice reaches (at most 2 in play at once, first at q1a):
+  outer: 10 items, to e0; no later decision tests it
+  inner: 4 items, to q3a; no later decision tests it
+  stray: 2 items, to w1; no later decision tests it
+  pure: 3 items, to u2b; no later decision tests it
 """
 
 
@@ -147,6 +206,9 @@ main line: 4 items
   the story ends at e0
 
 every item is reached from the opening
+
+how far each choice reaches (at most 1 in play at once, first at a0):
+  first: 7 items, to y1; tested by second; parts per route: a 2, b 2, c 2
 """
 
 
@@ -215,6 +277,66 @@ def test_when_paths_through_a_nested_decision(
         'd2 -> s9 [style=dotted, label="after b > rooms > t: passes on"];',
     ]:
         assert f"  {line}" in lines, (line, out)
+
+
+def test_outline_json_and_dot_of_how_far_choices_reach(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Each choice's reach, the parts of its routes and its pairings, and
+    the most choices in play at once (docs/plan.md Phase 69 item 1): the
+    kitchen's line after b is read only with one route of each choice."""
+    folder = write_folder(tmp_path, shape_manifest(NESTED_FOLLOWS))
+    code, out, err = run_cli(["routes", str(folder)], capsys)
+    assert code == 0 and err == ""
+    assert out.endswith("""
+how far each choice reaches (at most 2 in play at once, first at k0):
+  first: 8 items, to y0; tested by second; parts per route: a 2, b 3
+    b with rooms/k: second/y (1 item)
+  rooms: 6 items, to y0; tested by second; parts per route: k 2, t 2
+    k with first/b: second/y (1 item)
+"""), out
+    code, out, _err = run_cli(["routes", str(folder), "--json"], capsys)
+    reach = json.loads(out)["reach"]
+    assert (reach["mostInPlay"], reach["mostInPlayFrom"]) == (2, "k0")
+    first, rooms = reach["choices"]
+    assert (first["id"], first["items"], first["last"],
+            first["testedBy"]) == ("first", 8, "y0", ["second"])
+    assert first["routes"][1] == {"id": "b", "parts": [
+        {"decision": "first", "route": "b", "items": 4, "first": "b0",
+         "last": "b1", "needs": []},
+        {"decision": "second", "route": "y", "items": 1, "first": "y0",
+         "last": "y0", "needs": [{"decision": "rooms", "routes": ["k"]}]},
+        {"decision": "second", "route": None, "items": 0, "first": None,
+         "last": None, "needs": [{"decision": "rooms", "routes": ["t"]}]},
+    ]}
+    assert rooms["id"] == "rooms"
+    assert reach["pairings"] == [
+        {"decision": "second", "route": "y", "items": 1, "first": "y0",
+         "last": "y0", "picks": [{"decision": "first", "routes": ["b"]},
+                                 {"decision": "rooms", "routes": ["k"]}]}]
+    code, out, _err = run_cli(["routes", str(folder), "--dot"], capsys)
+    lines = out.splitlines()
+    assert ('  label="a decision that follows a nested pick\\nat most 2 '
+            'choices in play at once, first at k0";') in lines, out
+    diamonds = [line for line in lines if "shape=diamond" in line]
+    assert [re.sub(r'.*?\\n[^\\"]*', "", line, count=1)
+            for line in diamonds] == [
+        '\\nreach 8 items\\nparts a 2, b 3\\npaired with rooms"];',
+        '\\nreach 6 items\\nparts k 2, t 2\\npaired with first"];',
+        '\\nfollows first"];'], diamonds
+
+
+def test_a_story_without_choices_has_no_reach_to_print(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    case = next(c for c in SHAPES if c["name"] == "linear")
+    folder = write_folder(tmp_path, shape_manifest(case))
+    code, out, _err = run_cli(["routes", str(folder)], capsys)
+    assert code == 0 and "how far each choice" not in out
+    code, out, _err = run_cli(["routes", str(folder), "--json"], capsys)
+    assert json.loads(out)["reach"] == {
+        "mostInPlay": 0, "mostInPlayFrom": None, "choices": [],
+        "pairings": []}
+    code, out, _err = run_cli(["routes", str(folder), "--dot"], capsys)
+    assert "in play" not in out
 
 
 def test_folder_model_resolves_when_paths_as_the_player() -> None:
@@ -299,6 +421,11 @@ main line: 3 items
   the story ends at e0
 
 every item is reached from the opening
+
+how far each choice reaches (at most 2 in play at once, first at x0):
+  fight: 11 items, to f1; no later decision tests it
+  sneak: 4 items, to k0; no later decision tests it
+  look: 3 items, to t0; no later decision tests it
 """
 
 
@@ -363,6 +490,10 @@ main line: 3 items
   the story ends at e0
 
 every item is reached from the opening
+
+how far each choice reaches (at most 2 in play at once, first at x0):
+  fork: 9 items, to k0; no later decision tests it
+  inside: 2 items, to y0; no later decision tests it
 """
     code, out, _err = run_cli(["routes", "--json", str(folder)], capsys)
     fork = json.loads(out)["mainLine"]["line"][1]
@@ -483,7 +614,7 @@ def test_dot(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     for line in [
         's0 [shape=box, label="s0..s1\\n2 items"];',
         's0 -> d0;',
-        'd0 [shape=diamond, label="outer\\nWhich way?"];',
+        'd0 [shape=diamond, label="outer\\nWhich way?\\nreach 10 items"];',
         'd0 -> s2 [label="1. The long way"];',
         'd0 -> s9 [label="2. The short cut"];',
         'd0 -> s11 [label="3. Give up"];',
@@ -525,7 +656,7 @@ def test_dot_escapes_quotes(tmp_path: Path,
     code, out, _err = run_cli(
         ["routes", str(write_folder(tmp_path, manifest)), "--dot"], capsys)
     assert code == 0
-    assert 'label="outer\\nSay \\"hi\\""' in out
+    assert 'label="outer\\nSay \\"hi\\"\\nreach 10 items"' in out
 
 
 @needs_demo
@@ -614,6 +745,9 @@ main line: 7 items
   the story ends at j2
 
 every item is reached from the opening
+
+how far each choice reaches (at most 1 in play at once, first at r1):
+  pick: 2 items, to r2; no later decision tests it
 """
     code, out, _err = run_cli(["routes", str(folder), "--json"], capsys)
     data = json.loads(out)

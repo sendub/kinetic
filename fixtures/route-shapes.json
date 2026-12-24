@@ -1,24 +1,67 @@
 {
-  "about": "Branch shapes and what the branch map draws for each: decisions resolved, decisions drawn, route pills, stretches, end marks, join dots, shared span boxes and chapter headings (a case may list `chapters`, the manifest's). player/src/render/routeshape.test.ts holds the map (mapmodel.ts layOutStrip) to these counts and converter/tests/test_routes.py holds kinetic routes to them. A case names a built fixture folder (skipped when it is not built) or lists item ids (text items) and branches.",
+  "about": "Branch shapes and what the branch map draws for each: decisions resolved, decisions drawn, route pills, stretches, end marks, join dots, shared span boxes and chapter headings (a case may list `chapters`, the manifest's). player/src/render/routeshape.test.ts holds the map (mapmodel.ts layOutStrip) to these counts and converter/tests/test_routes.py holds kinetic routes to them. `reach` is how far each choice reaches (player/src/machine/choicereach.ts, converter/kinetic_extract/choice_reach.py), held by the same two tests: the most choices in play at once and the first item where they are, each choice's items to its last effect, its followers and each route's parts, and the pairings. A part is DECISION/ROUTE, or `DECISION passes`, with the picks it needs at other choices after `with`; a pairing is the span it reads and the routes of two choices that read it. A case names a built fixture folder (skipped when it is not built) or lists item ids (text items) and branches.",
   "cases": [
     {
       "name": "demo",
       "folder": "fixtures/demo",
       "expect": {"resolved": 4, "decisions": 4, "routes": 9, "stretches": 18,
-                 "endings": 3, "joins": 4, "spans": 1, "chapters": 6}
+                 "endings": 3, "joins": 4, "spans": 1, "chapters": 6},
+      "reach": {"most": 3, "mostAt": "red-go",
+        "choices": {
+          "outer": {"items": 16, "last": "route3-end", "followers": [],
+           "routes": {
+             "route1": ["outer/route1"],
+             "route2": ["outer/route2"],
+             "route3": ["outer/route3"]}},
+          "nested": {"items": 3, "last": "nest-return", "followers": [],
+           "routes": {
+             "nest-a": ["nested/nest-a"],
+             "nest-b": ["nested/nest-b"]}},
+          "doors": {"items": 6, "last": "door-interlude", "followers": [],
+           "routes": {
+             "red": ["doors/red"],
+             "blue": ["doors/blue"]}},
+          "red-confirm": {"items": 2, "last": "red-back", "followers": [],
+           "routes": {
+             "red-go": ["red-confirm/red-go"],
+             "red-back": ["red-confirm/red-back"]}}},
+        "pairings": []}
     },
     {
       "name": "lang-demo",
       "folder": "fixtures/lang-demo",
       "expect": {"resolved": 4, "decisions": 4, "routes": 9, "stretches": 18,
-                 "endings": 3, "joins": 4, "spans": 1, "chapters": 6}
+                 "endings": 3, "joins": 4, "spans": 1, "chapters": 6},
+      "reach": {"most": 3, "mostAt": "red-go",
+        "choices": {
+          "outer": {"items": 16, "last": "route3-end", "followers": [],
+           "routes": {
+             "route1": ["outer/route1"],
+             "route2": ["outer/route2"],
+             "route3": ["outer/route3"]}},
+          "nested": {"items": 3, "last": "nest-return", "followers": [],
+           "routes": {
+             "nest-a": ["nested/nest-a"],
+             "nest-b": ["nested/nest-b"]}},
+          "doors": {"items": 6, "last": "door-interlude", "followers": [],
+           "routes": {
+             "red": ["doors/red"],
+             "blue": ["doors/blue"]}},
+          "red-confirm": {"items": 2, "last": "red-back", "followers": [],
+           "routes": {
+             "red-go": ["red-confirm/red-go"],
+             "red-back": ["red-confirm/red-back"]}}},
+        "pairings": []}
     },
     {
       "name": "linear",
       "items": ["a", "b", "c"],
       "branches": [],
       "expect": {"resolved": 0, "decisions": 0, "routes": 0, "stretches": 1,
-                 "endings": 1, "joins": 0, "spans": 0, "chapters": 0}
+                 "endings": 1, "joins": 0, "spans": 0, "chapters": 0},
+      "reach": {"most": 0, "mostAt": null,
+        "choices": {},
+        "pairings": []}
     },
     {
       "name": "nested decisions and rejoins",
@@ -60,7 +103,28 @@
          ]}
       ],
       "expect": {"resolved": 4, "decisions": 3, "routes": 8, "stretches": 12,
-                 "endings": 4, "joins": 3, "spans": 0, "chapters": 0}
+                 "endings": 4, "joins": 3, "spans": 0, "chapters": 0},
+      "reach": {"most": 2, "mostAt": "q1a",
+        "choices": {
+          "outer": {"items": 10, "last": "e0", "followers": [],
+           "routes": {
+             "r1": ["outer/r1"],
+             "r2": ["outer/r2"],
+             "r3": ["outer/r3"]}},
+          "inner": {"items": 4, "last": "q3a", "followers": [],
+           "routes": {
+             "q1": ["inner/q1"],
+             "q2": ["inner/q2"],
+             "q3": ["inner/q3"]}},
+          "stray": {"items": 2, "last": "w1", "followers": [],
+           "routes": {
+             "wa": ["stray/wa"],
+             "wb": ["stray/wb"]}},
+          "pure": {"items": 3, "last": "u2b", "followers": [],
+           "routes": {
+             "u1": ["pure/u1"],
+             "u2": ["pure/u2"]}}},
+        "pairings": []}
     },
     {
       "name": "a nested join past its route's end",
@@ -80,7 +144,18 @@
          ]}
       ],
       "expect": {"resolved": 2, "decisions": 2, "routes": 4, "stretches": 5,
-                 "endings": 2, "joins": 2, "spans": 0, "chapters": 0}
+                 "endings": 2, "joins": 2, "spans": 0, "chapters": 0},
+      "reach": {"most": 2, "mostAt": "n1",
+        "choices": {
+          "top": {"items": 5, "last": "x0", "followers": [],
+           "routes": {
+             "r1": ["top/r1"],
+             "r2": ["top/r2"]}},
+          "deep": {"items": 2, "last": "n2", "followers": [],
+           "routes": {
+             "k1": ["deep/k1"],
+             "k2": ["deep/k2"]}}},
+        "pairings": []}
     },
     {
       "name": "pure choice to the end",
@@ -94,7 +169,14 @@
          ]}
       ],
       "expect": {"resolved": 1, "decisions": 1, "routes": 2, "stretches": 3,
-                 "endings": 1, "joins": 1, "spans": 0, "chapters": 0}
+                 "endings": 1, "joins": 1, "spans": 0, "chapters": 0},
+      "reach": {"most": 1, "mostAt": "x0",
+        "choices": {
+          "last": {"items": 3, "last": "y1", "followers": [],
+           "routes": {
+             "x": ["last/x"],
+             "y": ["last/y"]}}},
+        "pairings": []}
     },
     {
       "name": "a decision that follows another",
@@ -119,7 +201,15 @@
          ]}
       ],
       "expect": {"resolved": 2, "decisions": 2, "routes": 5, "stretches": 8,
-                 "endings": 1, "joins": 2, "spans": 0, "chapters": 0}
+                 "endings": 1, "joins": 2, "spans": 0, "chapters": 0},
+      "reach": {"most": 1, "mostAt": "a0",
+        "choices": {
+          "first": {"items": 7, "last": "y1", "followers": ["second"],
+           "routes": {
+             "a": ["first/a", "second/x"],
+             "b": ["first/b", "second passes"],
+             "c": ["first/c", "second/y"]}}},
+        "pairings": []}
     },
     {
       "name": "a decision that follows a nested pick",
@@ -150,7 +240,19 @@
          ]}
       ],
       "expect": {"resolved": 3, "decisions": 3, "routes": 6, "stretches": 10,
-                 "endings": 1, "joins": 3, "spans": 0, "chapters": 0}
+                 "endings": 1, "joins": 3, "spans": 0, "chapters": 0},
+      "reach": {"most": 2, "mostAt": "k0",
+        "choices": {
+          "first": {"items": 8, "last": "y0", "followers": ["second"],
+           "routes": {
+             "a": ["first/a", "second/x"],
+             "b": ["first/b", "second/y with rooms/k",
+               "second passes with rooms/t"]}},
+          "rooms": {"items": 6, "last": "y0", "followers": ["second"],
+           "routes": {
+             "k": ["rooms/k", "second/y"],
+             "t": ["rooms/t", "second passes"]}}},
+        "pairings": ["second/y: first/b + rooms/k"]}
     },
     {
       "name": "shared spans",
@@ -188,7 +290,24 @@
          "shared": [{"id": "tail", "start": "t0", "end": "t0"}]}
       ],
       "expect": {"resolved": 3, "decisions": 3, "routes": 8, "stretches": 15,
-                 "endings": 3, "joins": 3, "spans": 3, "chapters": 0}
+                 "endings": 3, "joins": 3, "spans": 3, "chapters": 0},
+      "reach": {"most": 2, "mostAt": "x0",
+        "choices": {
+          "fight": {"items": 11, "last": "f1", "followers": [],
+           "routes": {
+             "a": ["fight/a"],
+             "b": ["fight/b"],
+             "c": ["fight/c"]}},
+          "sneak": {"items": 4, "last": "k0", "followers": [],
+           "routes": {
+             "x": ["sneak/x"],
+             "y": ["sneak/y"],
+             "w": ["sneak/w"]}},
+          "look": {"items": 3, "last": "t0", "followers": [],
+           "routes": {
+             "u1": ["look/u1"],
+             "u2": ["look/u2"]}}},
+        "pairings": []}
     },
     {
       "name": "chapters",
@@ -208,7 +327,14 @@
         {"id": "c4", "label": "Fourth", "start": "j2"}
       ],
       "expect": {"resolved": 1, "decisions": 1, "routes": 2, "stretches": 6,
-                 "endings": 2, "joins": 1, "spans": 0, "chapters": 4}
+                 "endings": 2, "joins": 1, "spans": 0, "chapters": 4},
+      "reach": {"most": 1, "mostAt": "r1",
+        "choices": {
+          "pick": {"items": 2, "last": "r2", "followers": [],
+           "routes": {
+             "r1": ["pick/r1"],
+             "r2": ["pick/r2"]}}},
+        "pairings": []}
     },
     {
       "name": "chapters in routes and a shared span",
@@ -241,7 +367,18 @@
         {"id": "c4", "label": "Together", "start": "sh1"}
       ],
       "expect": {"resolved": 2, "decisions": 2, "routes": 4, "stretches": 11,
-                 "endings": 2, "joins": 2, "spans": 1, "chapters": 5}
+                 "endings": 2, "joins": 2, "spans": 1, "chapters": 5},
+      "reach": {"most": 1, "mostAt": "r1a",
+        "choices": {
+          "pick": {"items": 4, "last": "r2b", "followers": [],
+           "routes": {
+             "r1": ["pick/r1"],
+             "r2": ["pick/r2"]}},
+          "fork": {"items": 4, "last": "sh1", "followers": [],
+           "routes": {
+             "s": ["fork/s"],
+             "t": ["fork/t"]}}},
+        "pairings": []}
     },
     {
       "name": "a span holding a decision, and a span's then",
@@ -272,7 +409,19 @@
          ]}
       ],
       "expect": {"resolved": 2, "decisions": 2, "routes": 5, "stretches": 10,
-                 "endings": 1, "joins": 2, "spans": 2, "chapters": 0}
+                 "endings": 1, "joins": 2, "spans": 2, "chapters": 0},
+      "reach": {"most": 2, "mostAt": "x0",
+        "choices": {
+          "fork": {"items": 9, "last": "k0", "followers": [],
+           "routes": {
+             "a": ["fork/a"],
+             "b": ["fork/b"],
+             "c": ["fork/c"]}},
+          "inside": {"items": 2, "last": "y0", "followers": [],
+           "routes": {
+             "x": ["inside/x"],
+             "y": ["inside/y"]}}},
+        "pairings": []}
     },
     {
       "name": "a span holding a pure choice",
@@ -297,7 +446,18 @@
          ]}
       ],
       "expect": {"resolved": 2, "decisions": 2, "routes": 4, "stretches": 8,
-                 "endings": 1, "joins": 2, "spans": 1, "chapters": 0}
+                 "endings": 1, "joins": 2, "spans": 1, "chapters": 0},
+      "reach": {"most": 2, "mostAt": "u0",
+        "choices": {
+          "pick": {"items": 7, "last": "s1", "followers": [],
+           "routes": {
+             "a": ["pick/a"],
+             "b": ["pick/b"]}},
+          "aside": {"items": 2, "last": "v0", "followers": [],
+           "routes": {
+             "u": ["aside/u"],
+             "v": ["aside/v"]}}},
+        "pairings": []}
     },
     {
       "name": "a nested route into a span whose decision's routes leave it",
@@ -326,7 +486,22 @@
          ]}
       ],
       "expect": {"resolved": 3, "decisions": 3, "routes": 6, "stretches": 11,
-                 "endings": 6, "joins": 3, "spans": 2, "chapters": 0}
+                 "endings": 6, "joins": 3, "spans": 2, "chapters": 0},
+      "reach": {"most": 2, "mostAt": "x0",
+        "choices": {
+          "ways": {"items": 11, "last": "k0", "followers": [],
+           "routes": {
+             "a": ["ways/a"],
+             "b": ["ways/b"]}},
+          "cairn": {"items": 2, "last": "y0", "followers": [],
+           "routes": {
+             "x": ["cairn/x"],
+             "y": ["cairn/y"]}},
+          "fire": {"items": 2, "last": "q0", "followers": [],
+           "routes": {
+             "p": ["fire/p"],
+             "q": ["fire/q"]}}},
+        "pairings": []}
     },
     {
       "name": "a between-only span",
@@ -345,7 +520,15 @@
                      "between": true}]}
       ],
       "expect": {"resolved": 1, "decisions": 1, "routes": 3, "stretches": 6,
-                 "endings": 1, "joins": 1, "spans": 1, "chapters": 0}
+                 "endings": 1, "joins": 1, "spans": 1, "chapters": 0},
+      "reach": {"most": 1, "mostAt": "a0",
+        "choices": {
+          "first": {"items": 6, "last": "g1", "followers": [],
+           "routes": {
+             "a": ["first/a"],
+             "b": ["first/b"],
+             "c": ["first/c"]}}},
+        "pairings": []}
     },
     {
       "name": "routes going back to an enclosing choice",
@@ -375,7 +558,590 @@
          ]}
       ],
       "expect": {"resolved": 3, "decisions": 3, "routes": 7, "stretches": 9,
-                 "endings": 3, "joins": 3, "spans": 0, "chapters": 0}
+                 "endings": 3, "joins": 3, "spans": 0, "chapters": 0},
+      "reach": {"most": 2, "mostAt": "r1",
+        "choices": {
+          "doors": {"items": 8, "last": "g0", "followers": [],
+           "routes": {
+             "red": ["doors/red"],
+             "blue": ["doors/blue"],
+             "green": ["doors/green"]}},
+          "red-sure": {"items": 3, "last": "r3", "followers": [],
+           "routes": {
+             "go": ["red-sure/go"],
+             "back": ["red-sure/back"]}},
+          "blue-sure": {"items": 2, "last": "b2", "followers": [],
+           "routes": {
+             "go": ["blue-sure/go"],
+             "back": ["blue-sure/back"]}}},
+        "pairings": []}
+    },
+    {
+      "name": "two later tests of one choice",
+      "items": ["s0", "a0", "b0", "c0", "m0", "x0", "y0", "m1", "p0", "q0",
+                "e0"],
+      "branches": [
+        {"id": "door", "after": "s0", "prompt": "Which door?",
+         "continuingRoute": "c", "continueAt": "m0",
+         "routes": [
+           {"id": "a", "label": "Left", "start": "a0", "end": "a0",
+            "result": "continue"},
+           {"id": "b", "label": "Right", "start": "b0", "end": "b0",
+            "result": "continue"},
+           {"id": "c", "label": "Straight on", "start": "c0", "end": "c0"}
+         ]},
+        {"id": "second", "after": "m0", "prompt": "So far?",
+         "follows": "door", "continuingRoute": "y", "continueAt": "m1",
+         "routes": [
+           {"id": "x", "label": "After the left", "start": "x0", "end": "x0",
+            "when": ["a"], "result": "continue"},
+           {"id": "y", "label": "After any other", "start": "y0", "end": "y0"}
+         ]},
+        {"id": "third", "after": "m1", "prompt": "And now?",
+         "follows": "door", "continuingRoute": "q", "continueAt": "e0",
+         "routes": [
+           {"id": "p", "label": "After the right", "start": "p0", "end": "p0",
+            "when": ["b"], "result": "continue"},
+           {"id": "q", "label": "After straight on", "start": "q0",
+            "end": "q0", "when": ["c"]}
+         ]}
+      ],
+      "expect": {"resolved": 3, "decisions": 3, "routes": 7, "stretches": 11,
+                 "endings": 1, "joins": 3, "spans": 0, "chapters": 0},
+      "reach": {"most": 1, "mostAt": "a0",
+        "choices": {
+          "door": {"items": 9, "last": "q0", "followers": ["second", "third"],
+           "routes": {
+             "a": ["door/a", "second/x", "third passes"],
+             "b": ["door/b", "second/y", "third/p"],
+             "c": ["door/c", "second/y", "third/q"]}}},
+        "pairings": []}
+    },
+    {
+      "name": "a later test every route answers alike",
+      "items": ["s0", "a0", "b0", "m0", "x0", "y0", "e0"],
+      "branches": [
+        {"id": "door", "after": "s0", "prompt": "Which door?",
+         "continuingRoute": "b", "continueAt": "m0",
+         "routes": [
+           {"id": "a", "label": "Left", "start": "a0", "end": "a0",
+            "result": "continue"},
+           {"id": "b", "label": "Right", "start": "b0", "end": "b0"}
+         ]},
+        {"id": "alike", "after": "m0", "prompt": "So far?",
+         "follows": "door", "continuingRoute": "y", "continueAt": "e0",
+         "routes": [
+           {"id": "x", "label": "After either", "start": "x0", "end": "x0",
+            "when": ["a", "b"], "result": "continue"},
+           {"id": "y", "label": "After no other", "start": "y0", "end": "y0"}
+         ]}
+      ],
+      "expect": {"resolved": 2, "decisions": 2, "routes": 4, "stretches": 7,
+                 "endings": 1, "joins": 2, "spans": 0, "chapters": 0},
+      "reach": {"most": 1, "mostAt": "a0",
+        "choices": {
+          "door": {"items": 5, "last": "y0", "followers": ["alike"],
+           "routes": {
+             "a": ["door/a"],
+             "b": ["door/b"]}}},
+        "pairings": []}
+    },
+    {
+      "name": "two overlapping choices",
+      "items": ["s0", "a0", "b0", "m0", "c0", "d0", "n0", "x0", "y0", "k0",
+                "u0", "v0", "e0"],
+      "branches": [
+        {"id": "boat", "after": "s0", "prompt": "Row or sail?",
+         "continuingRoute": "b", "continueAt": "m0",
+         "routes": [
+           {"id": "a", "label": "Row", "start": "a0", "end": "a0",
+            "result": "continue"},
+           {"id": "b", "label": "Sail", "start": "b0", "end": "b0"}
+         ]},
+        {"id": "meal", "after": "m0", "prompt": "Soup or bread?",
+         "continuingRoute": "d", "continueAt": "n0",
+         "routes": [
+           {"id": "c", "label": "Soup", "start": "c0", "end": "c0",
+            "result": "continue"},
+           {"id": "d", "label": "Bread", "start": "d0", "end": "d0"}
+         ]},
+        {"id": "shore", "after": "n0", "prompt": "Ashore?",
+         "follows": "boat", "continuingRoute": "y", "continueAt": "k0",
+         "routes": [
+           {"id": "x", "label": "After rowing", "start": "x0", "end": "x0",
+            "when": ["a"], "result": "continue"},
+           {"id": "y", "label": "After sailing", "start": "y0", "end": "y0",
+            "when": ["b"]}
+         ]},
+        {"id": "supper", "after": "k0", "prompt": "Supper?",
+         "follows": "meal", "continuingRoute": "v", "continueAt": "e0",
+         "routes": [
+           {"id": "u", "label": "After soup", "start": "u0", "end": "u0",
+            "when": ["c"], "result": "continue"},
+           {"id": "v", "label": "After bread", "start": "v0", "end": "v0",
+            "when": ["d"]}
+         ]}
+      ],
+      "expect": {"resolved": 4, "decisions": 4, "routes": 8, "stretches": 13,
+                 "endings": 1, "joins": 4, "spans": 0, "chapters": 0},
+      "reach": {"most": 2, "mostAt": "c0",
+        "choices": {
+          "boat": {"items": 8, "last": "y0", "followers": ["shore"],
+           "routes": {
+             "a": ["boat/a", "shore/x"],
+             "b": ["boat/b", "shore/y"]}},
+          "meal": {"items": 8, "last": "v0", "followers": ["supper"],
+           "routes": {
+             "c": ["meal/c", "supper/u"],
+             "d": ["meal/d", "supper/v"]}}},
+        "pairings": []}
+    },
+    {
+      "name": "a choice and its test inside another's route",
+      "items": ["s0", "a0", "n0", "i0", "j0", "a1", "x0", "y0", "a2", "b0",
+                "e0"],
+      "branches": [
+        {"id": "outer", "after": "s0", "prompt": "Hill or lake?",
+         "continuingRoute": "b", "continueAt": "e0",
+         "routes": [
+           {"id": "a", "label": "Hill", "start": "a0", "end": "a2",
+            "result": "continue"},
+           {"id": "b", "label": "Lake", "start": "b0", "end": "b0"}
+         ]},
+        {"id": "inner", "after": "n0", "prompt": "Rest or climb?",
+         "continuingRoute": "j", "continueAt": "a1",
+         "routes": [
+           {"id": "i", "label": "Rest", "start": "i0", "end": "i0",
+            "result": "continue"},
+           {"id": "j", "label": "Climb", "start": "j0", "end": "j0"}
+         ]},
+        {"id": "test", "after": "a1", "prompt": "Tired?",
+         "follows": "inner", "continuingRoute": "y", "continueAt": "a2",
+         "routes": [
+           {"id": "x", "label": "After a rest", "start": "x0", "end": "x0",
+            "when": ["i"], "result": "continue"},
+           {"id": "y", "label": "After the climb", "start": "y0", "end": "y0",
+            "when": ["j"]}
+         ]}
+      ],
+      "expect": {"resolved": 3, "decisions": 3, "routes": 6, "stretches": 10,
+                 "endings": 1, "joins": 3, "spans": 0, "chapters": 0},
+      "reach": {"most": 2, "mostAt": "i0",
+        "choices": {
+          "outer": {"items": 9, "last": "b0", "followers": [],
+           "routes": {
+             "a": ["outer/a"],
+             "b": ["outer/b"]}},
+          "inner": {"items": 5, "last": "y0", "followers": ["test"],
+           "routes": {
+             "i": ["inner/i", "test/x"],
+             "j": ["inner/j", "test/y"]}}},
+        "pairings": []}
+    },
+    {
+      "name": "a choice's route tests an earlier choice",
+      "items": ["s0", "a0", "b0", "m0", "p0", "p1", "x0", "y0", "p2", "q0",
+                "e0"],
+      "branches": [
+        {"id": "paint", "after": "s0", "prompt": "Which paint?",
+         "continuingRoute": "b", "continueAt": "m0",
+         "routes": [
+           {"id": "a", "label": "Blue", "start": "a0", "end": "a0",
+            "result": "continue"},
+           {"id": "b", "label": "Green", "start": "b0", "end": "b0"}
+         ]},
+        {"id": "road", "after": "m0", "prompt": "Which road?",
+         "continuingRoute": "q", "continueAt": "e0",
+         "routes": [
+           {"id": "p", "label": "The coast", "start": "p0", "end": "p2",
+            "result": "continue"},
+           {"id": "q", "label": "The valley", "start": "q0", "end": "q0"}
+         ]},
+        {"id": "boat", "after": "p1", "prompt": "The boat?",
+         "follows": "paint", "continuingRoute": "y", "continueAt": "p2",
+         "routes": [
+           {"id": "x", "label": "A blue boat", "start": "x0", "end": "x0",
+            "when": ["a"], "result": "continue"},
+           {"id": "y", "label": "A green boat", "start": "y0", "end": "y0",
+            "when": ["b"]}
+         ]}
+      ],
+      "expect": {"resolved": 3, "decisions": 3, "routes": 6, "stretches": 10,
+                 "endings": 1, "joins": 3, "spans": 0, "chapters": 0},
+      "reach": {"most": 2, "mostAt": "p0",
+        "choices": {
+          "paint": {"items": 7, "last": "y0", "followers": ["boat"],
+           "routes": {
+             "a": ["paint/a", "boat/x with road/p"],
+             "b": ["paint/b", "boat/y with road/p"]}},
+          "road": {"items": 6, "last": "q0", "followers": [],
+           "routes": {
+             "p": ["road/p"],
+             "q": ["road/q"]}}},
+        "pairings": ["boat/x: paint/a + road/p", "boat/y: paint/b + road/p"]}
+    },
+    {
+      "name": "a choice inside a route tested after the routes meet",
+      "items": ["s0", "a0", "n0", "i0", "j0", "a1", "b0", "m0", "x0", "y0",
+                "e0"],
+      "branches": [
+        {"id": "outer", "after": "s0", "prompt": "Hill or lake?",
+         "continuingRoute": "b", "continueAt": "m0",
+         "routes": [
+           {"id": "a", "label": "Hill", "start": "a0", "end": "a1",
+            "result": "continue"},
+           {"id": "b", "label": "Lake", "start": "b0", "end": "b0"}
+         ]},
+        {"id": "inner", "after": "n0", "prompt": "Rest or climb?",
+         "continuingRoute": "j", "continueAt": "a1",
+         "routes": [
+           {"id": "i", "label": "Rest", "start": "i0", "end": "i0",
+            "result": "continue"},
+           {"id": "j", "label": "Climb", "start": "j0", "end": "j0"}
+         ]},
+        {"id": "test", "after": "m0", "prompt": "Tired?",
+         "follows": "inner", "continuingRoute": "y", "continueAt": "e0",
+         "routes": [
+           {"id": "x", "label": "After a rest", "start": "x0", "end": "x0",
+            "when": ["i"], "result": "continue"},
+           {"id": "y", "label": "After the climb", "start": "y0", "end": "y0",
+            "when": ["j"]}
+         ]}
+      ],
+      "expect": {"resolved": 3, "decisions": 3, "routes": 6, "stretches": 10,
+                 "endings": 1, "joins": 3, "spans": 0, "chapters": 0},
+      "reach": {"most": 2, "mostAt": "i0",
+        "choices": {
+          "outer": {"items": 6, "last": "b0", "followers": [],
+           "routes": {
+             "a": ["outer/a"],
+             "b": ["outer/b"]}},
+          "inner": {"items": 7, "last": "y0", "followers": ["test"],
+           "routes": {
+             "i": ["inner/i", "test/x"],
+             "j": ["inner/j", "test/y"]}}},
+        "pairings": []}
+    },
+    {
+      "name": "a shared scene tests the choice it belongs to",
+      "items": ["s0", "a0", "b0", "c0", "f0", "x0", "y0", "f1", "j0", "e0"],
+      "branches": [
+        {"id": "fork", "after": "s0", "prompt": "Which way?",
+         "continuingRoute": "c", "continueAt": "j0",
+         "routes": [
+           {"id": "a", "label": "Stairs", "start": "a0", "end": "a0",
+            "then": "scene"},
+           {"id": "b", "label": "Ladder", "start": "b0", "end": "b0",
+            "then": "scene"},
+           {"id": "c", "label": "Stay", "start": "c0", "end": "c0"}
+         ],
+         "sharedHolding": [
+           {"id": "scene", "start": "f0", "end": "f1", "result": "continue"}
+         ]},
+        {"id": "test", "after": "f0", "prompt": "How did you come?",
+         "follows": "fork", "continuingRoute": "y", "continueAt": "f1",
+         "routes": [
+           {"id": "x", "label": "By the stairs", "start": "x0", "end": "x0",
+            "when": ["a"], "result": "continue"},
+           {"id": "y", "label": "By the ladder", "start": "y0", "end": "y0"}
+         ]}
+      ],
+      "expect": {"resolved": 2, "decisions": 2, "routes": 5, "stretches": 9,
+                 "endings": 1, "joins": 2, "spans": 1, "chapters": 0},
+      "reach": {"most": 1, "mostAt": "a0",
+        "choices": {
+          "fork": {"items": 7, "last": "f1", "followers": ["test"],
+           "routes": {
+             "a": ["fork/a", "test/x"],
+             "b": ["fork/b", "test/y"],
+             "c": ["fork/c"]}}},
+        "pairings": []}
+    },
+    {
+      "name": "a shared scene holds a choice and a test of another",
+      "items": ["s0", "u0", "v0", "m0", "a0", "b0", "c0", "f0", "x0", "y0",
+                "f1", "g0", "k0", "l0", "g1", "j0", "p0", "q0", "e0"],
+      "branches": [
+        {"id": "early", "after": "s0", "prompt": "Hat or scarf?",
+         "continuingRoute": "v", "continueAt": "m0",
+         "routes": [
+           {"id": "u", "label": "Hat", "start": "u0", "end": "u0",
+            "result": "continue"},
+           {"id": "v", "label": "Scarf", "start": "v0", "end": "v0"}
+         ]},
+        {"id": "fork", "after": "m0", "prompt": "Which way?",
+         "continuingRoute": "c", "continueAt": "j0",
+         "routes": [
+           {"id": "a", "label": "Stairs", "start": "a0", "end": "a0",
+            "then": "scene"},
+           {"id": "b", "label": "Ladder", "start": "b0", "end": "b0",
+            "then": "scene"},
+           {"id": "c", "label": "Stay", "start": "c0", "end": "c0"}
+         ],
+         "sharedHolding": [
+           {"id": "scene", "start": "f0", "end": "g1", "result": "continue"}
+         ]},
+        {"id": "echo", "after": "f0", "prompt": "What do you wear?",
+         "follows": "early", "continuingRoute": "y", "continueAt": "f1",
+         "routes": [
+           {"id": "x", "label": "The hat", "start": "x0", "end": "x0",
+            "when": ["u"], "result": "continue"},
+           {"id": "y", "label": "The scarf", "start": "y0", "end": "y0",
+            "when": ["v"]}
+         ]},
+        {"id": "seat", "after": "g0", "prompt": "Sit where?",
+         "continuingRoute": "l", "continueAt": "g1",
+         "routes": [
+           {"id": "k", "label": "By the door", "start": "k0", "end": "k0",
+            "result": "continue"},
+           {"id": "l", "label": "By the window", "start": "l0", "end": "l0"}
+         ]},
+        {"id": "later", "after": "j0", "prompt": "Where did you sit?",
+         "follows": "seat", "continuingRoute": "q", "continueAt": "e0",
+         "routes": [
+           {"id": "p", "label": "By the door", "start": "p0", "end": "p0",
+            "when": ["k"], "result": "continue"},
+           {"id": "q", "label": "By the window", "start": "q0", "end": "q0",
+            "when": ["l"]}
+         ]}
+      ],
+      "expect": {"resolved": 5, "decisions": 5, "routes": 11, "stretches": 18,
+                 "endings": 1, "joins": 5, "spans": 1, "chapters": 0},
+      "reach": {"most": 2, "mostAt": "a0",
+        "choices": {
+          "early": {"items": 9, "last": "y0", "followers": ["echo"],
+           "routes": {
+             "u": ["early/u", "echo/x with fork/a|b"],
+             "v": ["early/v", "echo/y with fork/a|b"]}},
+          "fork": {"items": 11, "last": "g1", "followers": [],
+           "routes": {
+             "a": ["fork/a"],
+             "b": ["fork/b"],
+             "c": ["fork/c"]}},
+          "seat": {"items": 6, "last": "q0", "followers": ["later"],
+           "routes": {
+             "k": ["seat/k", "later/p"],
+             "l": ["seat/l", "later/q"]}}},
+        "pairings": ["echo/x: early/u + fork/a|b",
+          "echo/y: early/v + fork/a|b"]}
+    },
+    {
+      "name": "endings inside routes stop them",
+      "items": ["s0", "a0", "b0", "c0", "m0", "x0", "y0", "m1", "p0", "q0",
+                "e0"],
+      "branches": [
+        {"id": "pick", "after": "s0", "prompt": "Which train?",
+         "continuingRoute": "b", "continueAt": "m0",
+         "routes": [
+           {"id": "a", "label": "The slow one", "start": "a0", "end": "a0",
+            "result": "continue"},
+           {"id": "b", "label": "The fast one", "start": "b0", "end": "b0"},
+           {"id": "c", "label": "None", "start": "c0", "end": "c0"}
+         ]},
+        {"id": "mid", "after": "m0", "prompt": "On time?",
+         "follows": "pick", "continuingRoute": "y", "continueAt": "m1",
+         "routes": [
+           {"id": "x", "label": "Too late", "start": "x0", "end": "x0",
+            "when": ["a"]},
+           {"id": "y", "label": "On time", "start": "y0", "end": "y0"}
+         ]},
+        {"id": "last", "after": "m1", "prompt": "And then?",
+         "follows": "pick", "continuingRoute": "q", "continueAt": "e0",
+         "routes": [
+           {"id": "p", "label": "After the slow one", "start": "p0",
+            "end": "p0", "when": ["a"], "result": "continue"},
+           {"id": "q", "label": "After any other", "start": "q0", "end": "q0"}
+         ]}
+      ],
+      "expect": {"resolved": 3, "decisions": 3, "routes": 7, "stretches": 11,
+                 "endings": 3, "joins": 3, "spans": 0, "chapters": 0},
+      "reach": {"most": 1, "mostAt": "a0",
+        "choices": {
+          "pick": {"items": 9, "last": "q0", "followers": ["mid", "last"],
+           "routes": {
+             "a": ["pick/a", "mid/x"],
+             "b": ["pick/b", "mid/y"],
+             "c": ["pick/c"]}}},
+        "pairings": []}
+    },
+    {
+      "name": "a when table that cannot be read",
+      "items": ["s0", "a0", "b0", "m0", "x0", "y0", "e0"],
+      "branches": [
+        {"id": "first", "after": "s0", "prompt": "Tea or milk?",
+         "continuingRoute": "b", "continueAt": "m0",
+         "routes": [
+           {"id": "a", "label": "Tea", "start": "a0", "end": "a0",
+            "result": "continue"},
+           {"id": "b", "label": "Milk", "start": "b0", "end": "b0"}
+         ]},
+        {"id": "second", "after": "m0", "prompt": "So far?",
+         "follows": "first", "continuingRoute": "y", "continueAt": "e0",
+         "routes": [
+           {"id": "x", "label": "After tea", "start": "x0", "end": "x0",
+            "when": ["ghost"], "result": "continue"},
+           {"id": "y", "label": "After milk", "start": "y0", "end": "y0"}
+         ]}
+      ],
+      "expect": {"resolved": 2, "decisions": 2, "routes": 4, "stretches": 7,
+                 "endings": 1, "joins": 2, "spans": 0, "chapters": 0},
+      "reach": {"most": 1, "mostAt": "a0",
+        "choices": {
+          "first": {"items": 2, "last": "b0", "followers": [],
+           "routes": {
+             "a": ["first/a"],
+             "b": ["first/b"]}},
+          "second": {"items": 2, "last": "y0", "followers": [],
+           "routes": {
+             "x": ["second/x"],
+             "y": ["second/y"]}}},
+        "pairings": []}
+    },
+    {
+      "name": "a test inside a route of the choice it follows",
+      "items": ["s0", "a0", "x0", "y0", "a1", "b0", "e0"],
+      "branches": [
+        {"id": "outer", "after": "s0", "prompt": "Tea or milk?",
+         "continuingRoute": "b", "continueAt": "e0",
+         "routes": [
+           {"id": "a", "label": "Tea", "start": "a0", "end": "a1",
+            "result": "continue"},
+           {"id": "b", "label": "Milk", "start": "b0", "end": "b0"}
+         ]},
+        {"id": "inner", "after": "a0", "prompt": "So far?",
+         "follows": "outer", "continuingRoute": "y", "continueAt": "a1",
+         "routes": [
+           {"id": "x", "label": "After tea", "start": "x0", "end": "x0",
+            "when": ["a"], "result": "continue"},
+           {"id": "y", "label": "After milk", "start": "y0", "end": "y0"}
+         ]}
+      ],
+      "expect": {"resolved": 2, "decisions": 2, "routes": 4, "stretches": 7,
+                 "endings": 1, "joins": 2, "spans": 0, "chapters": 0},
+      "reach": {"most": 2, "mostAt": "x0",
+        "choices": {
+          "outer": {"items": 5, "last": "b0", "followers": [],
+           "routes": {
+             "a": ["outer/a"],
+             "b": ["outer/b"]}},
+          "inner": {"items": 2, "last": "y0", "followers": [],
+           "routes": {
+             "x": ["inner/x"],
+             "y": ["inner/y"]}}},
+        "pairings": []}
+    },
+    {
+      "name": "a test inside another test's route",
+      "items": ["s0", "a0", "b0", "c0", "m0", "x0", "n0", "u0", "v0", "x1",
+                "y0", "e0"],
+      "branches": [
+        {"id": "pick", "after": "s0", "prompt": "Which seed?",
+         "continuingRoute": "c", "continueAt": "m0",
+         "routes": [
+           {"id": "a", "label": "Bean", "start": "a0", "end": "a0",
+            "result": "continue"},
+           {"id": "b", "label": "Pea", "start": "b0", "end": "b0",
+            "result": "continue"},
+           {"id": "c", "label": "None", "start": "c0", "end": "c0"}
+         ]},
+        {"id": "mid", "after": "m0", "prompt": "A sprout?",
+         "follows": "pick", "continuingRoute": "y", "continueAt": "e0",
+         "routes": [
+           {"id": "x", "label": "A sprout", "start": "x0", "end": "x1",
+            "when": ["a", "b"], "result": "continue"},
+           {"id": "y", "label": "Bare soil", "start": "y0", "end": "y0",
+            "when": ["c"]}
+         ]},
+        {"id": "deep", "after": "n0", "prompt": "What sprout?",
+         "follows": "pick", "continuingRoute": "v", "continueAt": "x1",
+         "routes": [
+           {"id": "u", "label": "A bean", "start": "u0", "end": "u0",
+            "when": ["a"], "result": "continue"},
+           {"id": "v", "label": "A pea", "start": "v0", "end": "v0",
+            "when": ["b"]}
+         ]}
+      ],
+      "expect": {"resolved": 3, "decisions": 3, "routes": 7, "stretches": 11,
+                 "endings": 1, "joins": 3, "spans": 0, "chapters": 0},
+      "reach": {"most": 1, "mostAt": "a0",
+        "choices": {
+          "pick": {"items": 10, "last": "y0", "followers": ["mid", "deep"],
+           "routes": {
+             "a": ["pick/a", "mid/x", "deep/u"],
+             "b": ["pick/b", "mid/x", "deep/v"],
+             "c": ["pick/c", "mid/y"]}}},
+        "pairings": []}
+    },
+    {
+      "name": "a test of a test that was passed",
+      "items": ["s0", "a0", "b0", "c0", "m0", "x0", "y0", "n0", "p0", "q0",
+                "e0"],
+      "branches": [
+        {"id": "pick", "after": "s0", "prompt": "Which seed?",
+         "continuingRoute": "c", "continueAt": "m0",
+         "routes": [
+           {"id": "a", "label": "Bean", "start": "a0", "end": "a0",
+            "result": "continue"},
+           {"id": "b", "label": "Pea", "start": "b0", "end": "b0",
+            "result": "continue"},
+           {"id": "c", "label": "None", "start": "c0", "end": "c0"}
+         ]},
+        {"id": "mid", "after": "m0", "prompt": "A sprout?",
+         "follows": "pick", "continuingRoute": "y", "continueAt": "n0",
+         "routes": [
+           {"id": "x", "label": "A bean", "start": "x0", "end": "x0",
+            "when": ["a"], "result": "continue"},
+           {"id": "y", "label": "A pea", "start": "y0", "end": "y0",
+            "when": ["b"]}
+         ]},
+        {"id": "last", "after": "n0", "prompt": "The harvest?",
+         "follows": "mid", "continuingRoute": "q", "continueAt": "e0",
+         "routes": [
+           {"id": "p", "label": "Beans", "start": "p0", "end": "p0",
+            "when": ["x"], "result": "continue"},
+           {"id": "q", "label": "Peas", "start": "q0", "end": "q0",
+            "when": ["y"]}
+         ]}
+      ],
+      "expect": {"resolved": 3, "decisions": 3, "routes": 7, "stretches": 11,
+                 "endings": 1, "joins": 3, "spans": 0, "chapters": 0},
+      "reach": {"most": 1, "mostAt": "a0",
+        "choices": {
+          "pick": {"items": 9, "last": "q0", "followers": ["mid", "last"],
+           "routes": {
+             "a": ["pick/a", "mid/x", "last/p"],
+             "b": ["pick/b", "mid/y", "last/q"],
+             "c": ["pick/c", "mid passes", "last/p", "last/q"]}}},
+        "pairings": []}
+    },
+    {
+      "name": "a pure choice tested later",
+      "items": ["s0", "a0", "b0", "m0", "x0", "y0", "e0"],
+      "branches": [
+        {"id": "look", "after": "s0", "prompt": "Look at what?",
+         "routes": [
+           {"id": "a", "label": "The map", "start": "a0", "end": "a0"},
+           {"id": "b", "label": "The clock", "start": "b0", "end": "b0",
+            "result": "return"}
+         ]},
+        {"id": "test", "after": "m0", "prompt": "What do you recall?",
+         "follows": "look", "continuingRoute": "y", "continueAt": "e0",
+         "routes": [
+           {"id": "x", "label": "The map", "start": "x0", "end": "x0",
+            "when": ["a"], "result": "continue"},
+           {"id": "y", "label": "The clock", "start": "y0", "end": "y0",
+            "when": ["b"]}
+         ]}
+      ],
+      "expect": {"resolved": 2, "decisions": 2, "routes": 4, "stretches": 7,
+                 "endings": 2, "joins": 2, "spans": 0, "chapters": 0},
+      "reach": {"most": 1, "mostAt": "a0",
+        "choices": {
+          "look": {"items": 5, "last": "y0", "followers": ["test"],
+           "routes": {
+             "a": ["look/a", "test/x"],
+             "b": ["look/b", "test/y"]}}},
+        "pairings": []}
     }
   ]
 }

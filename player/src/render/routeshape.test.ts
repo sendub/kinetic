@@ -3,10 +3,15 @@
 // as well (converter/tests/test_routes.py; docs/plan.md Phase 57 item 6):
 // both lay the tree out from the same resolved decisions, so the map and
 // the text outline agents read draw the same decisions, routes, stretches,
-// end marks, joins, shared span boxes and chapter headings.
+// end marks, joins, shared span boxes and chapter headings. Each case's
+// `reach` holds how far each choice reaches (machine/choicereach.ts) to the
+// same words on both sides (docs/plan.md Phase 69 item 1).
 
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { choiceReach } from "../machine/choicereach";
+import { describeReach, type ReachText } from "../machine/choicereach.testkit";
+import { resolveDecisions } from "../machine/machine";
 import type { Branch, Chapter, Item } from "../machine/types";
 import { resolveChapters } from "./chapters";
 import { layOutStrip } from "./mapmodel";
@@ -29,6 +34,7 @@ interface ShapeCase {
   branches?: Branch[];
   chapters?: Chapter[];
   expect: Counts;
+  reach: ReachText;
 }
 
 const REPO = new URL("../../../", import.meta.url);
@@ -82,6 +88,18 @@ describe("the branch map's counts on fixtures/route-shapes.json", () => {
         chapters: strip.chapters.length,
       };
       expect(counts).toEqual(shape.expect);
+    });
+  }
+});
+
+describe("how far each choice reaches on fixtures/route-shapes.json", () => {
+  for (const shape of SHAPES.cases) {
+    it.skipIf(!built(shape))(shape.name, () => {
+      const { items, branches } = manifestOf(shape);
+      const decisions = resolveDecisions(items, branches);
+      expect(describeReach(items, decisions, choiceReach(decisions))).toEqual(
+        shape.reach,
+      );
     });
   }
 });
