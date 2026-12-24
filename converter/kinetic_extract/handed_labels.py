@@ -56,6 +56,8 @@ from . import py_reading
 _SINKS = frozenset({
     "renpy.jump", "renpy.call", "renpy.call_in_new_context",
     "renpy.jump_out_of_context", "Jump", "Call"})
+# Those that come back at the label's `return`.
+_CALLS = frozenset({"renpy.call", "renpy.call_in_new_context", "Call"})
 # Calls that give a list one of the values passed.
 _ADDS = frozenset({"append", "add", "insert", "extend", "setdefault",
                    "appendleft"})
@@ -90,7 +92,7 @@ _DEFINE_RE = re.compile(
     r"(?!=)\s*(.+)", re.S)
 _FOR_RE = re.compile(r"for\s+(.+?)\s+in\s+(.+):")
 _EXPRESSION_RE = re.compile(
-    r"(?:jump|call)\s+expression\s+(.+?)(?:\s+pass\s*\(.*\))?"
+    r"(jump|call)\s+expression\s+(.+?)(?:\s+pass\s*\(.*\))?"
     r"(?:\s+from\s+\w+)?")
 _USE_RE = re.compile(
     r"(?:use|call\s+screen|show\s+screen)\s+([A-Za-z_]\w*)\s*(\()")
@@ -99,8 +101,8 @@ _CALL_RE = re.compile(
 # A jump the game keeps as text for `eval` or `exec` (`(area, 'Jump("x")')`
 # in a table of rooms).
 _KEPT_JUMP_RE = re.compile(
-    r"""(?<![\w.])(?:Jump|Call|renpy\.jump|renpy\.call)\s*\(\s*"""
-    r"""(["'])([A-Za-z_][\w.]*)\1""")
+    r"""(?<![\w.])(Jump|Call|renpy\.jump|renpy\.call)\s*\(\s*"""
+    r"""(["'])([A-Za-z_][\w.]*)\2""")
 _RUNS_TEXT_RE = re.compile(r"(?<![\w.])(?:eval|exec)\b|\bpy_(?:eval|exec)\b")
 _READS_DATA_RE = re.compile(r"\bjson\.loads?\b|ConfigParser\b")
 _WORD_RE = re.compile(r"[A-Za-z_]\w*")
@@ -127,6 +129,10 @@ class Handed:
     # of the game's functions, classes or screens may.
     in_flow: bool = False
     in_code: bool = True
+    # Whether each jump that may make it is a call (`renpy.call(x)`,
+    # `Call(x)`, `call expression x`), so that its `return` goes back to
+    # the game's code (docs/plan.md Phase 68 item 16g).
+    called: bool = False
 
 
 @dataclass
@@ -259,7 +265,8 @@ class _Reader:
         self.screen_names: dict[str, set[str]] = {}
         # Slot -> what reaches it.
         self.flows: dict[_Slot, list[_Flow]] = {}
-        self.sinks: list[_Flow] = []
+        # Each jump's target, and whether it is a call.
+        self.sinks: list[tuple[_Flow, bool]] = []
         self.modules: list[tuple[ast.Module, str | None, _Where]] = []
         self.said_in: dict[str, set[str]] = {}
         self.data = data if any(_READS_DATA_RE.search(t)
@@ -267,7 +274,7 @@ class _Reader:
         self.keys: dict[str, list[tuple[str, _Where]]] | None = None
         # The labels jumped to by text the code runs, where it runs any.
         self.runs_text = any(_RUNS_TEXT_RE.search(t) for _r, t in texts)
-        self.kept: list[tuple[str, _Where]] = []
+        self.kept: list[tuple[str, _Where, bool]] = []
         self.memo: dict[tuple[int, int], dict[str, _Where]] = {}
         self.names: set[str] = set()   # the labels the scripts define
         self.known: list[str] = []
@@ -284,22 +291,31 @@ class _Reader:
         found: dict[str, _Where] = {}
         in_flow: set[str] = set()
         in_code: set[str] = set()
-        for expr, scope, where in self.sinks:
+        jumped: set[str] = set()   # by a jump that does not come back
+        for (expr, scope, where), calls in self.sinks:
             if isinstance(expr, ast.Constant):
-                continue   # a literal target, which label flow follows
+                # A literal target, which label flow follows.
+                if not calls:
+                    jumped.add(str(expr.value))
+                continue
             for name, at in self._strings(expr, scope, where, 0).items():
                 if not self._is_label(name):
                     continue
                 (in_flow if where.label is not None and not scope.key
                  else in_code).add(name)
+                if not calls:
+                    jumped.add(name)
                 if name not in found or at.order < found[name].order:
                     found[name] = at
-        for name, at in self.kept:
+        for name, at, calls in self.kept:
             if self._is_label(name):
                 found.setdefault(name, at)
                 in_code.add(name)
+                if not calls:
+                    jumped.add(name)
         labels = [Handed(name, f"{at.rel}:{at.line}" if at.line else at.rel,
-                         at.label, at.names, name in in_flow, name in in_code)
+                         at.label, at.names, name in in_flow, name in in_code,
+                         name not in jumped)
                   for name, at in sorted(found.items(),
                                          key=lambda kv: kv[1].order)]
         return HandedLabels(labels, {k: frozenset(v) for k, v
@@ -372,7 +388,8 @@ class _Reader:
                 continue
             m = _EXPRESSION_RE.fullmatch(line)
             if m is not None:
-                self._add(f"Jump({m.group(1)})", screen, rel, n - 1, where)
+                self._add(f"{m.group(1).title()}({m.group(2)})", screen,
+                          rel, n - 1, where)
                 continue
             if screen is not None:
                 m = _FOR_RE.fullmatch(line)
@@ -511,8 +528,8 @@ class _Reader:
             elif isinstance(n, ast.Call):
                 self._call(n, scope, at)
             elif self.runs_text and (text := _text(n)) is not None:
-                self.kept += [(m.group(2), at) for m
-                              in _KEPT_JUMP_RE.finditer(text)]
+                self.kept += [(m.group(3), at, m.group(1) in _CALLS)
+                              for m in _KEPT_JUMP_RE.finditer(text)]
 
     def _reach(self, slot: _Slot | None, value: ast.AST, scope: _Scope,
                at: _Where) -> None:
@@ -555,7 +572,7 @@ class _Reader:
         if name in _SINKS:
             target = args[0] if args else dict(keywords).get("label")
             if target is not None:
-                self.sinks.append((target, scope, at))
+                self.sinks.append(((target, scope, at), name in _CALLS))
             return
         if last in _SETTERS:
             k = _SETTERS[last]

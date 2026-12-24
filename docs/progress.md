@@ -14863,7 +14863,49 @@ truthful: an unchecked box means nothing was accepted.
       274 of 275 (Chrome stopped answering once, on a go-back visit,
       under other jobs' load; three reruns of `checkgame` and `creator`
       on Chrome 106 of 106 each). Lead: item 16g.
-- [ ] False endings in called scenes (item 16g).
+- [x] False endings in called scenes (item 16g). Three causes, each
+      reproduced first on a synthetic project. A label called by a kept
+      screen's button, or in an unconverted chain, at the end of a
+      route: its `return` lands on a block end in the caller, which
+      `path_end` took for a fork inside the choice; it now follows that
+      end to where the choices meet. A computed call: a `return` in any
+      candidate label but the last ended the story; it now goes on at
+      the next label read (`menu_join`). Labels the game's code calls
+      (item 16e): they were read with no caller; a new `back` op takes
+      their `return` to the next such scene, only when every jump naming
+      the label is a call (`Handed.called`). Menus, chains and a
+      decision ending the label share the code; a plain `call` already
+      worked. Decisions with a route falsely marked `"ending"`, corpus:
+      1,175 -> 239, in 16 games (8 248 -> 143, 9 128 -> 10, 10 123 -> 7,
+      11 107 -> 10, 12 239 -> 30, 13 233 -> 30, 14 28 -> 1, 76 16 -> 0,
+      the rest under 17). In game 8 all but one of those left are inner
+      decisions with one way returning and another reading on in the
+      scene, which share no place to go on at; the other games' were not
+      looked at one by one. The 136 true endings are the same in number.
+      Yardstick on 118 games: say lines placed 2,576,034 in both and the
+      same in every game, worlds and dispatchers the same; decisions
+      57,867 -> 58,865 (1,149 gained; 151 now read in line under
+      existing rules: 82 a choice rejoining content already read, 54 a
+      chain straight after another, 12 a join with no item, 3 a chain
+      named whole). Game 8 extracted with placeholder media: 14,014
+      items, 1,274 decisions, validate exit 0, `check --steps 3000` exit
+      0. Decisions taken: a computed call's early `return` goes on at
+      the next label only when the choices all meet there; a label the
+      code both calls and jumps to counts as jumped to; the last
+      code-called scene's decision stays a pure choice; `Start(...)`
+      labels, `--also-label` and `--include-unreached` are unchanged.
+      `reads_next` stays, though only games 44 and 45 of the corpus show
+      it (left-alone games, their scripts not opened): without it this
+      item loses a choice that HEAD converts, shown on a synthetic
+      project, and it gives those two games nothing they lacked. Not
+      checked: one affected decision in game 19, whose school setting
+      has no clearly adult ages, so it joins the games no item works on.
+      Subagent: 13 new tests, 11 failing at HEAD, the other 2 guarding
+      true endings; `--half browser` 1,142 passed. Orchestrator: diff
+      read, the `reads_next` case run on HEAD's converter and with it
+      taken out, name scan clean; `--half rest` 4182 passed; the walk
+      files and marker test 149 passed; `tools/test_build_wheel.py` 10
+      passed; `npm run check` clean, `npm test` 3024 passed.
 - [ ] Fixtures and docs (item 17).
 - [ ] Phase-closer (Phase 68): full suites through `npm run
       verify:full`; VERSION 1.23.0, the CHANGELOG dated, tag v1.23.0,

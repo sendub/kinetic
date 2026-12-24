@@ -533,6 +533,13 @@ older converter is unchanged):
   on at the next, where it skipped them and `kinetic check` exited 3
   with items never shown (docs/extracting.md, "Scenes read one after
   another").
+- A choice or `if` arm that leaves a scene early by `return` goes on with
+  the story, where it was marked an ending and the reader was asked the
+  choice again: in a scene a kept screen's button calls, one of a
+  computed call's labels, or one the game's own code calls. What the
+  scene's other choices read together becomes a shared span. One inside
+  a route that has another way on in the scene is still an ending
+  (docs/extracting.md, "Scenes that return early").
 
 New in the tools:
 

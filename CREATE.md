@@ -461,7 +461,10 @@ Ren'Py runs the story in and what Ren'Py draws:
   to where the paths meet is its route; a route reaching that join
   continues there (the last one is the continuing route), a choice
   jumping back to the menu, or to the question before it, returns to
-  the choice, and one reaching the story's end is an ending. A choice
+  the choice, and one reaching the story's end is an ending. A `return`
+  in a scene the game calls is no ending: the route goes on where the
+  story does once the scene is over (docs/extracting.md, "Scenes that
+  return early", has the exception). A choice
   of a menu inside a route that jumps back to the label holding the
   menu or screen choice around it (a door's "Choose again" at a
   confirmation inside the door's route) goes back to that choice: the

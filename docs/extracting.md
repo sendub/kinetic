@@ -1099,9 +1099,8 @@ game whose story order differs from its file order read out of order.
   site after each, and goes on (each candidate's `return` goes on into
   the next, as they are laid out, the last's after the site, so a
   decision whose choices meet at a candidate's `return` continues
-  there; a choice's own `return` in a candidate other than the last
-  meets the others only when their join returns at once, else it is
-  `"ending"`); a `jump expression` reads each as a path
+  there, and so does a choice with its own `return`: "Scenes that
+  return early", below); a `jump expression` reads each as a path
   of its own, one after another (a fork whose paths share no join), and
   its own path ends after them, as a jump's does. Each site is reported
   with how many candidates it had and walked; one with none is reported
@@ -1222,6 +1221,64 @@ were items no route led to: `kinetic validate` warned `is never shown`
 and `kinetic check` exited 3. The decision's `branchDetection` note says
 `read on at the scene laid out after it`. A decision there whose join is
 not known stays a pure choice, which reads on into the next scene.
+
+#### Scenes that return early
+
+    label back_door:
+        "The back door."
+        if late:
+            a "No time, sorry."
+            return
+        a "Stay a while."
+        return
+
+A `return` in a scene the game calls goes back to the caller, so a
+choice or an `if` arm that shows a line and returns is no ending: it
+meets the scene's other ways where the story goes on once the scene is
+over, its result `"continue"` (docs/plan.md Phase 68 item 16g). Where
+that is depends on how the scene is called:
+
+- by a `call`, after the `call`;
+- by a button of a screen kept as before, or in an `if` chain not
+  converted, at the next scene of the row ("Scenes read one after
+  another", above), the last one's after the screen or chain;
+- by a `call expression` or `$ renpy.call(x)`, at the next label read at
+  that call, the last one's after it;
+- by the game's own code, read after the story ("Free-roam games: labels
+  handed to the game's code"), at the next such scene. The note names
+  the join `the end of label back_door`. The last one's has nothing
+  after it, so its decision is a pure choice.
+
+What the scene's other choices read together before its last `return` is
+a shared span of the decision. Before, such a route was `"ending"` in the
+last three cases: the reader was asked the choice again and could not
+read on by it.
+
+A route stays `"ending"` where the story does end: at a `return` with no
+call under way, and at one in a scene the game's code may jump to
+(`renpy.jump(x)`, `Jump(x)`, `jump expression x`), since that `return`
+goes back to nothing. A scene the code both calls and jumps to counts as
+jumped to.
+
+It also stays `"ending"` in one case where the story goes on. In a scene
+of the last two kinds, a decision inside a route may have one way that
+returns and another that reads on in the scene, past the route:
+
+    label back_door:
+        if late:
+            menu:
+                "Run":
+                    "You run."
+                    return
+                "Wait":
+                    "You wait."
+        "The door is shut."
+        return
+
+A decision goes on at one place, and these ways share none a reader could
+go on at: "You run." skips "The door is shut.", which the outer decision's
+routes both read. The inner decision is kept, so the reader still chooses,
+and "Run" is the ending.
 
 ### Coverage of the script
 
@@ -3548,6 +3605,11 @@ candidate; a label only a jump in label flow makes, and a string of the
 scripts names, stays that jump's own ("The walk follows labels"). A
 variable the story sets has no known value at such a scene, so an `if` on
 it is read with both arms.
+
+A scene the code only calls (`renpy.call(x)`, `Call(x)`, `call expression
+x`) comes back at its `return`, so a decision in it goes on at the next
+such scene ("Scenes that return early", above). The `return` of one it
+may jump to ends the story.
 
 **A kept screen's `Call ("x")`.** The buttons of a screen the layouts
 keep, written with a space before the bracket, are still not read one
