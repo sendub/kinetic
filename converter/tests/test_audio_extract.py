@@ -991,9 +991,11 @@ def test_cli_puts_cues_in_the_manifest_and_keeps_it_valid(
             play music "m.ogg"
             "One."
             play sound "s.ogg"
+            scene broken
+            pause
             voice "v.ogg"
             scene broken
-            "Dropped."
+            "Lost."
             "Two."
         """)
     for name, hz in (("m.ogg", 440), ("s.ogg", 880), ("v.ogg", 330)):
@@ -1006,13 +1008,18 @@ def test_cli_puts_cues_in_the_manifest_and_keeps_it_valid(
     ledger = json.loads((out / "build-ledger.json").read_text("utf-8"))
     by_id = {item["id"]: item for item in manifest["items"]}
     assert by_id["bg-001"]["audio"] == {"music": "m"}
-    # The dropped item's one-shot moved to the next item kept; its voice
-    # went with its line, so that track is not shipped at all.
-    assert by_id["line-003"]["audio"] == {
-        "sfx": [{"track": "s", "channel": "sound"}]}
-    assert list(manifest["audio"]["tracks"]) == ["m", "s"]
+    # The dropped item's one-shot moved to the next item kept: a line
+    # whose own picture did not ship keeps its line, voice and sound.
+    lost = by_id["broken-003"]
+    assert lost["type"] == "text" and lost["text"] == "Lost."
+    assert lost["audio"] == {
+        "sfx": [{"track": "s", "channel": "sound"}],
+        "voice": "v"}
+    assert "broken-002" not in by_id
+    assert "audio" not in by_id["line-004"]
+    assert list(manifest["audio"]["tracks"]) == ["m", "s", "v"]
     assert all("audio" not in entry for entry in ledger["items"].values())
-    assert "audio: 2 items carry sound; 2 tracks shipped (2 remux), " \
+    assert "audio: 2 items carry sound; 3 tracks shipped (3 remux), " \
         "0 dropped" in capsys.readouterr().out
     proc = subprocess.run(
         [sys.executable, str(REPO_ROOT / "tools" / "validate_content.py"),

@@ -14822,7 +14822,48 @@ truthful: an unchecked box means nothing was accepted.
       `--half rest` 4155 passed; the walk files and marker test 143
       passed; `tools/test_build_wheel.py` 10 passed; `npm run check`
       clean, `npm test` 3022 passed.
-- [ ] Corpus pass faults (item 16f).
+- [x] Corpus pass faults (item 16f), four. Movies registered in a loop
+      (`renpy.image(name, Movie(play=fn))`): `registered_movies.py`
+      reads those blocks over the project's file list with py_reading's
+      interpreter, no game code run, and they ship as videos; an item
+      with a line whose picture or movie cannot ship becomes a `text`
+      item over the picture before it (`keep_line`; black when it opens
+      the story), its decision kept, the summary naming the files.
+      Quoted names inside `scene X:`, `show X:` and `camera:` blocks are
+      ATL, no say lines, and an `if` arm holding only such a block is no
+      choice. Scenes read in a row inside a route (a kept screen's
+      `Call` buttons, an unconverted chain's arms) held decisions going
+      on past them all, so the later scenes were unreachable; such a
+      decision goes on at the next scene laid out (`finish_candidates`).
+      The testing library takes a timed pause as a start, opening at the
+      stop before it as the player does (`checkStartedAt`; the player
+      unchanged). Decisions taken: an item with no line whose picture
+      cannot ship is still dropped and withdraws its decision; only
+      movies registered in loops are read, not pictures, and an `image`
+      statement wins; a nested decision with no known join stays a pure
+      choice. Game 3 extracted in full: items dropped 1,292 -> 0, videos
+      1 -> 1,294, say lines placed 62,161 -> 63,237, decisions 351 ->
+      524, validate translation warnings only, `check --steps 3000` exit
+      0. Game 55 say lines counted 9,590 -> 9,493, 62 26,515 -> 25,997.
+      Game 76 unreachable items 263 -> 0, `check --steps all` 20,172 of
+      20,172, exit 0. Game 49 the route visited on both engines over its
+      span; the full walk not repeated. Yardstick on 118 games: placed
+      2,627,396 in both and the same in every game, hubs the same, say
+      lines counted 3,116,800 -> 3,085,150, only in nine games. Games
+      31, 41, 61, 96 and 99 join those no item works on (sexual content,
+      ages not clearly adult), and 97 and 98, taken for builds of 96; so
+      the unreachable items of 31 were not checked. Subagent: 18 rest
+      and 4 browser tests more, each fault's failing at HEAD, about a
+      dozen older tests now asserting the line kept; `--half browser`
+      1138 passed. Orchestrator: diff read, one docs paragraph
+      rewrapped, name scan clean; `--half rest` 4173 passed; the walk
+      files and marker test 145 passed; `tools/test_build_wheel.py` 10
+      passed; `npm run check` clean, `npm test` 3024 passed; the
+      scenario files `creator`, `timed` and `checkgame` on both engines
+      274 of 275 (Chrome stopped answering once, on a go-back visit,
+      under other jobs' load; three reruns of `checkgame` and `creator`
+      on Chrome 106 of 106 each). Lead: item 16g.
+- [ ] False endings in called scenes (item 16g).
 - [ ] Fixtures and docs (item 17).
 - [ ] Phase-closer (Phase 68): full suites through `npm run
       verify:full`; VERSION 1.23.0, the CHANGELOG dated, tag v1.23.0,

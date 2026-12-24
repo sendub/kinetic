@@ -713,7 +713,7 @@ def withdrawn_way_in_script() -> str:
             '        "Tea":\n'
             '            $ drink = "tea"\n'
             '            scene broken\n'
-            '            "You doze."\n'
+            '            pause\n'
             '            scene bg\n'
             '            "You drink tea."\n'
             '        "Coffee":\n'

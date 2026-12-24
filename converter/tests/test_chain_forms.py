@@ -472,8 +472,13 @@ def test_a_collection_set_from_a_roll_is_run_time_state(
     check_folder(tmp_path, out, manifest)
 
 
+@pytest.mark.parametrize("shown", [
+    '        scene bg\n',
+    # The strings of an ATL block name pictures (Phase 68 item 16f).
+    '        scene bg:\n            "bg"\n            pause 1.0\n',
+])
 def test_a_named_chain_whose_arms_show_no_line_stays_unconverted(
-        tmp_path: Path) -> None:
+        tmp_path: Path, shown: str) -> None:
     """Arms that only set variables or show pictures offer the reader no
     choice to see: a chain named whole with no line in its arms stays as
     before."""
@@ -481,7 +486,7 @@ def test_a_named_chain_whose_arms_show_no_line_stays_unconverted(
         '    if met and love >= 2:\n'
         '        $ trust += 1\n'
         '    else:\n'
-        '        scene bg\n'
+        + shown +
         '    "The end."\n    return\n')
     out, manifest, ledger, _err = extract(tmp_path, script)
     assert ledger.get("conditions", []) == []

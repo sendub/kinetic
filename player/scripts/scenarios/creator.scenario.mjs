@@ -105,6 +105,7 @@ export const parts = [
   stageItemFrames,
   olderPlayer,
   startAt,
+  startAtTimed,
   symlinkNote,
   failedLoads,
   controlsLanguage,
@@ -851,6 +852,46 @@ async function startAt({ check }) {
       unnamed.includes("its stage names no item") &&
       unnamed.includes(fix),
     { ignored, unnamed },
+  );
+}
+
+// A timed item (`moveOn`) is no place to stop: `startAt` and `openAt` open
+// at the item before it, as the player does (Phase 68 item 16f).
+async function startAtTimed({ check }) {
+  const target = item("route2-start");
+  const folder = demoCopy("creator-timed-start");
+  const timed = structuredClone(manifest);
+  timed.storyId = "creator-timed-start";
+  timed.items.splice(target.index + 1, 0, {
+    id: "a-pause",
+    type: "text",
+    moveOn: 0.4,
+  });
+  const json = JSON.stringify(timed, null, 2);
+  writeFileSync(join(folder, "manifest.json"), json);
+  writeFileSync(
+    join(folder, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  const game = await openGame(folder, {
+    engine,
+    log: null,
+    startAt: "a-pause",
+  });
+  let first;
+  let again;
+  try {
+    first = await game.current();
+    again = await game.openAt("a-pause");
+  } finally {
+    await game.close();
+  }
+  check(
+    "startAt and openAt at a timed item open at the item before it",
+    first.id === target.id &&
+      again.id === target.id &&
+      again.index === target.index,
+    { first: first.id, again: again.id },
   );
 }
 

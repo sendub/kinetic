@@ -2137,13 +2137,52 @@ MEDIA_TYPES = ("image", "video", "audio")
 def _ship_record(record: ItemRecord, run: _Pass,
                  decoded_sizes: list[tuple[int, int]] | None) -> int:
     """Place one record's media (in record order), then its layers'
-    (``_ship_layers``); 1 when skipped."""
+    (``_ship_layers``); 1 when skipped. An item whose picture does not
+    ship keeps its line (``keep_line``)."""
     skipped = _ship_own(record, run, decoded_sizes)
+    if skipped and record.item.get("text"):
+        keep_line(record)
+        skipped = 0
     if not skipped and record.layer_parts:
         _ship_layers(record, run)
     if not skipped and record.masks:
         _ship_masks(record, run)
     return skipped
+
+
+# What a line keeps of an item whose picture did not ship (keep_line).
+_LINE_FIELDS = ("speaker", "side", "text", "thought", "box", "boxClear",
+                "shake")
+_DROPPED_RE = re.compile(r": item dropped(?: from manifest)?$")
+
+
+def keep_line(record: ItemRecord) -> None:
+    """Make an item whose picture or movie did not ship a `text` item:
+    its line is said over what was on screen before, its sprites still
+    drawn (docs/plan.md Phase 68 item 16f). The ledger entry keeps the
+    file and why it did not ship."""
+    item = record.item
+    held = item.get("moveOn")
+    line = {"id": item["id"], "type": "text",
+            **{k: item[k] for k in _LINE_FIELDS if k in item}}
+    if isinstance(held, (int, float)):
+        # A pause's seconds; "media" ends with a movie that is not there.
+        line["moveOn"] = held
+    item.clear()
+    item.update(line)
+    record.skipped = False
+    record.picture_lost = True
+    record.asset_meta.pop("file", None)
+    record.asset = record.asset or ", ".join(dict.fromkeys(
+        str(frame.asset) for frame in record.frames)) or None
+    record.frames, record.masks = [], []
+    record.motion, record.motion_continues = None, False
+    record.stops_music = False
+    kept = ": its line kept, over the picture before it"
+    record.notes = [_DROPPED_RE.sub(kept, note) for note in record.notes]
+    if "warning" in record.asset_meta:
+        record.asset_meta["warning"] = _DROPPED_RE.sub(
+            kept, record.asset_meta["warning"])
 
 
 def _ship_masks(record: ItemRecord, run: _Pass) -> None:

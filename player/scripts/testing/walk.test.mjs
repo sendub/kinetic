@@ -849,6 +849,42 @@ describe("a visit of a route going back (startVisit)", () => {
     expect(visit.result).toEqual({ reached: true, why: null, shown: [2, 3] });
   });
 
+  it("presses Space from a timed decision item's stop, through timed items, to the choice", () => {
+    // `c`, the pause the choice opens after, and `b` move on by themselves.
+    const late = { ...ROUTE, after: 2, afterId: "c" };
+    const timed = new Set([1, 2]);
+    const visit = startVisit(late, { timed });
+    expect(
+      feed(visit, [
+        screen("a"),
+        screen("b"),
+        screen("c", choice()),
+        screen("d"),
+        screen("e"),
+      ]),
+    ).toEqual([
+      { press: "Space" },
+      { press: "Space" },
+      { pick: 1 },
+      { press: "Space" },
+      { done: true },
+    ]);
+    expect(visit.result).toEqual({ reached: true, why: null, shown: [3] });
+    // Another choice, or an item the reader stops at, is not on the way.
+    const other = startVisit(late, { timed });
+    feed(other, [screen("a"), screen("b", choice())]);
+    expect(other.result.why).toMatch(/^no choice opened at c: on screen: b /);
+    const past = startVisit(late, { timed: new Set([2]) });
+    feed(past, [screen("a"), screen("b")]);
+    expect(past.result.why).toMatch(/^no choice opened at c: on screen: b /);
+  });
+
+  it("starts at the decision's item alone when that is not timed", () => {
+    const visit = startVisit({ ...ROUTE, after: 2, afterId: "c" });
+    feed(visit, [screen("b")]);
+    expect(visit.result.why).toMatch(/^no choice opened at c: on screen: b /);
+  });
+
   it("fails when no choice opens at the decision's item", () => {
     const visit = startVisit(ROUTE);
     feed(visit, [screen("b"), screen("c")]);

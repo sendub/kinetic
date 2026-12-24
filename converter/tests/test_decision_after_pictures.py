@@ -244,9 +244,10 @@ def test_a_story_opening_on_a_menu_moves_on_from_black(
     assert "moveOn" not in after_of(manifest)
 
 
-# The first route of each shows a picture the asset pass drops, so the
-# decision is withdrawn and its routes' lines read in a row.
-BROKEN = ('scene bg broken\n{0}"You doze."\n{0}scene bg room\n{0}')
+# The first route of each shows a picture with no line that the asset
+# pass drops, so the decision is withdrawn and its routes' lines read in a
+# row.
+BROKEN = ('scene bg broken\n{0}pause\n{0}scene bg room\n{0}')
 WITHDRAWN = CHOICE.replace('            "Left it is."\n',
                            '            ' + BROKEN.format(' ' * 12)
                            + '"Left it is."\n')

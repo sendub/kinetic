@@ -1340,8 +1340,10 @@ Reference: docs/extracting.md, "Re-converting: stable ids".
 ### A game that wraps its media: decoder hooks
 
 Some games wrap or obfuscate their image or video files. The
-extractor reports such a file as an `unsupported image format (...):
-item dropped from manifest` note and counts it under `items skipped`.
+extractor reports such a file as an `unsupported image format (...)`
+note and names it in the summary's `pictures not shipped` line. A line
+said over it is kept, over the picture before it; an item with no line
+is dropped and counted under `items skipped`.
 Kinetic ships no game-specific decoders; you write one as a Python
 function, a decoder hook, and pass it with `--decoder MODULE:FUNC`.
 
@@ -1907,25 +1909,31 @@ hook, never make it return `None` for data it recognises. A hook that
 cannot be loaded (`has no function 'decode'`, `cannot import`) is a
 usage error (exit 2) before any work.
 
-**`unsupported image format (...): item dropped from manifest`.** The
-file is not an image Pillow reads and no plain wrapper was found in its
-first 64 bytes. Usually a game-specific wrapper: write a decoder hook.
+**`pictures not shipped: 2, 14 lines kept over the picture before, 1
+item with no line left out (...)`.** The converter could not ship these
+pictures or movies. Lines said over them are kept, over the picture
+before; items with no line are dropped. Each item's ledger note says
+why, one of the next three.
 
-**`warning: ... poster failed for <video>: ffmpeg: <error>: item
-dropped from manifest`.** No poster frame could be made, for example a
-`startSeconds` past the end of the video, or a video ffmpeg cannot
-decode. The item is dropped (a video never stands in as its own
-poster). Fix the start time or the source.
+**`unsupported image format (...)`.** The file is not an image Pillow
+reads and no plain wrapper was found in its first 64 bytes. Usually a
+game-specific wrapper: write a decoder hook.
 
-**`remux failed for <video>: item dropped`** or **`transcode failed for
-<video>: item dropped`**. The pinned ffmpeg could not copy the video
-stream into MP4 (remux: H.264, HEVC or VP9 in a container Safari or
-Chrome refuses) or re-encode it to H.264 (any other codec). Usually the
-file is damaged; check that it plays in a desktop player, then replace
-it. A remuxed video has no audio track, since the player plays videos
-muted: the video's own sound ships separately as an audio track, its
-item's `videoSound`, which kinetic extract requests for every video
-(Converting, checking and playing one game, above).
+**`warning: ... poster failed for <video>: ffmpeg: <error>: ...`.** No
+poster frame could be made, for example a `startSeconds` past the end of
+the video, or a video ffmpeg cannot decode. The video is left out (a
+video never stands in as its own poster). Fix the start time or the
+source.
+
+**`remux failed for <video>`** or **`transcode failed for <video>`**.
+The pinned ffmpeg could not copy the video stream into MP4 (remux:
+H.264, HEVC or VP9 in a container Safari or Chrome refuses) or re-encode
+it to H.264 (any other codec). Usually the file is damaged; check that
+it plays in a desktop player, then replace it. A remuxed video has no
+audio track, since the player plays videos muted: the video's own sound
+ships separately as an audio track, its item's `videoSound`, which
+kinetic extract requests for every video (Converting, checking and
+playing one game, above).
 
 **`kinetic-extract: <folder>/media/ab/ab12….png: existing file's sha256
 is …, not the one its name gives; not replaced (remove it, or use
@@ -4436,7 +4444,8 @@ so the walk never shows its line. check-game still proves every line can
 be shown: after the walk (and its media check) it visits each route going
 back that the walk did not show, filler or not, once. A visit opens the
 game again at the route's choice's item (as `--start-at` does, your
-progress kept), presses Space until the choice opens, picks the route's
+progress kept; at the stop before it when that item is a timed pause),
+presses Space until the choice opens, picks the route's
 row and presses Space through the route until it goes back. Each visit
 prints a line naming the route, then a `  visit N.S:` line each time the
 screen changes. On the demo, whose Route 3 has a filler "Choose again":
@@ -5167,10 +5176,11 @@ line says it is partial (When the WebKit driver stops answering).
   setting stays as the profile has it.
 - `startAt`: an item id. The game opens at that item instead of the
   saved place, entering its routes as `u` does (the URL start, Playing
-  the folder). An id the manifest does not have throws before the
-  browser starts. A folder whose player is too old to start at an item
-  throws once it has opened, saying so; upgrade its player (Upgrading to
-  a newer Kinetic).
+  the folder). An item that moves on by itself (`moveOn`) opens at its
+  stop, the item before it that waits for the reader. An id the manifest
+  does not have throws before the browser starts. A folder whose player
+  is too old to start at an item throws once it has opened, saying so;
+  upgrade its player (Upgrading to a newer Kinetic).
 - `language`: a game language tag, the manifest's `language` or one of
   its `languages` (Translating a game). The game opens showing it, as
   for a reader whose system language it is, and the player's own words
@@ -5317,7 +5327,8 @@ The game:
 - `openAt(id)` opens the game again at item `id`, as the `startAt`
   option does (a reload at `index.html#start=<id>`, the reader's
   progress and settings kept), closes the first-load Esc screen when
-  `closeHelp` is on, and resolves with `current()`. The reload starts
+  `closeHelp` is on, and resolves with `current()`: item `id`, or its
+  stop when it moves on by itself. The reload starts
   the item trace again from `n` 0, so read `trace()` first. Await
   `checkMedia()` first too: the files it confirmed or found failed are
   then never checked or counted again, while files the page had not yet

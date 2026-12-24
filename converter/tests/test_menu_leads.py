@@ -434,7 +434,7 @@ def test_nested_menus_withdrawn_play_each_cue_once(tmp_path: Path) -> None:
         '                    "Still."\n'
         '        "Stay":\n            "You stay."\n').replace(
         '                    "Still."\n',
-        '                    scene broken\n                    "You doze."\n'
+        '                    scene broken\n                    pause\n'
         '                    scene bg\n                    "Still."\n'))
     assert manifest.get("branches", []) == []
     assert len(withdrawals(ledger)) == 2

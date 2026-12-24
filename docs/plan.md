@@ -8589,6 +8589,11 @@ The orchestrator's choices, within those decisions:
      pause item ("folder's player does not support starting at an item" with
      a current player). No picture or movie the converter cannot ship may
      take its line with it. Tests: a regression test per fault.
+16g. False endings in called scenes (a lead of item 16f): in a label a kept
+     screen calls, an arm of an `if` chain that shows a line and then
+     returns is marked `"ending"`, though the `return` goes back to the
+     caller and the story goes on. Seen on a synthetic project; measure it on
+     the corpus first. Tests: a regression test and a browser walk.
 17. Fixtures and docs. `fixtures/renpy_demo` or a new demo gains a small
     free-roam layer converted in the golden; CREATE.md ("Converting a Ren'Py
     project": free-roam games, the hints file, reading the coverage),
@@ -8600,7 +8605,8 @@ The orchestrator's choices, within those decisions:
 
 Sequencing: 1 -> 1b -> 1c -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 7c -> 8
 -> 9 -> 9b -> 9c -> 10 -> 10b -> 14 -> 14b -> 14c -> 14d -> 11 -> 12 -> 13 ->
-15 -> 15c -> 15d -> 15b -> 16 -> 16b -> 16c -> 16d -> 16e -> 16f -> 17 -> 18,
+15 -> 15c -> 15d -> 15b -> 16 -> 16b -> 16c -> 16d -> 16e -> 16f -> 16g -> 17 ->
+18,
 serial: items 1 to 4 are the agent's fixes, which need nothing the phase
 builds; items 7 to 15 change the converter's walk and layout in the same files,
 and item 16 measures them all. Item 14 moved ahead of item 11 on 2026-12-18:

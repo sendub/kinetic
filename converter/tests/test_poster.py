@@ -80,8 +80,17 @@ def _game(tmp_path: Path, name: str, data: bytes) -> Path:
     return game.parent
 
 
+def _assert_only_the_black_still(out: Path, ledger: dict, file: str
+                                 ) -> None:
+    """The folder's one media file is the generated black still."""
+    assert {k: e["source"] for k, e in ledger["media"].items()} == {
+        file: {"generated": "black"}}
+    assert [p.relative_to(out).as_posix()
+            for p in (out / "media").rglob("*") if p.is_file()] == [file]
+
+
 @pytest.mark.parametrize("name", ["h264.mp4", "mpeg4.mp4"])
-def test_failed_poster_drops_the_video_and_reports_it(
+def test_failed_poster_leaves_the_video_out_and_reports_it(
         tmp_path: Path, clips: dict[str, Path], name: str,
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str]) -> None:
@@ -94,28 +103,29 @@ def test_failed_poster_drops_the_video_and_reports_it(
     manifest = json.loads((out / "manifest.json").read_text("utf-8"))
     ledger = json.loads((out / "build-ledger.json").read_text("utf-8"))
 
-    # Dropped: no video item, no poster anywhere, nothing shipped for it.
-    assert [i for i in manifest["items"] if i["type"] == "video"] == []
-    assert not any("poster" in i for i in manifest["items"])
-    assert ledger["media"] == {}
-    assert not (out / "media").exists() or not any(
-        p.is_file() for p in (out / "media").rglob("*"))
+    # Left out: no video item, no poster anywhere, nothing shipped for it;
+    # its line stays, over the black still a story opens on with no
+    # picture.
+    (item,) = manifest["items"]
+    assert (item["type"], item["text"]) == ("image", "Playing.")
+    assert "poster" not in item
+    _assert_only_the_black_still(out, ledger, item["file"])
 
     # Reported: ledger item entry, its note, a summary warning, the count.
     (vid_id, entry), = [(k, e) for k, e in ledger["items"].items()
                         if e["asset"] == "game/m.mp4"]
-    assert entry["decision"] == "skipped"
-    assert "file" not in entry and "poster" not in entry
+    assert vid_id == item["id"] and "poster" not in entry
     note = next(n for n in entry["notes"] if "poster" in n)
     assert "game/m.mp4" in note and FFMPEG_ERROR in note
-    assert "dropped" in note
+    assert "its line kept, over the picture before it" in note
     assert entry["warning"] == note
     warnings = [ln for ln in summary.splitlines()
                 if ln.startswith("warning:")]
     assert len(warnings) == 1
     assert vid_id in warnings[0] and FFMPEG_ERROR in warnings[0]
-    assert "items skipped: 1" in summary
-    assert "media shipped: 0" in summary
+    assert "items skipped: 0" in summary
+    assert "pictures not shipped: 1, 1 line kept over the picture before " \
+        "(game/m.mp4)" in summary
 
     assert validate_content.validate_folder(out) == []
 
@@ -123,8 +133,8 @@ def test_failed_poster_drops_the_video_and_reports_it(
 def test_failed_poster_of_a_shared_video_reports_each_item(
         tmp_path: Path, clips: dict[str, Path],
         monkeypatch: pytest.MonkeyPatch) -> None:
-    """Two items play the same bytes: when the frame step fails, both
-    are dropped and the failure is reported for each."""
+    """Two items play the same bytes: when the frame step fails, neither
+    ships its video, both keep their lines and each reports the failure."""
     _fail_frame_step(monkeypatch)
     data = clips["h264.mp4"].read_bytes()
     game = tmp_path / "proj" / "game"
@@ -138,12 +148,12 @@ def test_failed_poster_of_a_shared_video_reports_each_item(
     assert cli_main([str(game.parent), str(out)]) == 0
     manifest = json.loads((out / "manifest.json").read_text("utf-8"))
     ledger = json.loads((out / "build-ledger.json").read_text("utf-8"))
-    assert [i for i in manifest["items"] if i["type"] == "video"] == []
-    assert ledger["media"] == {}
+    assert [(i["type"], i["text"]) for i in manifest["items"]] == [
+        ("image", "One."), ("text", "Two.")]
+    _assert_only_the_black_still(out, ledger, manifest["items"][0]["file"])
     for asset in ("game/a.mp4", "game/b.mp4"):
         (entry,) = [e for e in ledger["items"].values()
                     if e["asset"] == asset]
-        assert entry["decision"] == "skipped"
         assert any(asset in n and FFMPEG_ERROR in n for n in entry["notes"])
     assert validate_content.validate_folder(out) == []
 

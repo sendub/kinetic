@@ -10,7 +10,7 @@
 // the game, presses Space and hands each step's current() reading to the
 // walk, and each visit's to its visit.
 import { createHash } from "node:crypto";
-import { summary } from "./kinetic.mjs";
+import { isTimedItem, summary } from "./kinetic.mjs";
 
 // Away from the story's end, Space changing nothing STUCK_PRESSES times
 // running, over at least STUCK_MS since the screen first showed, is a
@@ -103,20 +103,6 @@ export function passedTimed(now, items) {
   return [
     ...new Set(passedIds(now).filter((id) => id !== now.id && timed.has(id))),
   ];
-}
-
-/** Whether a manifest item moves on by itself (the player's `isTimed`). */
-function isTimedItem(it) {
-  if (it === null || typeof it !== "object" || it.moveOn === undefined)
-    return false;
-  if (typeof it.text === "string" && it.text.trim() !== "") return false;
-  if (it.moveOn === "media")
-    return it.type === "animation" || it.type === "video";
-  return (
-    typeof it.moveOn === "number" &&
-    Number.isFinite(it.moveOn) &&
-    it.moveOn >= 0
-  );
 }
 
 /**
@@ -594,22 +580,29 @@ const VISIT_SLACK = 20;
  * "Space" }`, `{ pick: routeIdx }` (pick that row, then read again) or
  * `{ done: true }`. `segments` is how many video segments the items from
  * the `after` item to the route's last carry, and `parts` their partCount
- * (for the press limit: twice those items, segments and parts, plus 20). It fails, ending the visit,
- * when no choice opens at the `after` item (Space goes on elsewhere), the
- * choice has no row for the route, the pick shows something other than
- * the route's first item, Space changes nothing STUCK_PRESSES times over
- * STUCK_MS, or the presses run out. `result` is then `{ reached, why,
+ * (for the press limit: twice those items, segments and parts, plus 20).
+ * `timed` holds the indexes of the story's timed items (`moveOn`): when
+ * the `after` item is one, the player opens at its stop, the item before
+ * it that waits for the reader (docs/content-format.md, "Timing"), and
+ * the visit presses Space from there, through timed items only, to the
+ * choice. It fails, ending the visit, when no choice opens at the `after`
+ * item (Space goes on elsewhere), the choice has no row for the route,
+ * the pick shows something other than the route's first item, Space
+ * changes nothing STUCK_PRESSES times over STUCK_MS, or the presses run
+ * out. `result` is then `{ reached, why,
  * shown }`: whether it went through the route and out (why null) or
  * failed (why says how), and the manifest indexes of the route's items
  * it showed either way, in order.
  */
 export function startVisit(
   route,
-  { segments = 0, parts = 0, indexOf = null } = {},
+  { segments = 0, parts = 0, indexOf = null, timed = new Set() } = {},
 ) {
   const limit =
     2 * (route.last - route.after + 1 + segments + parts) + VISIT_SLACK;
   const shown = new Set();
+  // Where the visit opened, when that is a timed `after` item's stop.
+  let stop = null;
   let phase = "open";
   let presses = 0;
   let still = 0;
@@ -657,9 +650,15 @@ export function startVisit(
         shownMs = ms;
       }
       key = nowKey;
+      if (stop === null) {
+        stop = timed.has(route.after) ? now.index : route.after;
+      }
       const inside = now.index >= route.first && now.index <= route.last;
-      if (phase === "open" && !inside) {
-        if (now.index !== route.after) {
+      if (phase === "open" && (!inside || now.index === stop)) {
+        if (
+          now.index !== route.after &&
+          (now.choice !== null || (now.index !== stop && !timed.has(now.index)))
+        ) {
           return finish(
             `no choice opened at ${route.afterId}: on screen: ${summary(now)}`,
           );

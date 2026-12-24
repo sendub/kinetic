@@ -83,6 +83,15 @@ def _item(manifest: dict, ledger: dict, prefix: str) -> dict | None:
     return next((i for i in manifest["items"] if i["id"] == ids[0]), None)
 
 
+def _assert_line_without_picture(manifest: dict, ledger: dict,
+                                 prefix: str, text: str) -> None:
+    """The story's first line, whose picture did not ship: kept, over the
+    generated black still and nothing made from the file."""
+    item = _item(manifest, ledger, prefix)
+    assert item is not None and item["text"] == text
+    assert ledger["media"][item["file"]]["source"] == {"generated": "black"}
+
+
 def _hook_sha() -> str:
     return _sha(HOOK_FILE.read_bytes())
 
@@ -94,7 +103,8 @@ IMAGE_SCRIPT = ('image a "data/a.bin"\nimage plain "data/plain.png"\n'
 
 def test_wrapped_file_is_skipped_without_the_hook(tmp_path: Path) -> None:
     """The wrapper's 10 inserted bytes corrupt the image, so a carve at the
-    PNG signature must not ship it: no hook, no item."""
+    PNG signature must not ship it: no hook, no picture, its line kept
+    over black (it is the first)."""
     for payload in (_png(), _noise_png()):
         project = _project(tmp_path / str(len(payload)), {
             "data/a.bin": extra_hook.wrap(payload),
@@ -102,7 +112,7 @@ def test_wrapped_file_is_skipped_without_the_hook(tmp_path: Path) -> None:
         out = tmp_path / str(len(payload)) / "out"
         assert _run(project, out) == 0
         manifest, ledger = _read(out)
-        assert _item(manifest, ledger, "a-") is None
+        _assert_line_without_picture(manifest, ledger, "a-", "one")
         assert _item(manifest, ledger, "plain-") is not None
         assert "decoders" not in ledger
 
@@ -152,7 +162,7 @@ def test_archive_member_is_decoded(tmp_path: Path) -> None:
 
     assert _run(game.parent, tmp_path / "bare") == 0
     manifest, ledger = _read(tmp_path / "bare")
-    assert _item(manifest, ledger, "room-") is None
+    _assert_line_without_picture(manifest, ledger, "room-", "look")
 
     out = tmp_path / "out"
     assert _run(game.parent, out, "extra_hook:decode") == 0
@@ -284,7 +294,7 @@ def test_bad_decoder_spec_is_a_usage_error(
 def test_hooks_chain_in_the_order_given(tmp_path: Path) -> None:
     """Each hook gets the previous hook's output: EXTRA outside REV!
     needs decode then unreverse; the other order leaves REV! bytes that no
-    hook after it unwraps, so the item is skipped."""
+    hook after it unwraps, so the picture does not ship."""
     payload = _png((33, 66, 99))
     inner = extra_hook.unreverse_wrap(payload)
     wrapped = extra_hook.wrap(inner)
@@ -313,7 +323,7 @@ def test_hooks_chain_in_the_order_given(tmp_path: Path) -> None:
     out = tmp_path / "reversed"
     assert _run(project, out, second, first) == 0
     manifest, ledger = _read(out)
-    assert _item(manifest, ledger, "a-") is None
+    _assert_line_without_picture(manifest, ledger, "a-", "one")
 
 
 def test_decoded_runs_are_byte_identical(tmp_path: Path) -> None:

@@ -356,7 +356,7 @@ def test_a_dropped_route_item_cues_the_copies_once(
     out, manifest, ledger = extract(tmp_path, in_place(cue).replace(
         '                    "You rest."\n',
         '                    scene broken\n'
-        '                    "You doze."\n'
+        '                    pause\n'
         '                    scene bg\n'
         '                    "You rest."\n').replace(
         '    "Lead."\n', lead + '    "Lead."\n'))
@@ -385,7 +385,7 @@ def test_menus_nested_twice_withdrawn_cue_once(tmp_path: Path) -> None:
         '                    menu:\n'
         '                        "Sit":\n'
         '                            scene broken\n'
-        '                            "You doze."\n'
+        '                            pause\n'
         '                            scene bg\n'
         '                            "You sit."\n'
         '                        "Lie":\n'
@@ -437,7 +437,7 @@ def test_a_chain_whose_followed_menu_is_withdrawn_cues_once(
         '            "Red it is."\n',
         '            "Red it is."\n'
         '            scene broken\n'
-        '            "Red glows."\n'
+        '            pause\n'
         '            scene bg\n') + '    "After."\n    return\n')
     assert shape(manifest) == [{
         "after": "Later.",
@@ -476,7 +476,7 @@ def test_a_withdrawn_decision_in_a_second_episode_cues_once(
     extract(tmp_path, in_place('play sound "audio/door.ogg"').replace(
         '                    "You rest."\n',
         '                    scene broken\n'
-        '                    "You doze."\n'
+        '                    pause\n'
         '                    scene bg\n'
         '                    "You rest."\n'))
     first = tmp_path / "first"

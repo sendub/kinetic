@@ -931,27 +931,48 @@ async function waitForPlayer(page) {
   }
 }
 
-// Throws unless the player, now up, shows the item `id`, as one that opened
-// at `#start=<id>` does. waitForPlayer has seen the first screen applied,
-// so the wait only covers a slow machine. `who` names the caller in the
-// error.
-async function checkStartedAt(page, id, who = "openGame") {
-  const shown = await page
+/** Whether a manifest item moves on by itself (the player's `isTimed`). */
+export function isTimedItem(it) {
+  if (it === null || typeof it !== "object" || it.moveOn === undefined)
+    return false;
+  if (typeof it.text === "string" && it.text.trim() !== "") return false;
+  if (it.moveOn === "media")
+    return it.type === "animation" || it.type === "video";
+  return (
+    typeof it.moveOn === "number" &&
+    Number.isFinite(it.moveOn) &&
+    it.moveOn >= 0
+  );
+}
+
+// The item on screen once the player, now up, has opened at the item `id`
+// (`#start=<id>`), else throws: `id` itself, or for a timed one (`timed`)
+// the stop the player opens at instead, the item before it that waits for
+// the reader (docs/content-format.md, "Timing"). A player that reads the
+// start takes the hash away, so one that left it there opened as usual.
+// waitForPlayer has seen the first screen applied, so the wait only covers
+// a slow machine. `who` names the caller in the error.
+async function checkStartedAt(page, id, timed, who = "openGame") {
+  const opened = await page
     .waitForFunction(
-      (want) =>
-        document.getElementById("stage")?.getAttribute("data-item") === want,
+      (want, any) => {
+        const at = document.getElementById("stage")?.getAttribute("data-item");
+        return at === want || (any && at && !location.hash) ? at : null;
+      },
       { timeout: 1000 },
       id,
+      timed,
     )
-    .then(() => id)
-    .catch(() => page.evaluate(STAGE_ITEM));
-  if (shown === id) return;
-  const opened =
+    .then(() => true)
+    .catch(() => false);
+  const shown = await page.evaluate(STAGE_ITEM);
+  if (opened && shown !== null) return shown;
+  const instead =
     shown === null
       ? "its stage names no item"
       : `it opened at ${JSON.stringify(shown)}`;
   throw new Error(
-    `${who}: the folder's player does not support starting at an item (asked for ${JSON.stringify(id)}, ${opened}); rebuilding the folder with a current player fixes this (CREATE.md, "Upgrading to a newer Kinetic")`,
+    `${who}: the folder's player does not support starting at an item (asked for ${JSON.stringify(id)}, ${instead}); rebuilding the folder with a current player fixes this (CREATE.md, "Upgrading to a newer Kinetic")`,
   );
 }
 
@@ -1122,7 +1143,10 @@ function checkLanguage(dir, language) {
 const SHOWN_LANGUAGE = () =>
   document.querySelector(".help-lang-name")?.getAttribute("lang") ?? null;
 
-/** Refuses a startAt the folder's manifest has no item for, before any browser starts. */
+/**
+ * Refuses a startAt the folder's manifest has no item for, before any
+ * browser starts; returns whether that item is a timed one.
+ */
 function checkStartAt(dir, startAt) {
   if (typeof startAt !== "string") {
     throw new Error("openGame: startAt must be an item id (a string)");
@@ -1134,11 +1158,13 @@ function checkStartAt(dir, startAt) {
     );
   }
   const items = Array.isArray(manifest.items) ? manifest.items : [];
-  if (!items.some((it) => it?.id === startAt)) {
+  const found = items.find((it) => it?.id === startAt);
+  if (found === undefined) {
     throw new Error(
       `openGame: this game has no item ${JSON.stringify(startAt)} to start at (startAt)`,
     );
   }
+  return isTimedItem(found);
 }
 
 /**
@@ -1350,7 +1376,9 @@ export function countChecked(previous, open) {
  *   yourself), which it leaves closed. Default: left as it is.
  * - `startAt`: an item id; the game opens at that item
  *   (`index.html#start=<id>`, CREATE.md "Playing the folder"), entering
- *   its routes as `u` does, in place of the saved place. An id the
+ *   its routes as `u` does, in place of the saved place. A timed item
+ *   (`moveOn`) opens at its stop, the item before it that waits for the
+ *   reader. An id the
  *   folder's manifest lacks throws before any browser starts; a folder
  *   whose player cannot start at an item (an older one) throws once it
  *   has opened, saying so and that rebuilding with a current player
@@ -1476,7 +1504,7 @@ export async function openGame(folder, options = {}) {
       "openGame: timeScale must be a number above 0 and at most 1",
     );
   }
-  if (startAt !== null) checkStartAt(dir, startAt);
+  const startTimed = startAt !== null && checkStartAt(dir, startAt);
   // The story's storage key when its manifest names the story; else the
   // folder's URL keys it, read from the page (FOLDER_KEY).
   const storyKey = storyKeyOf(readManifestFile(dir)?.storyId);
@@ -1548,7 +1576,7 @@ export async function openGame(folder, options = {}) {
     );
     await waitForPlayer(page);
     const storageKey = storyKey ?? (await page.evaluate(FOLDER_KEY));
-    if (startAt !== null) await checkStartedAt(page, startAt);
+    if (startAt !== null) await checkStartedAt(page, startAt, startTimed);
     if (offered !== null && offered.length > 1) {
       const shown = await page.evaluate(SHOWN_LANGUAGE);
       if (shown !== language) {
@@ -1943,6 +1971,7 @@ function gameHandle(
      * it (index.html#start=<id>, entering its routes as `u` does): the page
      * reloads, keeping the reader's saved progress and settings, and the
      * first-load Esc screen is closed as at the open (`closeHelp`).
+     * A timed item (`moveOn`) opens at its stop, as `startAt`'s does.
      * Resolves with current(). A reload starts the item trace again from
      * `n` 0, so read trace() first; await checkMedia() first too, since the
      * page then forgets files it had not yet confirmed (the files it did
@@ -1969,9 +1998,10 @@ function gameHandle(
       );
       await page.reload();
       await waitForPlayer(page);
-      await checkStartedAt(page, id, "openAt");
+      const timed = isTimedItem(items[ids.get(id)]);
+      const shown = await checkStartedAt(page, id, timed, "openAt");
       if (closeHelp) await dismissHelp(page, cdp);
-      lastIndex = ids.get(id);
+      lastIndex = ids.get(shown) ?? ids.get(id);
       return current();
     },
     /** Reloads the page, as a reader's reload does; resolves with current(). */

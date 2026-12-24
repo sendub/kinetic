@@ -184,7 +184,7 @@ def test_menus_nested_and_withdrawn_keep_both_captions(tmp_path: Path
     nested = ('            menu "Which cup?":\n'
               '                "Big":\n'
               '                    scene broken\n'
-              '                    "You doze."\n'
+              '                    pause\n'
               '                    scene bg\n'
               '                    "A big cup."\n'
               '                "Small":\n'
@@ -524,9 +524,8 @@ def test_a_caption_picture_that_cannot_ship_leaves_a_text_line(
         tmp_path: Path) -> None:
     """The picture the attributes name is no image: shipped after the
     asset pass, it is dropped, and the caption line stays a text line,
-    Eve's, with its voice, over the picture before it. The first route's
-    line, which shows that picture after the menu (item 9o3g), goes with
-    it, as a line over any picture the asset pass drops."""
+    Eve's, with its voice, over the picture before it. So does the first
+    route's line, which shows that picture after the menu (item 9o3g)."""
     broken(tmp_path)
     game = tmp_path / "proj" / "game"
     out, manifest, ledger = voiced(tmp_path, broken_before(
@@ -541,6 +540,7 @@ def test_a_caption_picture_that_cannot_ship_leaves_a_text_line(
     assert line["text"] == "Which one?" and line["type"] == "text"
     assert line["speaker"] == "Eve" and set(line["audio"]) == {"voice"}
     assert assets(manifest, ledger)[:3] == ["bg", "eve calm", "eve calm"]
-    assert "You drink tea." not in texts(manifest)
-    assert "a text line" in ledger["items"][line["id"]]["notes"][-1]
+    assert "You drink tea." in texts(manifest)
+    assert any("its line kept, over the picture before it" in note
+               for note in ledger["items"][line["id"]]["notes"])
     check_folder(tmp_path, out, manifest)

@@ -458,7 +458,8 @@ game whose story order differs from its file order read out of order.
   image attributes (`e happy "Which one?"`) change the picture on
   screen at the menu as the same say statement does outside a menu, the
   line that picture's item, shipped after the asset pass that withdrew
-  the decision (a picture it cannot ship leaves a text line); each
+  the decision (a picture it cannot ship leaves a text line, Video
+  policy, below); each
   route's first line repeats the picture the attributes leave after the
   line, the temporary ones gone (item 9o3g, below). The other cues
   before the menu play once, on the first route's first item (Reading
@@ -1207,6 +1208,21 @@ With several projects `walk` is a list, one object per project with
 its `project` number, each walked from its own `label start`. A
 file-order walk records `{"order": "file names (no label start)"}`.
 
+#### Scenes read one after another
+
+A route may hold scenes the game shows one or another of: those the
+buttons of a screen kept as before each call, or those the arms of an
+`if` chain not converted call. The converter reads them in a row, in the
+order written. The choices of a decision in one of them may meet past
+them all, where the enclosing decision's do; a `continueAt` there would
+skip the scenes laid out after it, which nothing else leads to. The
+decision goes on at the next of those scenes instead (docs/plan.md
+Phase 68 item 16f), since the game can show each of them. Before, they
+were items no route led to: `kinetic validate` warned `is never shown`
+and `kinetic check` exited 3. The decision's `branchDetection` note says
+`read on at the scene laid out after it`. A decision there whose join is
+not known stays a pure choice, which reads on into the next scene.
+
 ### Coverage of the script
 
 Every run classes each say line of the project's story code as placed,
@@ -1217,7 +1233,10 @@ parser reads one (`"text"`, `e "text"`, `e happy "text"`, `extend
 counts apart), in every script the run reads: loose `.rpy`, decompiled
 `.rpyc` and archived scripts, in labels, menus and any block, read or
 not. Lines of Python, screens, `init`, `define`, ATL and translation
-blocks and creator-defined statements are no say lines.
+blocks and creator-defined statements are no say lines. An ATL block is
+also one a `scene`, `show` or `camera` statement opens: a string in it
+(`"images/rain 1.png"`) names a picture, and an `if` arm holding only
+such strings shows no line (docs/plan.md Phase 68 item 16f).
 
 - **placed**: an item shows it (its text, or an `extend` that continues
   it), or a decision's prompt is it. The ids that show it are kept: an
@@ -5020,7 +5039,29 @@ docs/plan.md Phase 60 item 9n2 read these too:
   literal, or a tuple of them (`("eve", "calm")` is `eve calm`), and `d`
   a string, read as a displayable, or another expression read as an
   `image` statement's is. A call whose name is computed (`"x %d" % n`)
-  defines nothing the converter knows.
+  defines nothing the converter knows, unless it registers a movie
+  (Movies registered in Python, next).
+- **Movies registered in Python** (docs/plan.md Phase 68 item 16f;
+  `kinetic_extract/registered_movies.py`). A game may name its movies in
+  a loop over its files:
+
+  ```renpy
+  init python:
+      for fn in renpy.list_files():
+          if fn.startswith("videos/") and fn.endswith(".webm"):
+              name = os.path.splitext(os.path.basename(fn))[0]
+              renpy.image(name, Movie(play=fn, loop=False))
+  ```
+
+  The converter reads such a block, and a function of the game's that it
+  calls to register them, over the project's own files (loose files and
+  archive members), running none of the game's code: the block's
+  assignments, then each statement that makes the calls. Each `Movie`
+  whose name and `play` file come out defines the image as `image rain =
+  Movie(...)` does, the video rule and `loop=` below included; an
+  `image` statement of the name wins. One it does not work out is found
+  by its file's name, as any image with no definition is; a movie's file
+  found so is a video item too.
 - **A `show` of a tag on screen chooses its image by attributes**, as
   Ren'Py's `apply_attributes` does: the name itself first, when it
   resolves (its definition or its file, as before); else, with `eve
@@ -6266,7 +6307,7 @@ every container, and VP8 in Ogg. Firefox was not probed. Every
 converted probe sample (`.tmp/video-probe/converted/`, 78 clips: 29
 kept, 18 remuxed, 31 transcoded) played in headless Chrome with the
 GPU. A file ffprobe finds no video stream in is skipped (`unprobeable
-video`); a failed remux or transcode drops the item.
+video`), and so is one whose remux or transcode fails.
 
 Every shipped video has a poster: the frame at the item's `startSeconds`
 (0 when unset), made by the ledger `poster` step above, lossless: a PNG,
@@ -6275,13 +6316,29 @@ identical pixels (the Image policy's PNG rule), so a poster is `.png` or
 `.jxl`. The player shows a `.jxl` poster as it shows `.jxl` images,
 with the browser's own decoder. The poster is
 made before the video ships. When ffmpeg or Pillow cannot make it, the
-video item is dropped: nothing ships for it (no video, no poster),
+video is left out: nothing ships for it (no video, no poster),
 `decision` is `skipped`, and the item note, the same text as its ledger
 `warning`, reads `poster failed for <asset>: ffmpeg: <ffmpeg's error>:
-item dropped from manifest`; the summary prints it as a `warning:` line
-and counts it under `items skipped`. A dropped item is handled like any
-other skipped one (a decision with a route item dropped is withdrawn).
-The video never stands in as its own poster.
+item dropped from manifest` when the item has no line, which drops it;
+the summary prints it as a `warning:` line and counts it under `items
+skipped`. A dropped item is handled like any other skipped one (a
+decision with a route item dropped is withdrawn). The video never stands
+in as its own poster.
+
+A picture or movie that does not ship never takes its line with it
+(docs/plan.md Phase 68 item 16f; before, the line went too, and a
+decision whose route held it was withdrawn). An item with a line becomes
+a `text` item: the line, its speaker, sound and sprites, over the picture
+before it. Its ledger entry names the file in `asset`, its `decision` is
+`skipped` and its note ends `its line kept, over the picture before it`.
+When it is the story's first item it is said over the black still
+instead (`decision` `generated`, a second note `no picture before it:
+over black`). Only an item with no line is dropped. The summary names
+the files, ten at most, and the ledger's `report` has an entry for each:
+
+```
+pictures not shipped: 2, 14 lines kept over the picture before, 1 item with no line left out (game/images/lake.bin, game/videos/rain.webm)
+```
 
 ## Audio policy
 

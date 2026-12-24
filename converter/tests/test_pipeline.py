@@ -290,7 +290,7 @@ def _make_project(tmp: Path, good_png: bytes, wrapped_png: bytes) -> Path:
     return tmp / "proj"
 
 
-def test_wrapped_image_carved_and_unsupported_item_skipped(
+def test_wrapped_image_carved_and_unsupported_item_keeps_its_line(
         tmp_path: Path) -> None:
     from PIL import Image
 
@@ -312,13 +312,17 @@ def test_wrapped_image_carved_and_unsupported_item_skipped(
         == {"step": "carve", "offset": 5}
     assert wrapped["file"].endswith((".png", ".jxl"))
     assert is_content_addressed(out, wrapped["file"])
-    # The junk item never reaches the manifest but is explained in the ledger.
+    # The junk picture never ships, but its line stays, over the picture
+    # before it, and the ledger says why.
     junk_ids = [i for i in ledger["items"] if i.startswith("junk-")]
     assert junk_ids
-    assert junk_ids[0] not in ids
+    assert manifest["items"][ids.index(junk_ids[0])] == {
+        "id": junk_ids[0], "type": "text",
+        "text": "An unreadable image, then one more line."}
     junk = ledger["items"][junk_ids[0]]
     assert junk["decision"] == "skipped"
     assert junk["sniffedFormat"] == "unknown"
-    # The folder still validates: the skipped item left no dangling media.
+    assert "file" not in junk
+    # The folder still validates: the lost picture left no dangling media.
     proc = run_validator(out)
     assert proc.returncode == 0, proc.stdout + proc.stderr

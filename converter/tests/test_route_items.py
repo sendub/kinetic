@@ -306,12 +306,12 @@ def test_a_later_route_s_first_line_is_said_over_the_menu_s_picture(
     check_folder(tmp_path, out, manifest)
 
 
-def test_a_route_video_the_asset_pass_drops_withdraws_the_decision(
+def test_a_route_video_with_no_line_dropped_withdraws_the_decision(
         tmp_path: Path) -> None:
-    # A route item that does not ship would leave a route reference
-    # dangling: the decision is withdrawn and reported, the rest kept,
-    # its caption a line before its routes (docs/plan.md Phase 60 item
-    # 9o3e).
+    # A route item with no line that does not ship would leave a route
+    # reference dangling: the decision is withdrawn and reported, the
+    # rest kept, its caption a line before its routes (docs/plan.md
+    # Phase 60 item 9o3e). One with a line keeps it (Phase 68 item 16f).
     assets(tmp_path)
     (tmp_path / "proj" / "game" / "clip.mp4").write_bytes(b"not a video")
     out, manifest, ledger = extract(tmp_path, CLIP + (
@@ -319,7 +319,9 @@ def test_a_route_video_the_asset_pass_drops_withdraws_the_decision(
         '    menu "Watch the clip?":\n'
         '        "Yes":\n'
         '            scene clip\n'
-        '            "It plays."\n'
+        '            pause\n'
+        '            scene other\n'
+        '            "It played."\n'
         '        "No":\n'
         '            "Not now."\n'
         '    "After."\n    return\n'))
@@ -329,5 +331,6 @@ def test_a_route_video_the_asset_pass_drops_withdraws_the_decision(
         "withdrawn, linear flow kept"]
     assert kinds(manifest) == [("image", "Lead."),
                                ("text", "Watch the clip?"),
+                               ("image", "It played."),
                                ("image", "Not now."), ("text", "After.")]
     check_folder(tmp_path, out, manifest)

@@ -389,7 +389,9 @@ def test_jxl_source_ships_through_the_extractor(tmp_path: Path,
     assert (out / entry["file"]).read_bytes() == data
     assert ledger["media"][entry["file"]]["steps"] == [{"step": "preserve"}]
     broken_id = next(i for i in ledger["items"] if i.startswith("broken-"))
-    assert ledger["items"][broken_id]["decision"] == "skipped"
-    assert broken_id not in {i["id"] for i in manifest["items"]}
+    # The broken one ships nothing; its line stays, over the picture before.
+    kept = next(i for i in manifest["items"] if i["id"] == broken_id)
+    assert kept["type"] == "text" and "file" not in kept
+    assert "file" not in ledger["items"][broken_id]
     # The jxl source's pixel size counts towards the folder resolution.
     assert (manifest["width"], manifest["height"]) == noise().size

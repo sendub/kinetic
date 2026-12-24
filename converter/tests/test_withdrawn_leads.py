@@ -42,7 +42,7 @@ def broken_before(script: str, line: str) -> str:
     line shown on it, before its line ``line``."""
     indent = line[:len(line) - len(line.lstrip())]
     return script.replace(line, f'{indent}scene broken\n'
-                                f'{indent}"You doze."\n'
+                                f'{indent}pause\n'
                                 f'{indent}scene bg\n' + line, 1)
 
 
@@ -206,7 +206,7 @@ def test_a_decision_turned_pure_choice_keeps_its_line(tmp_path: Path
     broken(tmp_path)
     out, manifest, _ledger = extract(
         tmp_path, LEAD + f'    "{LONG}"\n' + FIRST + SECOND
-        + '    scene broken\n    "You doze."\n    return\n')
+        + '    scene broken\n    pause\n    return\n')
     assert texts(manifest) == ["Lead.", LONG, "Line A.", "Line B.", NEXT,
                                "Line C.", "Line D."]
     got = shape(manifest)
@@ -252,7 +252,7 @@ def test_a_chain_whose_join_item_is_dropped_says_a_choice_follows(
     broken(tmp_path)
     script = ('default drink = ""\n' + LEAD + f'    "{LONG}"\n'
               '    call drinks\n' + NO_ELSE
-              + '    scene broken\n    "You doze."\n    return\n' + THREE)
+              + '    scene broken\n    pause\n    return\n' + THREE)
     out, manifest, _ledger = extract(tmp_path, script)
     assert texts(manifest) == ["Lead.", LONG, "You drink tea.",
                                "You drink coffee.", "You drink water.",

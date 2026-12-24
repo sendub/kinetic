@@ -153,7 +153,7 @@ from . import chance, conditions, interpolation, motion, parser, sprites
 from .audio_cues import (AudioFiles, AudioLog, AudioTrack, CueWalker,
                          NoFrameSound, collapse_copies, frame_sound)
 from .flow import add_timeouts, follow_labels, settle_timeouts
-from .media import probe_duration_seconds
+from .media import VIDEO_EXTS, probe_duration_seconds
 from .parser import (_KEYWORD_ARG_RE, ID_MAX, NVL_BOX, SKIPPED_AUDIO,
                      Event, FileParse, Report, _call_arguments,
                      atl_end_alpha, character_images, nameless_characters,
@@ -595,6 +595,10 @@ class ItemRecord:
     # (docs/plan.md Phase 60 item 9o3c), not by the asset pass: it
     # withdraws no decision whose span holds it.
     lead_dropped: bool = False
+    # A line whose picture or movie did not ship (docs/plan.md Phase 68
+    # item 16f): the asset pass made it a `text` item, said over what is
+    # on screen (kinetic_extract.assets.keep_line).
+    picture_lost: bool = False
     # The item's audio cues in the content format's item `audio` shape,
     # naming ids of TimelineResult.audio_tracks (kinetic_extract.
     # audio_cues); kept out of `item` until the tracks ship.
@@ -1206,23 +1210,104 @@ class _Pending:
         return again
 
 
+def _region_end(cand: dict[str, Any]) -> int:
+    """The index of the last item of a candidate's region, its shared
+    spans included."""
+    return max([end for _label, _start, end in cand["route_spans"]]
+               + [span["end"] for span in cand.get("shared", [])])
+
+
+def _holders(candidates: list[dict[str, Any]]
+             ) -> list[tuple[dict[str, Any], int] | None]:
+    """For each candidate, the innermost one with a route or shared span
+    holding it and that block's last item; None on the main line."""
+    blocks = sorted([(start, -end, n) for n, cand in enumerate(candidates)
+                     for start, end in [
+                         *((s, e) for _label, s, e in cand["route_spans"]),
+                         *((span["start"], span["end"])
+                           for span in cand.get("shared", []))]])
+    out: list[tuple[dict[str, Any], int] | None] = [None] * len(candidates)
+    open_blocks: list[tuple[int, int, int]] = []
+    k = 0
+    for n in sorted(range(len(candidates)),
+                    key=lambda n: candidates[n]["after_idx"]):
+        after = candidates[n]["after_idx"]
+        while k < len(blocks) and blocks[k][0] <= after:
+            while open_blocks and -open_blocks[-1][1] < blocks[k][0]:
+                open_blocks.pop()
+            open_blocks.append(blocks[k])
+            k += 1
+        while open_blocks and -open_blocks[-1][1] < after:
+            open_blocks.pop()
+        if open_blocks:
+            _start, end, holder = open_blocks[-1]
+            out[n] = (candidates[holder], -end)
+    return out
+
+
 def finish_candidates(candidates: list[dict[str, Any]]) -> None:
     """Each candidate's `continueAt` and continuing route (docs/plan.md
     Phase 60 item 4): a decision whose choices meet where an enclosing
     one's do takes that one's `continueAt`; the continuing route is the
     last that reaches the join. A decision with no join item is a pure
     choice: its routes that reached the join end there (`"ending"`), as
-    every route did before the walk proved joins."""
-    def continue_of(cand: dict[str, Any], depth: int = 0) -> int | None:
-        if "link" in cand:
-            state = cand["link"]
-            outer = state.get("cand") if state is not None else None
-            return (continue_of(outer, depth + 1)
-                    if outer is not None and depth < 64 else None)
-        return cand["continue_idx"]
+    every route did before the walk proved joins.
 
-    for cand in candidates:
-        cand["continue_idx"] = continue_of(cand)
+    A route may hold scenes the game shows one or another of, read one
+    after another: those a kept screen's buttons call, or the arms of an
+    `if` chain not converted. A decision in one of them that would go on
+    past the route's end, skipping the scenes laid out after it, goes on
+    at the next of them instead, as no other way reaches it (docs/plan.md
+    Phase 68 item 16f); so does one ending a scene's last decision with
+    it. One with no join item stays a pure choice: those read on into
+    the next scene by themselves."""
+    holders = {id(cand): held
+               for cand, held in zip(candidates, _holders(candidates))}
+
+    def outer_of(cand: dict[str, Any]) -> dict[str, Any] | None:
+        """The enclosing candidate whose `continueAt` this one takes."""
+        state = cand["link"]
+        return state.get("cand") if state is not None else None
+
+    def continue_of(cand: dict[str, Any], depth: int = 0) -> int | None:
+        if "link" not in cand:
+            return cand["continue_idx"]
+        outer = outer_of(cand)
+        return (continue_of(outer, depth + 1)
+                if outer is not None and depth < 64 else None)
+
+    def goes_on(cand: dict[str, Any], depth: int = 0) -> tuple[int, bool]:
+        """Where a candidate with a join item continues, and whether that
+        is a next scene."""
+        own, held = joins[id(cand)], holders[id(cand)]
+        assert own is not None
+        if held is not None and "continue" in cand["results"] \
+                and _region_end(cand) < held[1] < own:
+            return _region_end(cand) + 1, True
+        if "link" not in cand:
+            return own, False
+        outer = outer_of(cand)
+        if held is not None and held[0] is not outer \
+                and held[0].get("link") is cand["link"]:
+            # The last thing in a route of one meeting there too.
+            outer = held[0]
+        return (goes_on(outer, depth + 1)
+                if outer is not None and depth < 64 else (own, False))
+
+    joins = {id(cand): continue_of(cand) for cand in candidates}
+    ways = [goes_on(cand) if joins[id(cand)] is not None else (None, False)
+            for cand in candidates]
+    for cand, (at, scene) in zip(candidates, ways):
+        cand["continue_idx"] = at
+        if scene:
+            # An item of the enclosing route: it stays, should the CLI
+            # withdraw the decision whose join this one's was.
+            cand.pop("joins_with", None)
+            cand["link"] = None
+            cand["how"] = [
+                how + "; read on at the scene laid out after it"
+                if got == "continue" else how
+                for how, got in zip(cand["how"], cand["results"])]
     for cand in candidates:
         state = cand.pop("link", None)
         if state is not None and state.get("cand") is not None:
@@ -2263,12 +2348,17 @@ def build_timeline(parses: list[tuple[str, FileParse]],
 
     def implicit_target(name: str, kind: str, reason: str) -> _Target:
         """The implicit image index's picture for ``name``, or none for
-        ``reason``."""
+        ``reason``. A movie file is a video whatever was looked for: a
+        name that only a movie's file answers is one the game's Python
+        registers (`renpy.image(name, Movie(...))`; docs/plan.md Phase
+        68 item 16f)."""
         hit = (implicit_lookup(name, "video" if kind == "video" else "image")
                if implicit_lookup is not None else None)
         if hit is None:
             return _Target("none", reason=reason)
         ledger_rel, abs_path, src_ref, n = hit
+        if Path(ledger_rel).suffix.lower().lstrip(".") in VIDEO_EXTS:
+            kind = "video"
         return _Target("picture", (kind, ledger_rel, abs_path, src_ref, n))
 
     def displayable(text: str, depth: int) -> _Target:
@@ -2348,7 +2438,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                                   "asset answers the name")
             if name not in _SOLID_COLORS:
                 return got
-            if got.kind == "picture" and _named_file(got.found[1], name):
+            if got.kind == "picture" and got.found[0] == "image" \
+                    and _named_file(got.found[1], name):
                 got.notes.append(f"image {name!r} is a solid colour: the "
                                  "file of its name shows in its place")
                 return got
@@ -2409,7 +2500,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             # "#000"`) shows in its place (item 9n), not a generated
             # still (item 9n3).
             fallback = implicit_target(name, kind, "")
-            if fallback.kind == "picture":
+            if fallback.kind == "picture" and fallback.found[0] == "image":
                 fallback.notes.append(
                     f"image {name!r} is a solid colour: the file of its "
                     "name shows in its place")

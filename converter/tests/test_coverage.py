@@ -332,6 +332,47 @@ def test_say_lines_leave_out_code_screens_and_choices() -> None:
         ("game/script.rpy:13", "start"), ("game/script.rpy:14", "start")]
 
 
+def test_say_lines_leave_out_the_pictures_an_atl_block_names() -> None:
+    """A quoted string inside a `scene x:`, `show x:` or `camera:` block
+    names a picture (docs/plan.md Phase 68 item 16f)."""
+    parsed = parse_file(
+        'label start:\n'                   # 1
+        '    scene bg:\n'
+        '        "images/bg one.png"\n'
+        '        pause 0.5\n'
+        '        block:\n'
+        '            "images/bg two.png" with dissolve\n'
+        '            repeat\n'
+        '    show ada at left:\n'
+        '        "ada wave"\n'
+        '    camera:\n'
+        '        "ada wave"\n'
+        '    "A line."\n', "game/script.rpy")
+    assert [s.key for s in parsed.say_lines] == ["game/script.rpy:12"]
+
+
+def test_pictures_an_atl_block_names_are_not_counted(tmp_path: Path
+                                                     ) -> None:
+    """Neither read nor left out: a scene of moving pictures in a label
+    nothing reaches adds its one line, not its pictures."""
+    _out, _manifest, cov, stdout = extract(tmp_path, (
+        'label start:\n'
+        '    scene bg\n'
+        '    "Hello."\n'
+        '    return\n'
+        'label spare:\n'                   # 5
+        '    scene bg:\n'
+        '        "images/bg.png"\n'
+        '        0.5\n'
+        '        "images/bg.png"\n'
+        '        repeat\n'
+        '    "Nobody hears this."\n'       # 11
+        '    return\n'))
+    assert "coverage: 2 say lines: placed 1, " in stdout
+    assert [(label, lines) for label, _why, _entry, lines
+            in unreached(cov)] == [("spare", "11")]
+
+
 @pytest.mark.parametrize(("statement", "matches", "misses"), [
     ('jump expression "day_" + str(n)', ["day_1", "day_two"], ["day"]),
     ('call expression "ch%d_end" % n', ["ch3_end"], ["ch3"]),

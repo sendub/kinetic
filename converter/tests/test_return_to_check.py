@@ -5,7 +5,8 @@ route going back, so the walk from the opening never shows its items;
 check then visits it at its decision (walk.mjs `startVisit`), so every
 item is shown and the run exits 0. One with content Play all routes
 takes, so the walk itself shows its items and nothing is left to
-visit."""
+visit. A decision that opens after a timed pause (`moveOn`) is visited
+from the pause's stop, the line before it (Phase 68 item 16f)."""
 
 from __future__ import annotations
 
@@ -86,3 +87,26 @@ def test_check_passes_a_folder_with_a_route_going_back(tmp_path: Path,
         assert "\nvisit 1 of 1" not in proc.stdout
         assert ("\ngo-back routes: none left to visit after the walk\n"
                 in proc.stdout)
+
+
+def test_check_visits_a_route_whose_choice_follows_a_pause(tmp_path: Path
+                                                           ) -> None:
+    """Red's confirmation opens after a pause with no line, itself after a
+    line: the player asked to open at the pause opens at that line."""
+    content = doors_folder(tmp_path)
+    path = content / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    items = manifest["items"]
+    items.insert(3, {"id": "a-pause", "type": "text", "moveOn": 0.4})
+    manifest["branches"][1]["after"] = "a-pause"
+    path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    play = tmp_path / "play"
+    proc = run_kinetic("assemble", str(content), str(play))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    proc = run_kinetic("check", str(play), "--steps", "all",
+                       "--no-media-check")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "visited 12 of 12 items" in proc.stdout
+    assert ("going back to doors (filler), from a-pause\n"
+            f"  visit 1.0: {items[2]['id']}") in proc.stdout
+    assert "\ngo-back routes: 1 visited after the walk\n" in proc.stdout

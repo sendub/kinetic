@@ -513,6 +513,26 @@ older converter is unchanged):
   to a state it does not write, is kept as before rather than ending
   the story there or losing the lines behind the jump
   (docs/extracting.md, "Screen hubs").
+- Movies the game's own Python registers in a loop over its files
+  (`renpy.image(name, Movie(play=fn))`) are video items, as `image x =
+  Movie(...)` makes them, their `loop=False` kept. Before, each was taken
+  for a picture that could not be read, and every item showing one was
+  dropped with its line (docs/extracting.md, "Finding a script's files").
+- A picture or movie the converter cannot ship no longer takes its line
+  with it: the line is said over the picture before it, and a route
+  holding it stays. The summary names the files (`pictures not shipped:
+  2, 14 lines kept over the picture before`) (docs/extracting.md, "Video
+  policy").
+- The pictures an ATL block names (`scene rain:` with `"images/rain
+  1.png"` under it) are no longer counted as say lines, which made the
+  coverage report lines the story never lost, and an `if` arm holding
+  only such a block is no choice (docs/extracting.md, "Coverage of the
+  script").
+- Scenes a route holds one after another (a kept screen's buttons, the
+  arms of a chain not converted) are all reached: a decision in one goes
+  on at the next, where it skipped them and `kinetic check` exited 3
+  with items never shown (docs/extracting.md, "Scenes read one after
+  another").
 
 New in the tools:
 
@@ -521,6 +541,11 @@ New in the tools:
   converter lays out with the lines they show and place, and those it
   keeps as before by reason, naming no game (docs/extracting.md, "The
   hub yardstick").
+- `kinetic check` visits a route going back whose choice opens after a
+  timed pause. It gave up with `the folder's player does not support
+  starting at an item`; `openGame`'s `startAt`, `openAt` and
+  `--start-at` take such an item too, opening at the item before it as
+  the player does (CREATE.md, "Testing your game").
 
 ## 1.22.0 (2026-12-15)
 

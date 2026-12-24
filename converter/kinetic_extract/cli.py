@@ -179,7 +179,7 @@ from .rpa import AssetArchives
 from .schema_copy import LANG_SCHEMA_REF, SCHEMA_REF, write_schema_copy
 from .selftest import ensure_ready
 from .timeline import (ItemRecord, TimelineResult, build_timeline,
-                       sounding_records)
+                       solid_key, sounding_records)
 from .translations import (EXAMPLES_MAX, LanguageStats, ProjectTranslations,
                            language_files, language_map_option,
                            language_tag, norm_key, read_project,
@@ -1206,6 +1206,10 @@ def lay_out_withdrawn_captions(result: TimelineResult, withdrawn: set[int],
     return pictures
 
 
+# How many files the summary's `pictures not shipped` line names.
+LOST_SHOWN = 10
+
+
 def ship_caption_pictures(pictures: list[ItemRecord], out_dir: Path,
                           tools: dict[str, Any], decoders: list[Decoder],
                           result: TimelineResult,
@@ -1215,24 +1219,63 @@ def ship_caption_pictures(pictures: list[ItemRecord], out_dir: Path,
     pictures (a say menuitem's image attributes; docs/plan.md Phase 60
     item 9o3f), after the asset pass that withdrew their decisions, on
     top of its ``media``, which is returned with theirs. A picture the
-    pass cannot ship leaves its line a text line, said over the picture
-    before it, as the attributes ignored would."""
+    pass cannot ship leaves its line a text line (assets.keep_line), said
+    over the picture before it, as the attributes ignored would."""
     if not pictures:
         return media
     _skipped, media = run_asset_pass(pictures, out_dir, tools, decoders,
                                      result.decoded_sizes, media=media,
                                      cache=cache)
-    for line in pictures:
-        if line.skipped:
-            line.item = {"id": line.item["id"], "type": "text",
-                         **{k: line.item[k] for k in ("speaker", "text")
-                            if k in line.item}}
-            line.skipped = False
-            line.asset = line.asset_abs = line.source_ref = None
-            line.asset_meta = {}
-            line.notes.append("its picture from the image attributes was "
-                              "not shipped: a text line")
     return media
+
+
+def black_opening(records: list[ItemRecord]) -> None:
+    """Give the story's first item kept the black still when it is a
+    `text` item, its picture not shipped (assets.keep_line) or that of an
+    item before it dropped: a line has no picture before it there, so it
+    shows over the black of Ren'Py's empty scene (docs/plan.md Phase 68
+    item 16f)."""
+    first = next((r for r in records if not r.skipped), None)
+    if first is None or first.item["type"] != "text":
+        return
+    first.item["type"] = "image"
+    first.item.pop("keepLayers", None)
+    first.generated = solid_key((0, 0, 0))
+    first.notes.append("no picture before it: over black")
+
+
+def lost_pictures(records: list[ItemRecord], reports: list[Report]
+                  ) -> list[str]:
+    """The summary's line on the pictures and movies the asset pass could
+    not ship, by file, one of ``reports`` for each: how many lines were
+    kept over the picture before (assets.keep_line) and how many items
+    with no line were left out. None: nothing."""
+    files: dict[str, list[ItemRecord]] = {}
+    for record in records:
+        if record.picture_lost or (record.skipped
+                                   and not record.lead_dropped):
+            files.setdefault(record.asset or record.source,
+                             []).append(record)
+    if not files:
+        return []
+
+    def said(kept: int, left: int) -> str:
+        return ", ".join([
+            f"{kept} line{'s' * (kept != 1)} kept over the picture before",
+            *([f"{left} item{'s' * (left != 1)} with no line left out"]
+              if left else [])])
+
+    total = [0, 0]
+    for asset, lost in files.items():
+        kept = sum(record.picture_lost for record in lost)
+        total = [total[0] + kept, total[1] + len(lost) - kept]
+        reports.append(Report(lost[0].source, asset,
+                              "picture not shipped: "
+                              + said(kept, len(lost) - kept)))
+    shown = ", ".join(list(files)[:LOST_SHOWN])
+    more = len(files) - LOST_SHOWN
+    return [f"pictures not shipped: {len(files)}, {said(*total)} ({shown}"
+            + (f" and {more} more" if more > 0 else "") + ")"]
 
 
 def route_pictures(result: TimelineResult) -> list[ItemRecord]:
@@ -2557,7 +2600,7 @@ def main(argv: list[str] | None = None) -> int:
     transition_line, transition_record = transition_summary(
         shown, result.transitions)
     speakers = len({item["speaker"] for item in shown if "speaker" in item})
-    presentation_lines = [
+    presentation_lines = lost_pictures(result.items, reports) + [
         f"speaker colours: {len(characters)} of {speakers} speakers",
         transition_line]
     if interpolations["counts"]:
@@ -2582,6 +2625,7 @@ def main(argv: list[str] | None = None) -> int:
                        else f"default {DEFAULT_SIZE[0]}x{DEFAULT_SIZE[1]}")
         if args.width or args.height:
             source_note += " with --width/--height override"
+    black_opening(result.items)
     try:
         # The stills of one colour, the black a line before any picture
         # shows over and the solid colours shown, at the game's size

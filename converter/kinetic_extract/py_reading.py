@@ -77,6 +77,14 @@ class _Return(Exception):
         self.value = value
 
 
+class _Break(Exception):
+    """A `break` statement: ends the loop it is in."""
+
+
+class _Continue(Exception):
+    """A `continue` statement: ends this time round the loop."""
+
+
 @dataclass
 class Def:
     """One function the scripts define: its name, parameters, AST, file
@@ -278,14 +286,17 @@ class Interpreter:
     (`_preferences.language`); ``hooks`` dotted call names the caller
     answers itself (`renpy.say`, `renpy.get_filename_line`), each given
     the evaluated arguments and keywords; ``identity`` functions read as
-    giving back their first argument (the game's `[name]` filling)."""
+    giving back their first argument (the game's `[name]` filling);
+    ``limit`` the step budget of one call."""
 
     def __init__(self, functions: dict[str, Def],
                  globals_: dict[str, Any] | None = None,
                  attrs: dict[str, Any] | None = None,
                  hooks: dict[str, Callable[..., Any]] | None = None,
-                 identity: set[str] | None = None) -> None:
+                 identity: set[str] | None = None,
+                 limit: int = STEPS) -> None:
         self.functions = functions
+        self.limit = limit
         self.globals = globals_ if globals_ is not None else {}
         self.attrs = attrs or {}
         self.hooks = hooks or {}
@@ -306,6 +317,12 @@ class Interpreter:
         catch."""
         self.steps = 0
         return self._call(self.functions[name], args, kwargs or {})
+
+    def run(self, d: Def) -> Any:
+        """Run ``d``, a function of the reader's own making, with no
+        arguments (call)."""
+        self.steps = 0
+        return self._call(d, [], {})
 
     def _call(self, d: Def, args: list[Any], kwargs: dict[str, Any]) -> Any:
         if d.name in self.identity:
@@ -355,7 +372,7 @@ class Interpreter:
 
     def _tick(self) -> None:
         self.steps += 1
-        if self.steps > STEPS:
+        if self.steps > self.limit:
             raise Unreadable("runs too long")
 
     def _block(self, body: list[ast.stmt], frame: _Frame) -> None:
@@ -400,7 +417,18 @@ class Interpreter:
                 raise Unreadable("a loop over a value it does not know")
             for value in list(seq):
                 self._assign(stmt.target, value, frame)
-                self._block(stmt.body, frame)
+                try:
+                    self._block(stmt.body, frame)
+                except _Continue:
+                    continue
+                except _Break:
+                    break
+            else:
+                self._block(stmt.orelse, frame)
+        elif isinstance(stmt, ast.Break):
+            raise _Break
+        elif isinstance(stmt, ast.Continue):
+            raise _Continue
         elif isinstance(stmt, (ast.Global, ast.Nonlocal, ast.Pass,
                                ast.Import, ast.ImportFrom)):
             pass

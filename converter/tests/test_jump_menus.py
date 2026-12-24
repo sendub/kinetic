@@ -676,7 +676,7 @@ def test_a_route_item_the_asset_pass_drops(tmp_path: Path) -> None:
         '                    jump camp\n'
         '        "River":\n'
         '            scene broken\n'
-        '            "To the river."\n'
+        '            pause\n'
         '            "The water is cold."\n'
         '            jump camp\n'
         'label camp:\n    scene bg\n    "At camp."\n    return\n'))

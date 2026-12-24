@@ -200,6 +200,7 @@ import { resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { KINETIC_VERSION } from "../version.mjs";
 import {
+  isTimedItem,
   openGame,
   readLanguageFile,
   readManifestFile,
@@ -514,6 +515,7 @@ async function visitRoute(route, number, total) {
     segments: segmentCount(items.slice(route.after, route.last + 1)),
     parts: partCount(items.slice(route.after, route.last + 1)),
     indexOf: new Map(ids.map((id, index) => [id, index])),
+    timed: new Set(items.flatMap((it, n) => (isTimedItem(it) ? [n] : []))),
   });
   let step = 0;
   let last = null;

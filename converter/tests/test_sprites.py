@@ -2126,7 +2126,7 @@ def test_the_last_routes_way_back_withdrawn_shows_the_last_routes_picture(
     proj = project(tmp_path, way_back(
         '            "X."\n',
         '            scene broken\n'
-        '            "You doze."\n' + LAST_HALL))
+        '            pause\n' + LAST_HALL))
     (proj / "game" / "images" / "broken.png").write_bytes(b"\x00" * 64)
     manifest, ledger, _ = extract(proj, tmp_path / "out")
     assert manifest.get("branches", []) == []

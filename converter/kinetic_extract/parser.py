@@ -99,7 +99,8 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 from . import (conditions, cutscenes, handed_labels, interpolation,
-               settings, sprites, statement_hooks, text_tags)
+               registered_movies, settings, sprites, statement_hooks,
+               text_tags)
 from . import screen_choices as screen_mod
 from .audio_statements import (AudioChannel, AudioStatement, mentions_audio,
                                read_audio_define, read_channel, read_python,
@@ -591,11 +592,15 @@ def parser_lines(text: str,
     return lines
 
 
-# Blocks whose `if` lines are not label flow (Python, screens, ATL and
-# the like): _fold_runtime leaves them as written.
+# Blocks whose lines are not label flow (Python, screens, ATL and the
+# like): _fold_runtime leaves them as written, and a quoted string in one
+# is no say line. A `scene`, `show` or `camera` that opens a block opens
+# an ATL one, whose strings name pictures (docs/plan.md Phase 68 item
+# 16f).
 _NOT_FLOW_WORDS = frozenset({"python", "init", "screen", "transform",
                              "image", "style", "translate", "define",
-                             "default", "testcase", "layeredimage"})
+                             "default", "testcase", "layeredimage",
+                             "scene", "show", "camera"})
 REPLAY_FALSE = ("_in_replay is None in the story (a gallery's replay "
                 "sets it)")
 # Why _fold_runtime left a line out: an arm only a gallery's replay
@@ -706,8 +711,7 @@ def flow_chains(lines: list[str]) -> list[FlowChain]:
         arms: list[tuple[str | None, int, bool, str | None]] = []
         for a, (w, (n, h)) in enumerate(zip(words, heads)):
             stop = heads[a + 1][0] - 1 if a + 1 < len(heads) else j
-            body = [strip_comment(lines[m]).strip() for m in range(n, stop)]
-            body = [b for b in body if b]
+            body = _flow_lines(lines, n, stop)
             # A label written inside the arm starts what jumps to it, not
             # the arm's own lines.
             body = body[:next((i for i, b in enumerate(body)
@@ -721,12 +725,16 @@ def flow_chains(lines: list[str]) -> list[FlowChain]:
                          leaves, _jump_target(body[-1]) if body else None))
         after = 0
         target = None
+        atl: int | None = None      # the indent of an ATL block's opener
         for m in range(j, len(lines)):
             content = strip_comment(lines[m])
             text = content.strip()
             if not text:
                 continue
             depth = len(content) - len(content.lstrip(" \t"))
+            if atl is not None and depth > atl:
+                continue
+            atl = depth if _opens_outside(text) else None
             if depth < indent or depth == indent and (
                     statement_word(text) in ("jump", "return", "label")):
                 if depth == indent:
@@ -738,6 +746,31 @@ def flow_chains(lines: list[str]) -> list[FlowChain]:
                 break
             after += _says(text)
         out.append(FlowChain(tuple(arms), after, target, labels.get(k)))
+    return out
+
+
+def _opens_outside(head: str) -> bool:
+    """Whether a stripped line opens a block that is not label flow
+    (_NOT_FLOW_WORDS)."""
+    return head.endswith(":") and statement_word(head) in _NOT_FLOW_WORDS
+
+
+def _flow_lines(lines: list[str], start: int, stop: int) -> list[str]:
+    """The lines of ``lines[start:stop]`` that are label flow, stripped,
+    blank ones left out: those inside a block that is none (an ATL one,
+    Python; _opens_outside) are not in it."""
+    out: list[str] = []
+    outside: int | None = None
+    for raw in lines[start:stop]:
+        content = strip_comment(raw)
+        text = content.strip()
+        if not text:
+            continue
+        indent = len(content) - len(content.lstrip(" \t"))
+        if outside is not None and indent > outside:
+            continue
+        outside = indent if _opens_outside(text) else None
+        out.append(text)
     return out
 
 
@@ -4246,16 +4279,16 @@ def _loop_head(raw_lines: list[str], lineno: int, indent: int, end: int,
 
 
 def _drawn_chain(heads: list[tuple[int, str]], tests: list[str | None],
-                 blocks: list[list[tuple[int, str]]], result: FileParse,
-                 source: str, line: str
+                 blocks: list[list[tuple[int, str]]], says: list[bool],
+                 result: FileParse, source: str, line: str
                  ) -> list[tuple[int, str | None]] | None:
     """A chain some test of which draws at random (kinetic_extract.chance.
     drawn_tests): the arms left to read, each with its index and its test,
     each draw taken as holding but in an arm that hides the story's lines
-    (_hides); the say lines of the arms not read dropped as `losing
-    outcome`, the chain reported. None for any other chain."""
+    (_hides; ``says``: the arms with a say line); the say lines of the
+    arms not read dropped as `losing outcome`, the chain reported. None
+    for any other chain."""
     from . import chance, coverage
-    says = [any(_says(text) for _m, text in block) for block in blocks]
     hidden = [_hides(block, says[k], any(says[:k] + says[k + 1:]))
               for k, block in enumerate(blocks)]
     got = chance.drawn_tests(tests, hidden)
@@ -4330,7 +4363,9 @@ def _handle_chain(raw_lines: list[str], i: int, relname: str, lineno: int,
               for start, stop in spans]
     tests = [None if kw == "else" else head[len(kw):].rstrip()[:-1].strip()
              for kw, (_n, head) in zip(keywords, heads)]
-    drawn = _drawn_chain(heads, tests, blocks, result, source, line)
+    says = [any(map(_says, _flow_lines(raw_lines, start, stop)))
+            for start, stop in spans]
+    drawn = _drawn_chain(heads, tests, blocks, says, result, source, line)
     if drawn is not None:
         # Each draw decided (docs/plan.md Phase 68 item 11): no arm left,
         # nothing read; the first left always holding, read in line.
@@ -4343,9 +4378,10 @@ def _handle_chain(raw_lines: list[str], i: int, relname: str, lineno: int,
             return j
         keep = [k for k, _test in drawn]
         tests = [test for _k, test in drawn]
-        heads, keywords, spans, blocks = (
+        heads, keywords, spans, blocks, says = (
             [heads[k] for k in keep], [keywords[k] for k in keep],
-            [spans[k] for k in keep], [blocks[k] for k in keep])
+            [spans[k] for k in keep], [blocks[k] for k in keep],
+            [says[k] for k in keep])
         keywords[0] = "if"
         if tests[-1] is None:
             keywords[-1] = "else"
@@ -4374,8 +4410,7 @@ def _handle_chain(raw_lines: list[str], i: int, relname: str, lineno: int,
         if not isinstance(read, str):
             read.leaves = leaves
         if not isinstance(read, str) and read.named is not None \
-                and not any(_says(text) for block in blocks
-                            for _m, text in block):
+                and not any(says):
             read = ("a test named whole whose arms show no line: no "
                     "choice a reader would see")
     if isinstance(read, str):
@@ -6916,8 +6951,30 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
             kinds.pop(var, None)
         characters.update(parsed.characters)
         kinds.update(parsed.character_kinds)
+    # The movies the game's own Python registers in a loop over its files
+    # (docs/plan.md Phase 68 item 16f); an `image` statement, which Ren'Py
+    # runs later, wins.
+    for name, defined in registered_movies.find(
+            texts, lambda: _listed_files(game_dir)).items():
+        image_defs.setdefault(name, defined)
     characters.update(kind_names(characters, kinds))
     return parses, image_defs, characters, sources
+
+
+def _listed_files(game_dir: Path) -> list[str]:
+    """The files `renpy.list_files()` answers: those under ``game_dir``,
+    by path from it, and the archives' members."""
+    from . import rpa as rpa_mod
+    names: set[str] = set()
+    for folder, _dirs, files in os.walk(game_dir):
+        rel = Path(folder).relative_to(game_dir)
+        names.update((rel / name).as_posix() for name in files)
+    for arc in rpa_mod.archives_in(game_dir):
+        try:
+            names.update(arc.names())
+        except rpa_mod.RpaError:
+            continue
+    return sorted(names)
 
 
 def _dictionary_text(texts: list[tuple[str, str]],
