@@ -202,8 +202,11 @@ the `--json` object:
 - `hints`: the build ledger's `hints` (docs/extracting.md, "Free-roam
   games: the hints file"): the keys the hints file gave (`keys`), the
   adapter and interleaving in force and what the run did with each key
-  (`applied`); None for a run without a hints file. The text report
-  counts what each key applied to.
+  (`applied`), and the worlds a hint keeps from being laid out
+  (`keptWorlds`: each one's `hub` and `source`, the `hints` and the
+  `reason`), absent when there are none; None for a run without a hints
+  file. The text report counts what each key applied to and names each
+  such world.
 - `scriptCoverage`: where the converter left every say line of the
   game's scripts (docs/plan.md Phase 68 item 5; docs/extracting.md,
   "Coverage of the script"), from the build ledger's `coverage`: the
@@ -287,6 +290,7 @@ from kinetic_extract import (
     text_tags,
     validate_content,
 )
+from kinetic_extract import hints as hints_mod
 from kinetic_extract.folder_model import (
     LAYERED_TYPES,
     Decision,
@@ -2067,7 +2071,8 @@ def _settings_lines(settings: list[dict[str, Any]]) -> list[str]:
 
 def _hints_lines(hints: dict[str, Any]) -> list[str]:
     """The text report's lines for `hints`: the keys given and, per key,
-    how many things the run applied it to."""
+    how many things the run applied it to; then each world a hint keeps
+    from being laid out."""
     applied = hints.get("applied") or {}
     out = [f"Hints file: {', '.join(hints.get('keys') or []) or 'empty'}"]
     for key in hints.get("keys") or []:
@@ -2075,6 +2080,8 @@ def _hints_lines(hints: dict[str, Any]) -> list[str]:
         if records:
             out.append(f"  {key}: applied {len(records)} "
                        f"{'time' if len(records) == 1 else 'times'}")
+    out.extend(f"  {hints_mod.kept_line(one)}"
+               for one in hints.get("keptWorlds") or [])
     return out
 
 

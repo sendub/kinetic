@@ -48,14 +48,15 @@ and no key gives a full scene order:
 ``check`` checks the names it gives against the parsed project before
 the walk (scenes, variables, versions, sources: HintsError, exit 2).
 ``Hints.ledger`` is the build ledger's `hints` record, ``applied`` what
-the run did with each.
+the run did with each, and ``kept_worlds`` the worlds a hint keeps from
+being laid out (``Hints.note_kept``).
 """
 
 from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -80,6 +81,14 @@ _ORDER_KEYS = ("order", "sceneOrder", "scene_order", "sequence")
 NO_ORDER = ("the hints file gives no full scene order: pin single scenes "
             "(interleave.pins) or play chains one at a time "
             "(interleave.by)")
+# The hints that change how a free-roam world reads, as the summary names
+# them -> the Hints field each fills.
+WORLD_PARTS = {
+    "settings": "settings", "entry.state": "state",
+    "entry.answers": "answers", "classes": "classes",
+    "interleave.by": "by", "interleave.pins": "pins",
+    "scenes.keep": "keep", "scenes.drop": "drop", "outcomes": "outcomes",
+    "versions.drop": "versions_dropped", "branchRule": "branch_rule"}
 _NAME_RE = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*")
 _SOURCE_RE = re.compile(r"(?:ep[1-9]\d*:)?game/.+:[1-9]\d*")
 _BUILD_RE = re.compile(r"ep([1-9]\d*)")
@@ -139,6 +148,36 @@ class Hints:
     given: list[str] = field(default_factory=list)
     # What the run did with each hint: key -> list of records.
     applied: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    # The worlds these hints keep as before that the converter lays out
+    # without them (note_kept).
+    kept_worlds: list[dict[str, Any]] = field(default_factory=list)
+
+    def world_parts(self) -> list[str]:
+        """The hints given that change how a free-roam world reads
+        (WORLD_PARTS)."""
+        none = Hints()
+        return [part for part, name in WORLD_PARTS.items()
+                if getattr(self, name) != getattr(none, name)]
+
+    def without(self, parts: list[str]) -> Hints:
+        """These hints with ``parts`` (world_parts) left out, nothing yet
+        applied."""
+        none = Hints()
+        return replace(self, applied={}, kept_worlds=[], **{
+            WORLD_PARTS[part]: getattr(none, WORLD_PARTS[part])
+            for part in parts})
+
+    def note_kept(self, record: dict[str, Any], parts: list[str],
+                  prefix: str) -> None:
+        """Record a world kept as before (its hub record) because of the
+        hints ``parts``."""
+        self.kept_worlds.append({
+            "hub": record["hub"], "source": prefix + record["source"],
+            "hints": list(parts), "reason": record["kept"]})
+
+    def summary(self) -> list[str]:
+        """The extract summary's lines: each world a hint keeps."""
+        return [f"hints file: {kept_line(one)}" for one in self.kept_worlds]
 
     def answers_for(self, prefix: str) -> dict[str, str]:
         """The answers of one build: source without ``prefix`` (`ep2:`,
@@ -183,7 +222,17 @@ class Hints:
             out["interleave"] = self.by
         if self.applied:
             out["applied"] = {k: v for k, v in self.applied.items()}
+        if self.kept_worlds:
+            out["keptWorlds"] = list(self.kept_worlds)
         return out
+
+
+def kept_line(record: dict[str, Any]) -> str:
+    """A world a hint keeps as before (Hints.note_kept), in words."""
+    parts = record["hints"]
+    return (f"hub {record['hub']} at {record['source']} kept as before "
+            f"because of {' and '.join(parts)}, laid out without "
+            f"{'it' if len(parts) == 1 else 'them'}: {record['reason']}")
 
 
 def _of_build(found: dict[str, Any], prefix: str) -> dict[str, Any]:

@@ -145,6 +145,26 @@ def test_what_the_hints_file_changes(hinted: Converted,
          "Who climbs with me?")]
 
 
+def test_chains_one_at_a_time_keep_the_map_and_say_so(
+        tmp_path: Path) -> None:
+    """With the chains hint the way out of the map has to be copied, and
+    the copy runs into the screen that picks who climbs: the map is kept
+    and the ledger names the hint (docs/plan.md Phase 68 item 17b)."""
+    given = json.loads((GAME / "hints.json").read_text("utf-8"))
+    del given["decisions"]
+    hints = tmp_path / "hints.json"
+    hints.write_text(json.dumps({**given, "interleave": {"by": "chain"}}),
+                     encoding="utf-8")
+    chained = convert(tmp_path / "out", "--hints", str(hints))
+    kept = [h for h in chained.ledger["hubs"] if "kept" in h]
+    assert [h["hub"] for h in kept] == ["island"]
+    assert kept[0]["kept"].startswith("a scene shows screen climbers at ")
+    assert chained.ledger["hints"]["keptWorlds"] == [{
+        "hub": "island", "source": kept[0]["source"],
+        "hints": ["interleave.by"], "reason": kept[0]["kept"]}]
+    assert chained.ledger["coverage"]["placed"] == 84
+
+
 def test_pictures_are_as_drawn(tmp_path: Path) -> None:
     """The committed pictures are what generate_assets.py draws."""
     script = tmp_path / "generate_assets.py"

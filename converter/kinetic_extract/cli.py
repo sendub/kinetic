@@ -2969,7 +2969,7 @@ def main(argv: list[str] | None = None) -> int:
                   + hook_lines + tags_applied.summary()
                   + condition_summary(condition_record)
                   + route_picture_summary(result)
-                  + hubs_mod.summary(parses)
+                  + hubs_mod.summary(parses) + args.hints.summary()
                   + [(f"ep{n}: " if several else "") + line
                      for n, m in enumerate(models, start=1)
                      if m is not None for line in m.summary()],
@@ -3163,6 +3163,58 @@ def placed_lines(result: Any, parses: list[tuple[str, FileParse]]
         [r for r in result.items if not r.skipped], [])))
 
 
+def _read_again(one: _Parsed, args: argparse.Namespace,
+                hints: hints_mod.Hints, adapter: str | None
+                ) -> tuple[_Parsed, Any]:
+    """A project parsed afresh, its free-roam worlds laid out with
+    ``hints`` and ``adapter``: it and its world's hints
+    (hints.WorldHints)."""
+    args = argparse.Namespace(**{**vars(args), "hints": hints})
+    again = _parse_one(one.project, args, one.n, one.carried,
+                       adapter=adapter)
+    hints_mod.apply_classes(hints, again.scene_model)
+    world = hints_mod.world_hints(hints, one.prefix, again.scene_model,
+                                  again.parses)
+    hubs_mod.unfold(again.parses, args.base_language, again.scene_model,
+                    world)
+    return again, world
+
+
+def _note_worlds_kept(one: _Parsed, args: argparse.Namespace,
+                      hints: hints_mod.Hints,
+                      parses: list[tuple[str, FileParse]],
+                      adapter: str | None) -> None:
+    """Record in ``hints`` each world kept in ``parses`` that is laid out
+    without the hints file's (docs/plan.md Phase 68 item 17b), and the
+    hints that keep it: each one that alone, left out, lets it be laid
+    out, or all of them when none does. The project is read again for
+    this, only when it has a kept world and a hint that worlds read: once
+    without those hints, then, when that lays a kept world out, once
+    without each."""
+    parts = hints.world_parts()
+    kept = {record["source"]: record for _rel, parsed in parses
+            for record in parsed.hubs if "layout" not in record}
+    if not parts or not kept:
+        return
+
+    def laid_out(without: list[str]) -> set[str]:
+        again, _world = _read_again(one, args, hints.without(without),
+                                    adapter)
+        return {record["source"] for _rel, parsed in again.parses
+                for record in parsed.hubs if "layout" in record}
+
+    without = laid_out(parts)
+    lost = [source for source in kept if source in without]
+    if not lost:
+        return
+    alone = {part: laid_out([part]) for part in parts} \
+        if len(parts) > 1 else {}
+    for source in lost:
+        hints.note_kept(kept[source], [part for part in parts
+                                       if source in alone.get(part, ())]
+                        or parts, one.prefix)
+
+
 def _walk_project(one: _Parsed, args: argparse.Namespace) -> _Episode:
     """Walk one parsed project (_parse_one): its free-roam worlds laid
     out with the hints file's (docs/plan.md Phase 68 item 13), then the
@@ -3174,19 +3226,21 @@ def _walk_project(one: _Parsed, args: argparse.Namespace) -> _Episode:
     scene_model = one.scene_model
     hints = getattr(args, "hints", None) or hints_mod.Hints()
     world = hints_mod.world_hints(hints, one.prefix, scene_model, parses)
+    # The adapter the scripts end up read with, None the hints file's.
+    adapter: str | None = None
     if adapters.named(hints.adapter).unfold:
         # Literal screen hubs unfolded into ordinary story (docs/plan.md
         # Phase 68 item 7), before the menus and chains are worded.
         hubs_mod.unfold(parses, args.base_language, scene_model, world)
         kept = _hook_world_kept(parses) \
             if hints.adapter == hook_engine.NAME else None
-        again = _parse_one(project, args, one.n, one.carried,
-                           adapter="none") if kept is not None else None
-        if again is not None:
+        if kept is not None:
             # A hook engine's world the hub stage keeps (docs/plan.md
             # Phase 68 item 15) is no better read than the scripts as
             # written: read again so, the record saying why.
             read = sources["adapter"][0]
+            adapter = "none"
+            again, world = _read_again(one, args, hints, adapter)
             parses, image_defs, characters, sources = (
                 again.parses, again.image_defs, again.characters,
                 again.sources)
@@ -3198,10 +3252,6 @@ def _walk_project(one: _Parsed, args: argparse.Namespace) -> _Episode:
                 **{k: read[k] for k in ("scenes", "autoruns", "buttons",
                                         "notRead", "notReadCount")
                    if k in read}}]
-            hints_mod.apply_classes(hints, scene_model)
-            world = hints_mod.world_hints(hints, one.prefix, scene_model,
-                                          parses)
-            hubs_mod.unfold(parses, args.base_language, scene_model, world)
     implicit = ImplicitImages(game_dir, asset_archives)
     audio_files = AudioFiles(game_dir, asset_archives)
 
@@ -3237,13 +3287,7 @@ def _walk_project(one: _Parsed, args: argparse.Namespace) -> _Episode:
         # is kept only where it places (or drops) about the lines the
         # scripts read as written place: both are walked, the record
         # saying how many each placed.
-        again = _parse_one(project, args, one.n, one.carried,
-                           adapter="none")
-        hints_mod.apply_classes(hints, again.scene_model)
-        world_again = hints_mod.world_hints(hints, one.prefix,
-                                            again.scene_model, again.parses)
-        hubs_mod.unfold(again.parses, args.base_language,
-                        again.scene_model, world_again)
+        again, world_again = _read_again(one, args, hints, "none")
         walked = walk(again.parses, again.image_defs, again.characters,
                       world_again)
         # The world's lines are those it places and those it drops (a
@@ -3256,6 +3300,7 @@ def _walk_project(one: _Parsed, args: argparse.Namespace) -> _Episode:
                 again.parses, again.image_defs, again.characters,
                 again.sources)
             scene_model, world = again.scene_model, world_again
+            adapter = "none"
             result, auto, auto_setting, auto_problem = walked
             sources["adapter"] = [{
                 "name": hook_engine.NAME,
@@ -3269,6 +3314,8 @@ def _walk_project(one: _Parsed, args: argparse.Namespace) -> _Episode:
         else:
             read["linesPlacedOrDropped"] = mine
             read["linesPlacedAsWritten"] = theirs
+    if adapters.named(hints.adapter).unfold:
+        _note_worlds_kept(one, args, hints, parses, adapter)
     if auto_problem is not None:
         # A pattern not used (not a literal string, or not fillable).
         auto_problem[0].reports.append(auto_problem[1])

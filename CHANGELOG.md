@@ -97,7 +97,9 @@ change below; a folder made by an older converter is unchanged):
   class, chains played one at a time, a scene held back, kept or
   dropped, a roll's outcome, the words of a decision the converter made,
   versions left out, settings, and an episode's starting state. A name
-  the game does not have stops the run (exit 2) (docs/extracting.md,
+  the game does not have stops the run (exit 2). A hint that keeps a
+  world the converter would lay out is named in the summary, the ledger
+  and `kinetic report`, with the hub and the reason (docs/extracting.md,
   "Free-roam games: the hints file").
 - **Run-time hook engines, on request.** A game that registers its
   scenes on objects at run time (`add_hook`, `autorun_to_object`) is

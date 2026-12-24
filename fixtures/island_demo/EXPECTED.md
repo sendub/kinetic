@@ -80,6 +80,13 @@ of the two decisions made from screens (`decisions`). Without it the
 first asks "What happens next?" and the second repeats the line before
 it.
 
+With `"interleave": {"by": "chain"}` added, the passengers play in one
+order and the map is kept: the way out of it then has to be copied, and
+the copy runs into the screen of `who_climbs`. The map's scenes come in
+script order, all 84 lines placed. The summary, the ledger's `hints` and
+`kinetic report` name `interleave.by`, the hub `island` and the reason,
+`a scene shows screen climbers`.
+
 ## Coverage once converted
 
 ```text

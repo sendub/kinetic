@@ -1286,9 +1286,12 @@ kinetic extract fixtures/island_demo island-hinted \
 game, below). There is no key for a full scene order; a file that tries
 to give one is refused, as is a name the game does not have (exit 2,
 the name printed). A decision key that matches nothing is a warning.
-`kinetic report` counts what each hint did. Change one
-thing at a time and look at `screen hubs:` again after it: a hint can
-also turn a world the converter played into one it keeps.
+`kinetic report` counts what each hint did. A hint can also turn a
+world the converter plays into one it keeps: the summary and `kinetic
+report` then name the hint, the hub and the reason (`hints file: hub
+island at ... kept as before because of entry.state, laid out without
+it: ...`). Checking for that reads the scripts once or more again, only
+when a world was kept.
 
 Reference: docs/extracting.md, "Free-roam games: the hints file".
 
@@ -1326,7 +1329,9 @@ that settles them outright:
   the story starts, `entry.state` gives it.
 - **`a scene shows screen ...`.** A scene, or the story just past a way
   out, comes to a screen the world cannot go past, such as a camera or a
-  choice drawn as a screen.
+  choice drawn as a screen. A choice drawn as a screen after the way out
+  does this only when the story past it tests a value the world follows.
+  If a hint caused it, the summary names the hint.
 - **`its run ends with no way out`, `its simulation plays too long`.**
   The converter could not find the game's way through. A value of the
   wrong class can cause it: check `scenes.variables`.

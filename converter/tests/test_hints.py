@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from kinetic_extract import coverage, hints
+from kinetic_extract import cli, coverage, hints
 from kinetic_extract.cli import main as cli_main
 from kinetic_extract.report import build_report, format_text
 from test_hubs import FIXTURES, texts
@@ -559,6 +559,126 @@ def test_the_report_says_what_each_setting_hid(tmp_path: Path) -> None:
     assert "settings: unknown variable 'persistent.gore'" in refused(
         tmp_path, {"settings": {"persistent.gore": False}},
         FIXTURES / "settings")
+
+
+# -- a world a hint keeps -----------------------------------------------------
+
+ISLAND = FIXTURES.parent / "island_demo"
+# Tobias's chain begun past its last step: the key is never had.
+PAST_THE_END = {"state": {"tobias_step": 9}}
+# A pin the map's run runs out of states under.
+TOO_EARLY = {"pins": [{"scene": "tobias_1", "after": "ines_2"}]}
+
+# A yard with a button that returns a value only the game's code knows.
+KEPT_ANYWAY = """\
+define g = Character("Guide")
+default wind = "north"
+
+screen yard():
+    vbox:
+        textbutton "The weather vane" action Return(wind)
+        textbutton "The gate" action Jump("gate")
+
+label start:
+    g "The yard is quiet."
+    jump yard
+
+label yard:
+    call screen yard
+    if _return == "north":
+        g "It points at the hills."
+    jump yard
+
+label gate:
+    g "The gate gives."
+    return
+"""
+
+
+def kept_worlds(ledger: dict) -> list[tuple[str, list[str]]]:
+    return [(one["hub"], one["hints"])
+            for one in ledger["hints"].get("keptWorlds", [])]
+
+
+def test_a_world_a_hint_keeps_is_reported(tmp_path: Path) -> None:
+    """The summary, the ledger and the report name the hint, the hub and
+    why (docs/plan.md Phase 68 item 17b)."""
+    _manifest, ledger, out = convert(tmp_path, ISLAND,
+                                     hints={"entry": PAST_THE_END})
+    hub = next(h for h in ledger["hubs"] if h["hub"] == "island")
+    assert ledger["hints"]["keptWorlds"] == [
+        {"hub": "island", "source": hub["source"],
+         "hints": ["entry.state"], "reason": hub["kept"]}]
+    said = (f"hub island at {hub['source']} kept as before because of "
+            f"entry.state, laid out without it: {hub['kept']}")
+    assert f"hints file: {said}" in out.splitlines()
+    report = build_report(tmp_path / "out")
+    assert report["hints"]["keptWorlds"] == ledger["hints"]["keptWorlds"]
+    assert f"  {said}" in format_text(report).splitlines()
+
+
+def test_only_the_hint_that_keeps_a_world_is_named(tmp_path: Path) -> None:
+    _manifest, ledger, _out = convert(
+        tmp_path, ISLAND, hints={
+            "entry": PAST_THE_END, "classes": {"work_day": "clock"},
+            "scenes": {"keep": ["lighthouse:303"]}})
+    assert kept_worlds(ledger) == [("island", ["entry.state"])]
+
+
+def test_hints_that_each_keep_a_world_are_named_together(
+        tmp_path: Path) -> None:
+    _manifest, ledger, out = convert(
+        tmp_path, ISLAND,
+        hints={"entry": PAST_THE_END, "interleave": TOO_EARLY})
+    assert kept_worlds(ledger) == [
+        ("island", ["entry.state", "interleave.pins"])]
+    assert "because of entry.state and interleave.pins, laid out without " \
+        "them: " in out
+
+
+@pytest.mark.parametrize("given, reads", [
+    # Every world laid out, then one kept (read once more, without the
+    # one hint given).
+    ({"scenes": {"keep": ["lighthouse:303"]}}, 1),
+    ({"decisions": {"hub-who_climbs-309": {"prompt": "Who?"}}}, 1),
+    ({"entry": PAST_THE_END}, 2)])
+def test_a_project_is_read_again_only_for_a_kept_world(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, given: dict,
+        reads: int) -> None:
+    calls = []
+    real = cli.parse_project
+    monkeypatch.setattr(cli, "parse_project", lambda *a, **k: (
+        calls.append(a), real(*a, **k))[1])
+    convert(tmp_path, ISLAND, hints=given)
+    assert len(calls) == reads
+
+
+def test_two_kept_worlds_are_read_again_once(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The reading again is one for the project, not one a kept world."""
+    first = KEPT_ANYWAY.replace("    return\n", "    jump barn\n")
+    second = (KEPT_ANYWAY.split("\n", 2)[2].replace("yard", "barn")
+              .replace("wind", "lamp").replace("gate", "loft")
+              .replace("label start:", "label unused:"))
+    game = project(tmp_path, "two", first + "\n" + second)
+    calls = []
+    real = cli.parse_project
+    monkeypatch.setattr(cli, "parse_project", lambda *a, **k: (
+        calls.append(a), real(*a, **k))[1])
+    _manifest, ledger, _out = convert(
+        tmp_path, game, hints={"interleave": {"by": "chain"}})
+    assert ["kept" in h for h in ledger["hubs"]] == [True, True]
+    assert len(calls) == 2
+
+
+def test_a_world_kept_without_the_hints_too_is_not_reported(
+        tmp_path: Path) -> None:
+    game = project(tmp_path, "kept", KEPT_ANYWAY)
+    _manifest, ledger, out = convert(
+        tmp_path, game, hints={"interleave": {"by": "chain"}})
+    assert ["kept" in h for h in ledger["hubs"]] == [True]
+    assert "keptWorlds" not in ledger["hints"]
+    assert "hints file:" not in out
 
 
 def test_no_hints_file_no_record(tmp_path: Path) -> None:

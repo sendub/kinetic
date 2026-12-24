@@ -14939,8 +14939,27 @@ truthful: an unchecked box means nothing was accepted.
       `tools/test_build_wheel.py` 10 passed; `npm run check` clean, `npm
       test` 3024 passed, `npm run package-proof` 34 of 34. Lead: item
       17b.
-- [ ] A map's way out that meets a choice drawn as a screen (item
-      17b).
+- [x] A map's way out that meets a choice drawn as a screen (item 17b).
+      Measured first: 279 corpus worlds are kept for `a scene shows
+      screen X`, 161 of them outside the games left alone, and none only
+      because a way out's copy met a choice screen (278 meet the screen
+      inside a scene; the one world a throwaway converter gained met a
+      screen with one way out, in a game now left alone). So the copy is
+      not built, and docs/extracting.md says why. Built: a hint that
+      keeps a world the converter would lay out is reported with the
+      hub, the hint and the reason in the summary, the ledger's
+      `hints.keptWorlds` and `kinetic report`. The project is read again
+      for it only when it has both a kept world and a hint that worlds
+      read: once without those hints, then once per hint when that frees
+      a world and several were given. Decisions taken: the hints named
+      are those that alone, left out, free the world, else all; a world
+      kept with or without the hints is not reported; no browser walk,
+      since no layout changed. `test_hints.py` and `test_island_demo.py`
+      hold it; the subagent's new cases that name hints fail on HEAD's
+      converter. Subagent: `--half browser` 1,144 passed. Mine: name
+      scan clean; `--half rest` 4199 passed; the walk files and marker
+      test 151 passed; `tools/test_build_wheel.py` 10 passed; `npm run
+      check` clean, `npm test` 3024 passed.
 - [ ] Phase-closer (Phase 68): full suites through `npm run
       verify:full`; VERSION 1.23.0, the CHANGELOG dated, tag v1.23.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,

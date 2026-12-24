@@ -2729,6 +2729,11 @@ docs/plan.md Phase 68 item 14d reads these too:
   that world's label: the story after it reads the values it brings
   there as any way in does. A way out that comes to a menu asking again
   (a choice jumping back to the menu's own label) ends there.
+- A way out whose story is read per state (Past a way out, below) and
+  comes to a choice drawn as a screen keeps the world as before (`a
+  scene shows screen NAME at ...`); the choice is still laid out as one.
+  No world of the corpus is kept by this alone (docs/plan.md Phase 68
+  item 17b), so the copy does not go past such a screen.
 - An `if` chain at a world's label that only sets values (`if
   pier_done and hill_done and not finale_done:` / `$ finale = True`,
   kept as code with no fork) is run with the world's values, a test it
@@ -3770,6 +3775,26 @@ adapter and interleaving in force, and, per key, what the run did
 shown, pin held or released, outcome, menu folded and decision
 renamed). `kinetic report` prints the keys and how often each applied
 (`Hints file:`), after the settings.
+
+A hint can also keep a world the converter would lay out: an entry state
+past a chain's last step leaves the map with no way out. So when a run
+has a kept world and a hint that changes how worlds read (`settings`,
+`entry.state`, `entry.answers`, `classes`, `interleave`, `scenes`,
+`outcomes`, `versions` or `branchRule`), the converter parses the
+project again and lays out its worlds without those hints, and then, when
+several were given and a kept world is laid out, once without each. The
+`hints` record's `keptWorlds` lists each world the hints keep: its `hub`
+and `source`, the `hints` and the kept `reason`. The hints named are
+those that, left out alone, let the world be laid out, or all of them
+when no single one does. The summary and `kinetic report` say the same:
+
+```text
+hints file: hub island at game/script.rpy:170 kept as before because of
+entry.state, laid out without it: its run ends with no way out, 17 of
+its lines not played
+```
+
+A run with no kept world, or none of those hints, does no extra work.
 
 ### Free-roam games: the run-time hook engine
 
