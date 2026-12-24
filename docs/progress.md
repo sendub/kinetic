@@ -14999,8 +14999,31 @@ truthful: an unchecked box means nothing was accepted.
 
 ## Phase 69: Whole routes, and three converting agents' requests (2026-12-24, the user)
 
-- [ ] How far each choice reaches (player, DOM-free) (docs/plan.md Phase
-      69, item 1).
+- [x] How far each choice reaches (player, DOM-free) (docs/plan.md Phase
+      69, item 1). New `player/src/machine/choicereach.ts`, mirrored by
+      `converter/kinetic_extract/choice_reach.py` for `kinetic routes`
+      (text, `--json` `reach`, `--dot`); nothing in the player calls it
+      yet. `fixtures/route-shapes.json` holds both to 14 new shapes
+      worked by hand and to the 16 older ones, whose reach was generated
+      and read over. Decisions taken: a test also follows a nested
+      decision its `when` paths go through; a shared scene is no part of
+      any route; a route that ends, returns or goes back has no part
+      after its own span; a pairing lists sets of routes, any one of
+      which reads it; past 32 ways to one place only what they have in
+      common is kept. Known limit: where a nested choice lets a route
+      leave early, a part's `needs` can fall short (15 of 25,000
+      generated stories). Tests: 5 in `choicereach.test.ts` (1,500
+      generated stories checked against every combination of picks),
+      `routeshape.test.ts`, `test_routes.py` 85; 9 of these fail with the
+      output backed out, the rest with the module gone; 12,000 generated
+      stories read alike by both; 160,000 items with 2,004 decisions take
+      21 to 27 ms. Orchestrator: `npm test` 3076, `npm run check`,
+      `test_routes.py` 85; two finished conversions print their reach
+      (at most 13 and 19 choices in play at once, 10 and 230 pairings);
+      diff scanned against the corpus's names and lines, none met. Leads:
+      `resolveDecisions` is quadratic in decisions (item 1b); a few test
+      routes are in nobody's parts (item 2's rule).
+- [ ] Decisions resolved in near-linear time (item 1b).
 - [ ] Play all routes follows whole routes (item 2).
 - [ ] What the reader sees of it (item 2b).
 - [ ] `kinetic check` walks it (item 2c).

@@ -8716,6 +8716,12 @@ The orchestrator's choices, told to the user or within those decisions:
    Tests: one choice with two later tests; tests through `when` paths;
    two overlapping choices; one inside another's route; a pairing; a
    choice with no later test; time on a 160,000-item story.
+1b. Decisions resolved in near-linear time. `resolveDecisions`
+   (`player/src/machine/machine.ts`) looks for the decision holding each
+   one among all of them: about 160 ms at 2,000 decisions, 2 s at 8,000,
+   at every load. Find the holders in one pass, as `kinetic routes`
+   does. Tests: the same answers on generated stories; time at 2,000 and
+   8,000 decisions.
 2. Play all routes follows whole routes. With it on, a decision that
    follows an earlier pick shows no choice screen and takes the pick's
    route. At a choice's last effect the player goes back for its next
@@ -8723,7 +8729,9 @@ The orchestrator's choices, told to the user or within those decisions:
    differs to the next, a line before each, and after the last route goes
    on past the reach. An ending inside a route goes back from there. A
    scene two routes end in is read after the first only (an agent's
-   request). Re-offers, `returnTo`, `between` scenes, endings, `u`, `e`,
+   request). A later test's route that no route of the choice comes to
+   (item 1 finds a few in three conversions) is still read once, straight
+   after the route taken there, under its own pill. Re-offers, `returnTo`, `between` scenes, endings, `u`, `e`,
    bookmarks, the wheel, reload and saves made before this version keep
    working; docs/content-format.md "Branches" states the rules. Tests:
    machine tests of each shape of item 1 and each of those; a generated
