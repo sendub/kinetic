@@ -15007,6 +15007,7 @@ truthful: an unchecked box means nothing was accepted.
 - [ ] A line for every route on the branch map (item 3).
 - [ ] Too many routes at once (item 3b).
 - [ ] Skip shows each picture whole (item 4).
+- [ ] No engine's own names in Kinetic (item 4b).
 - [ ] A test follows the choice behind it, wherever the value was set
       (item 5).
 - [ ] Values set by a test's own arms, counters and dictionaries (item

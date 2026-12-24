@@ -8764,6 +8764,16 @@ The orchestrator's choices, told to the user or within those decisions:
    not. While skipping every picture is drawn at once, whole and
    unmoving, and a blank one is passed. Tests: scenarios on both engines
    that sample the screen at each step of a skip.
+4b. No engine's own names in Kinetic. AGENTS.md now says that nothing in
+   the repo may identify a real game (the user, 2026-12-24), and the
+   run-time hook adapter knows its engine by two function names only
+   that engine uses. The hints file gives the names instead (`"adapter":
+   "hooks"` with the function that registers a scene and the one that
+   runs a scene by itself); without them the adapter is refused, naming
+   the missing key. Finding the engine unasked goes, with its ledger
+   line. The code, docs, fixture and older notes use invented names.
+   Tests: the hook engine's tests on invented names given by hints; a
+   hints file without them refused.
 5. A test follows the choice behind it, wherever the value was set. Today
    a choice decides a test only when its own block sets the variable
    before any jump. Follow also a value set in the scene the choice jumps

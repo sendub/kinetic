@@ -484,6 +484,23 @@ README screenshots show has changed (the Esc screen, the branch map,
 bookmarks, the reading screen), it reruns `npm run screenshots` and
 looks at each new image before committing it.
 
+## Nothing identifiable from a real game
+
+The repo is public. Nothing in it may identify a game of the corpus or of
+a converting agent (the user, 2026-12-24): not its title, author, folder
+or file names, and not its characters, places, labels, screens, variables,
+lines, pictures or a retelling of its scenes. This covers code, comments,
+tests, fixtures, docs, checklist notes, commit messages, the CHANGELOG and
+release notes.
+
+- Describe the Ren'Py shape, in names invented for the purpose. An example
+  or fixture taken from a game is rewritten from nothing, not renamed.
+- Counts are given over several games, or as "one game" or "one
+  conversion". Game numbers, and which game a finding came from, stay in
+  the task folder and in reports to the orchestrator.
+- The orchestrator scans each item's diff against the games' own names and
+  lines before committing it.
+
 ## Git
 
 Subagents do not run git add/commit/push and never edit docs/progress.md;
