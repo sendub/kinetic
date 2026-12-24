@@ -136,7 +136,7 @@ import {
   runJump,
 } from "./render/mapmodel";
 import { pictureResolver } from "./render/pictures";
-import { mountRouteAnnouncements } from "./render/routes";
+import { jumpPillMs, mountRouteAnnouncements } from "./render/routes";
 import { mountSegmentNotes } from "./render/segmentnote";
 import { mountSkipAnnouncements } from "./render/skip";
 import { createSoundControls } from "./render/soundcontrols";
@@ -405,8 +405,13 @@ function start(): void {
         (shown: GameWords) =>
         (decisionId: string, routeId: string, base: string): string =>
           shown.label(decisionId, routeId, base).text;
+      const promptOf =
+        (shown: GameWords) =>
+        (decisionId: string, base: string): string =>
+          shown.prompt(decisionId, base).text;
       let mapWords = mapWordsOf(words);
       let routeLabel = routeLabelOf(words);
+      let choicePrompt = promptOf(words);
       // The key help flag (docs/plan.md Phase 13b): absent in a record —
       // including every record written before 13b — reads as "not seen",
       // so existing readers meet the help exactly once more, then never
@@ -743,6 +748,7 @@ function start(): void {
         words = next;
         mapWords = mapWordsOf(next);
         routeLabel = routeLabelOf(next);
+        choicePrompt = promptOf(next);
         shell.setWords(next);
         machine.setWords(machineWordsOf(next, lineVoices)); // an open choice redraws
         // The voices follow (Phase 56 item 6): the item's voice in the new
@@ -1064,7 +1070,15 @@ function start(): void {
         manifest,
         flash: (messages) => shell.flashSequence(messages),
         quiet: () => walking,
+        // Where Play all routes went by itself (Phase 69 item 2b): held to
+        // be read, or until the next key.
+        flashJump: (message) =>
+          shell.flashSequence([message], {
+            holdMs: jumpPillMs(message, currentSettings),
+            untilInput: true,
+          }),
         label: () => routeLabel,
+        prompt: () => choicePrompt,
       });
       // The mode pills: "Auto-forward on" / "Auto-forward off" (docs/plan.md
       // Phase 20) and "Skip on" / "Skip off" (Phase 43) on every real flip

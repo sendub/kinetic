@@ -264,7 +264,7 @@ async function demoScreens({ check, open }, tag, langDir) {
     await resizeTo(page, viewport);
     await audit(page, check, L(`Esc screen at ${size}`), { least: 40 });
     const tips = await auditTips(page, cdp, check, L(`Esc screen at ${size}`));
-    check(L(`Esc screen at ${size}: its tips were read`), tips.length === 3);
+    check(L(`Esc screen at ${size}: its tips were read`), tips.length === 4);
   }
   await page.setViewport(WIDE);
   await clickCenter(cdp, '[data-config-action="reset-progress"]');

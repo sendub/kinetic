@@ -343,6 +343,74 @@ describe("a choice that later decisions test", () => {
     machine.destroy();
   });
 
+  it("tells apart a pick put in force, a test's route read out of turn and the story going on", () => {
+    const told = (from: Story) => {
+      const machine = start(from);
+      const { jumps } = follow(from, machine);
+      readOn(machine);
+      machine.destroy();
+      return jumps.map(
+        ({ kind, decisionId, routeId }) => `${kind} ${decisionId}/${routeId}`,
+      );
+    };
+    expect(told(ROADS)).toEqual(["route paint/b", "pick road/p", "on boat/y"]);
+    // No route of `door` comes to `hall`'s y, and none has more to tell.
+    const alike = story("s0 a0 b0 m0 x0 y0 e0 e1", [
+      decision("door", "s0", "m0", [route("a", "a0"), route("b", "b0")]),
+      decision(
+        "hall",
+        "m0",
+        "e0",
+        [route("x", "x0", ["a", "b"]), route("y", "y0")],
+        { follows: "door" },
+      ),
+    ]);
+    expect(told(alike)).toEqual(["test hall/y", "route door/b", "on door/b"]);
+  });
+
+  it("tells the choice screen how many routes are read and which is next", () => {
+    const machine = start(DOORS);
+    const told: unknown[] = [];
+    machine.subscribe(({ choice }) => {
+      if (choice?.autoPick?.picked === false) told.push(choice.autoPick.whole);
+    });
+    readOn(machine);
+    expect(told).toEqual([
+      { read: 0, count: 3, label: "a" },
+      { read: 1, count: 3, label: "b" },
+      { read: 2, count: 3, label: "c" },
+    ]);
+    machine.destroy();
+  });
+
+  it("tells the choice screen the same after a reload there", () => {
+    const machine = start(DOORS);
+    const log = follow(DOORS, machine);
+    readTo(machine, log, "<door:b>");
+    const again = reloaded(DOORS, machine);
+    expect(again.getState().choice?.autoPick?.whole).toEqual({
+      read: 1,
+      count: 3,
+      label: "b",
+    });
+    again.destroy();
+  });
+
+  it("tells nothing of the kind at a choice no later one tests", () => {
+    const machine = start(ROADS);
+    const told = new Map<string, boolean>();
+    machine.subscribe(({ choice }) => {
+      if (choice?.autoPick !== undefined)
+        told.set(choice.decisionId, choice.autoPick.whole !== undefined);
+    });
+    readOn(machine);
+    expect([...told]).toEqual([
+      ["paint", true],
+      ["road", false],
+    ]);
+    machine.destroy();
+  });
+
   it("goes back at once from a route that ends the story or returns", () => {
     const stops = story("s0 a0 b0 c0 m0 x0 y0 e0", [
       decision("way", "s0", "m0", [
@@ -373,7 +441,7 @@ describe("a choice that later decisions test", () => {
     expect(log.seen.join(" ")).toBe(
       DOORS_READ.replace(
         "<door:c> c0*",
-        "<door:c> a0* m0 x0 m1 p0 <door:c> c0*",
+        "<door:c> a0 m0 x0 m1 p0 <door:c> c0*",
       ),
     );
     machine.destroy();

@@ -87,6 +87,13 @@ export const EN = {
   "config.playAll.about": "About play all routes",
   /** Settings: the tip behind "Play all routes"' "?". */
   "config.playAll.tip": "When on, choices pick themselves on a countdown.",
+  /** Settings: the switch under "Play all routes": going back to a choice for its next route passes over what has been read. */
+  "config.skipBack": "Skip what you have read when going back",
+  /** Settings: accessible name of the "?" after "Skip what you have read when going back". */
+  "config.skipBack.about": "About skipping what you have read when going back",
+  /** Settings: the tip behind the "?" of "Skip what you have read when going back". */
+  "config.skipBack.tip":
+    "When on, going back for a choice's next route jumps to what is different in it. When off, the route plays in full.",
   /** Settings: the Sound row's label (games with sound). */
   "config.sound": "Sound",
   /** Settings: the button that opens the Volumes sheet. */
@@ -206,6 +213,15 @@ export const EN = {
   /** Decision screen, play-all, after a jump back: {label} is the route just finished (game text). */
   "choice.autoPickBack":
     "Back in time: “{label}” is done. Play all routes picks in {seconds} s",
+  /** Decision screen, play-all: the countdown line the first time at a choice that later parts of the story depend on: each of its routes is read to the last of them before the next. */
+  "choice.autoPickWhole":
+    "Later scenes depend on this choice, so each route is read whole. Play all routes picks in {seconds} s",
+  /** Decision screen, play-all: the countdown line on coming back to such a choice: {read} of its {count} routes are read, {label} is the one taken next (game text). */
+  "choice.autoPickWholeBack": {
+    one: "Back to this choice: {read} of {count} route read. Next: “{label}”. Play all routes picks in {seconds} s",
+    other:
+      "Back to this choice: {read} of {count} routes read. Next: “{label}”. Play all routes picks in {seconds} s",
+  },
 
   /** At an ending, top of the screen: everything has been seen. */
   "endcard.allSeen": "You have seen everything.",
@@ -249,6 +265,18 @@ export const EN = {
   "pill.backJump": "Back to try another route",
   /** Pill: the route just entered; {label} is its name (game text). */
   "pill.route": "Route: {label}",
+  /** Pill, play-all: gone back to an earlier choice for its next route; {choice} is that choice's question and {label} the route (game text, cut short), the {nth} of its {total} routes. */
+  "pill.goBack": "Back to “{choice}”: {label}, {nth} of {total}",
+  /** Pill, play-all: the same where the choice has no question of the game's own. */
+  "pill.goBackUnnamed": "Back to an earlier choice: {label}, {nth} of {total}",
+  /** Pill, play-all: what was read is passed, on to the next part of the story that is different in the route being read; {label} is that route (game text). Short. */
+  "pill.nextPart": "Next part of “{label}”",
+  /** Pill, play-all: a part of the story that depends on another choice, read as though {label} (game text) had been picked there. Short. */
+  "pill.otherPick": "As if you picked “{label}”",
+  /** Pill, play-all: another way a scene can go, which no choice of the reader's leads to; {label} is its name (game text). Short. */
+  "pill.otherOutcome": "Another outcome: {label}",
+  /** Pill, play-all: the routes gone back for are read, and the story goes on from where it was. Short. */
+  "pill.goOn": "The story goes on",
   /** Pill on a video with several camera views: which view, {index} of {count}. */
   "pill.segment": "View {index} of {count}",
   /** Pill until the browser allows sound. */

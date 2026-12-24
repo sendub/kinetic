@@ -201,6 +201,21 @@ msgctxt "config.playAll.tip"
 msgid "When on, choices pick themselves on a countdown."
 msgstr "켜면 카운트다운 후 선택지가 자동으로 선택됩니다."
 
+#. Settings: the switch under "Play all routes": going back to a choice for its next route passes over what has been read.
+msgctxt "config.skipBack"
+msgid "Skip what you have read when going back"
+msgstr "되돌아갈 때 읽은 내용 건너뛰기"
+
+#. Settings: accessible name of the "?" after "Skip what you have read when going back".
+msgctxt "config.skipBack.about"
+msgid "About skipping what you have read when going back"
+msgstr "되돌아갈 때 읽은 내용 건너뛰기 정보"
+
+#. Settings: the tip behind the "?" of "Skip what you have read when going back".
+msgctxt "config.skipBack.tip"
+msgid "When on, going back for a choice's next route jumps to what is different in it. When off, the route plays in full."
+msgstr "켜면 선택지의 다음 루트로 되돌아갈 때 달라지는 부분으로 바로 이동합니다. 끄면 루트 전체를 재생합니다."
+
 #. Settings: the Sound row's label (games with sound).
 msgctxt "config.sound"
 msgid "Sound"
@@ -470,6 +485,19 @@ msgctxt "choice.autoPickBack"
 msgid "Back in time: “{label}” is done. Play all routes picks in {seconds} s"
 msgstr "시간을 되돌렸습니다. “{label}” 완료. 모든 루트 재생: {seconds}초 후 선택"
 
+#. Decision screen, play-all: the countdown line the first time at a choice that later parts of the story depend on: each of its routes is read to the last of them before the next.
+#. Placeholders: {seconds}.
+msgctxt "choice.autoPickWhole"
+msgid "Later scenes depend on this choice, so each route is read whole. Play all routes picks in {seconds} s"
+msgstr "이후 장면이 이 선택에 따라 달라지므로 각 루트를 끝까지 읽습니다. 모든 루트 재생: {seconds}초 후 선택"
+
+#. Decision screen, play-all: the countdown line on coming back to such a choice: {read} of its {count} routes are read, {label} is the one taken next (game text).
+#. Placeholders: {read}, {count}, {label}, {seconds}.
+#. Plural form "other" (CLDR), chosen by {count}.
+msgctxt "choice.autoPickWholeBack#other"
+msgid "Back to this choice: {read} of {count} routes read. Next: “{label}”. Play all routes picks in {seconds} s"
+msgstr "이 선택으로 돌아옴: 루트 {count}개 중 {read}개 읽음. 다음: “{label}”. 모든 루트 재생: {seconds}초 후 선택"
+
 #. At an ending, top of the screen: everything has been seen.
 msgctxt "endcard.allSeen"
 msgid "You have seen everything."
@@ -556,6 +584,41 @@ msgstr "다른 루트를 위해 되돌아감"
 msgctxt "pill.route"
 msgid "Route: {label}"
 msgstr "루트: {label}"
+
+#. Pill, play-all: gone back to an earlier choice for its next route; {choice} is that choice's question and {label} the route (game text, cut short), the {nth} of its {total} routes.
+#. Placeholders: {choice}, {label}, {nth}, {total}.
+msgctxt "pill.goBack"
+msgid "Back to “{choice}”: {label}, {nth} of {total}"
+msgstr "“{choice}”(으)로 돌아감: {label}, {nth}/{total}"
+
+#. Pill, play-all: the same where the choice has no question of the game's own.
+#. Placeholders: {label}, {nth}, {total}.
+msgctxt "pill.goBackUnnamed"
+msgid "Back to an earlier choice: {label}, {nth} of {total}"
+msgstr "이전 선택으로 돌아감: {label}, {nth}/{total}"
+
+#. Pill, play-all: what was read is passed, on to the next part of the story that is different in the route being read; {label} is that route (game text). Short.
+#. Placeholders: {label}.
+msgctxt "pill.nextPart"
+msgid "Next part of “{label}”"
+msgstr "“{label}”의 다음 부분"
+
+#. Pill, play-all: a part of the story that depends on another choice, read as though {label} (game text) had been picked there. Short.
+#. Placeholders: {label}.
+msgctxt "pill.otherPick"
+msgid "As if you picked “{label}”"
+msgstr "“{label}”을(를) 선택했다면"
+
+#. Pill, play-all: another way a scene can go, which no choice of the reader's leads to; {label} is its name (game text). Short.
+#. Placeholders: {label}.
+msgctxt "pill.otherOutcome"
+msgid "Another outcome: {label}"
+msgstr "다른 전개: {label}"
+
+#. Pill, play-all: the routes gone back for are read, and the story goes on from where it was. Short.
+msgctxt "pill.goOn"
+msgid "The story goes on"
+msgstr "이야기가 이어집니다"
 
 #. Pill on a video with several camera views: which view, {index} of {count}.
 #. Placeholders: {index}, {count}.

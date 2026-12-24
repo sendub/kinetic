@@ -201,6 +201,21 @@ msgctxt "config.playAll.tip"
 msgid "When on, choices pick themselves on a countdown."
 msgstr "オンにすると、カウントダウン後に選択肢が自動で選ばれます。"
 
+#. Settings: the switch under "Play all routes": going back to a choice for its next route passes over what has been read.
+msgctxt "config.skipBack"
+msgid "Skip what you have read when going back"
+msgstr "戻ったときに既読部分をスキップ"
+
+#. Settings: accessible name of the "?" after "Skip what you have read when going back".
+msgctxt "config.skipBack.about"
+msgid "About skipping what you have read when going back"
+msgstr "戻ったときの既読スキップについて"
+
+#. Settings: the tip behind the "?" of "Skip what you have read when going back".
+msgctxt "config.skipBack.tip"
+msgid "When on, going back for a choice's next route jumps to what is different in it. When off, the route plays in full."
+msgstr "オンにすると、選択肢の次のルートに戻ったとき、内容が異なる部分まで進みます。オフにすると、ルート全体を再生します。"
+
 #. Settings: the Sound row's label (games with sound).
 msgctxt "config.sound"
 msgid "Sound"
@@ -470,6 +485,19 @@ msgctxt "choice.autoPickBack"
 msgid "Back in time: “{label}” is done. Play all routes picks in {seconds} s"
 msgstr "時間を戻りました：「{label}」は完了です。全ルート再生：{seconds} 秒後に選択"
 
+#. Decision screen, play-all: the countdown line the first time at a choice that later parts of the story depend on: each of its routes is read to the last of them before the next.
+#. Placeholders: {seconds}.
+msgctxt "choice.autoPickWhole"
+msgid "Later scenes depend on this choice, so each route is read whole. Play all routes picks in {seconds} s"
+msgstr "この選択は後のシーンに影響するため、各ルートを最後まで読みます。全ルート再生：{seconds} 秒後に選択"
+
+#. Decision screen, play-all: the countdown line on coming back to such a choice: {read} of its {count} routes are read, {label} is the one taken next (game text).
+#. Placeholders: {read}, {count}, {label}, {seconds}.
+#. Plural form "other" (CLDR), chosen by {count}.
+msgctxt "choice.autoPickWholeBack#other"
+msgid "Back to this choice: {read} of {count} routes read. Next: “{label}”. Play all routes picks in {seconds} s"
+msgstr "この選択に戻りました：{count} ルート中 {read} ルート既読。次は「{label}」。全ルート再生：{seconds} 秒後に選択"
+
 #. At an ending, top of the screen: everything has been seen.
 msgctxt "endcard.allSeen"
 msgid "You have seen everything."
@@ -556,6 +584,41 @@ msgstr "別のルートを試すために戻りました"
 msgctxt "pill.route"
 msgid "Route: {label}"
 msgstr "ルート：{label}"
+
+#. Pill, play-all: gone back to an earlier choice for its next route; {choice} is that choice's question and {label} the route (game text, cut short), the {nth} of its {total} routes.
+#. Placeholders: {choice}, {label}, {nth}, {total}.
+msgctxt "pill.goBack"
+msgid "Back to “{choice}”: {label}, {nth} of {total}"
+msgstr "「{choice}」に戻りました：{label}、{nth}/{total}"
+
+#. Pill, play-all: the same where the choice has no question of the game's own.
+#. Placeholders: {label}, {nth}, {total}.
+msgctxt "pill.goBackUnnamed"
+msgid "Back to an earlier choice: {label}, {nth} of {total}"
+msgstr "前の選択に戻りました：{label}、{nth}/{total}"
+
+#. Pill, play-all: what was read is passed, on to the next part of the story that is different in the route being read; {label} is that route (game text). Short.
+#. Placeholders: {label}.
+msgctxt "pill.nextPart"
+msgid "Next part of “{label}”"
+msgstr "「{label}」の次の部分"
+
+#. Pill, play-all: a part of the story that depends on another choice, read as though {label} (game text) had been picked there. Short.
+#. Placeholders: {label}.
+msgctxt "pill.otherPick"
+msgid "As if you picked “{label}”"
+msgstr "「{label}」を選んだ場合"
+
+#. Pill, play-all: another way a scene can go, which no choice of the reader's leads to; {label} is its name (game text). Short.
+#. Placeholders: {label}.
+msgctxt "pill.otherOutcome"
+msgid "Another outcome: {label}"
+msgstr "別の展開：{label}"
+
+#. Pill, play-all: the routes gone back for are read, and the story goes on from where it was. Short.
+msgctxt "pill.goOn"
+msgid "The story goes on"
+msgstr "物語が続きます"
 
 #. Pill on a video with several camera views: which view, {index} of {count}.
 #. Placeholders: {index}, {count}.

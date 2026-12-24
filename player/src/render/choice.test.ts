@@ -301,6 +301,35 @@ describe("the play-all auto-pick on the choice screen (docs/plan.md Phase 18)", 
     );
   });
 
+  it("at a choice later scenes depend on, says that each route is read whole", () => {
+    const whole = { read: 0, count: 3, label: "Take the bus" };
+    expect(autoPickStatus({ whole }, 4)).toBe(
+      "Later scenes depend on this choice, so each route is read whole. Play all routes picks in 4 s",
+    );
+  });
+
+  it("back at such a choice, says how many of its routes are read and which is next", () => {
+    const whole = { read: 1, count: 3, label: "{i}Walk{/i} home" };
+    const said =
+      "Back to this choice: 1 of 3 routes read. Next: “\u2068Walk home\u2069”. Play all routes picks in 4 s";
+    expect(autoPickStatus({ whole }, 4)).toBe(said);
+    // In place of the line on the route just ended, never beside it.
+    expect(autoPickStatus({ whole, backFromLabel: "Take the bus" }, 4)).toBe(
+      said,
+    );
+  });
+
+  it("times the countdown by the line the screen draws", () => {
+    const view = { prompt: "How?", routes: [route(0), route(1)] };
+    const whole = { read: 1, count: 2, label: "Route 1" };
+    expect(choiceScreenText(view, { whole })).toContain(
+      autoPickStatus({ whole }, 1),
+    );
+    expect(choiceScreenText(view, { backFromLabel: "Route 0" })).toContain(
+      autoPickStatus({ backFromLabel: "Route 0" }, 1),
+    );
+  });
+
   it("the hint offers Space while play-all is about to answer, picked phase included", () => {
     const view = {
       decisionId: "d",

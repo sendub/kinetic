@@ -9,7 +9,8 @@
 // so neither reads as a switch that starts skipping (docs/plan.md Phase
 // 18): "Skip unseen content too" (the `skipAll` boolean) and "Play videos
 // in full" (`skipPlaysVideos`); then Phase 13's `playAllRoutes`
-// zero-interactivity route playback, its note behind a "?", plus
+// zero-interactivity route playback and, under it, how it goes back
+// (`skipReadGoingBack`), their notes behind a "?", plus
 // the "Progress" group (docs/plan.md Phase 21): "Export progress" (the
 // shell downloads `<storyId>-progress.json` and says "Progress exported"
 // in the pill), "Import progress" (a file picker; the shell checks the
@@ -109,6 +110,11 @@ export function skipVideosLabel(skipPlaysVideos: boolean): string {
 /** The play-all-routes switch's text state, same two states (Phase 13). */
 export function playAllLabel(playAllRoutes: boolean): string {
   return onOff(playAllRoutes);
+}
+
+/** The going-back switch's text state, same two states (Phase 69 item 2b). */
+export function skipBackLabel(skipReadGoingBack: boolean): string {
+  return onOff(skipReadGoingBack);
 }
 
 /**
@@ -391,8 +397,24 @@ export function mountConfigOverlay({
   playToggle.setAttribute("data-config-action", "play-all");
   playRow.append(playLabelEl, playToggle);
 
+  // "Skip what you have read when going back" (`skipReadGoingBack`, Phase 69
+  // item 2b): how Play all routes goes back, so it is greyed out, its state
+  // kept, while that is off (a row that came and went would move the switch
+  // just clicked, the column sharing its spare height between the groups).
+  const backRow = doc.createElement("div");
+  backRow.className = "config-row";
+  const backLabelEl = doc.createElement("span");
+  backLabelEl.className = "config-label";
+  const backTip = tipFor("skip-back");
+  const backToggle = doc.createElement("button");
+  backToggle.className = "config-toggle config-skip-back";
+  backToggle.type = "button";
+  backToggle.setAttribute("role", "switch");
+  backToggle.setAttribute("data-config-action", "skip-back");
+  backRow.append(backLabelEl, backToggle);
+
   // Sound (docs/plan.md Phase 47 item 7), for a game with audio only: one
-  // row under Play all routes, in its group, its Volumes... button before
+  // row at the end of Play all routes' group, its Volumes... button before
   // its switch so the switch lines up with the others.
   const soundRow = doc.createElement("div");
   soundRow.className = "config-row";
@@ -463,7 +485,11 @@ export function mountConfigOverlay({
   const resetRow = actionRow("reset-progress");
   resetRow.children[1].className = "config-toggle config-reset";
 
-  const playGroup = group(playRow, ...(sound === undefined ? [] : [soundRow]));
+  const playGroup = group(
+    playRow,
+    backRow,
+    ...(sound === undefined ? [] : [soundRow]),
+  );
   panel.append(
     title,
     group(speedRow),
@@ -495,6 +521,9 @@ export function mountConfigOverlay({
     playLabelEl.replaceChildren(t("config.playAll"), playTip.element);
     playTip.setName(t("config.playAll.about"));
     playTip.setText(t("config.playAll.tip"));
+    backLabelEl.replaceChildren(t("config.skipBack"), backTip.element);
+    backTip.setName(t("config.skipBack.about"));
+    backTip.setText(t("config.skipBack.tip"));
     soundLabelEl.textContent = t("config.sound");
     volumesButton.textContent = t("config.sound.volumes");
     volumesButton.setAttribute("aria-label", t("config.sound.volumesAria"));
@@ -541,6 +570,15 @@ export function mountConfigOverlay({
     skipVideoToggle.setAttribute("aria-pressed", String(next.skipPlaysVideos));
     playToggle.textContent = playAllLabel(next.playAllRoutes);
     playToggle.setAttribute("aria-pressed", String(next.playAllRoutes));
+    backToggle.textContent = skipBackLabel(next.skipReadGoingBack);
+    backToggle.setAttribute("aria-pressed", String(next.skipReadGoingBack));
+    if (next.playAllRoutes) {
+      backToggle.removeAttribute("disabled");
+      backToggle.removeAttribute("aria-disabled");
+    } else {
+      backToggle.setAttribute("disabled", "");
+      backToggle.setAttribute("aria-disabled", "true");
+    }
     soundToggle.textContent = onOff(next.soundOn);
     soundToggle.setAttribute("aria-pressed", String(next.soundOn));
   }
@@ -570,6 +608,9 @@ export function mountConfigOverlay({
       move({ ...current, skipPlaysVideos: !current.skipPlaysVideos });
     } else if (action === "play-all") {
       move({ ...current, playAllRoutes: !current.playAllRoutes });
+    } else if (action === "skip-back") {
+      if (!current.playAllRoutes) return;
+      move({ ...current, skipReadGoingBack: !current.skipReadGoingBack });
     } else if (action === "sound") {
       move({ ...current, soundOn: !current.soundOn });
     } else if (action === "volumes") {

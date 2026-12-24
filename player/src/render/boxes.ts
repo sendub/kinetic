@@ -422,6 +422,13 @@ export interface BoxLayer {
   setHidden(hidden: boolean): void;
   /** A new language's pictures: the bubbles drawn again in them. */
   setPictures(pictures: PictureResolver): void;
+  /** Where the lines drawn are in the window, as the box clips them. */
+  linesOnScreen(): {
+    left: number;
+    right: number;
+    top: number;
+    bottom: number;
+  }[];
 }
 
 /** The manifest's own words, in English, for a caller that gives none. */
@@ -456,6 +463,8 @@ export function createBoxLayer(
   let part: number | undefined;
   let hidden = false;
   let drawn = false;
+  let area: HTMLElement | null = null;
+  let lines: readonly HTMLElement[] = [];
   // The bubble pictures, loaded once so a first bubble paints whole.
   const warmed: HTMLImageElement[] = [];
   function warm(): void {
@@ -542,9 +551,10 @@ export function createBoxLayer(
     root.hidden = hidden || !drawn;
     if (box === undefined) {
       stage.replaceChildren();
+      area = null;
       return;
     }
-    const area = doc.createElement("div");
+    area = doc.createElement("div");
     area.id = "text-box";
     area.className = "text-box";
     area.setAttribute("data-box", box.name);
@@ -558,7 +568,7 @@ export function createBoxLayer(
     area.style.height = `${place.height}%`;
     area.style.fontSize = stageLength(box.size, stageWidth);
     area.style.gap = stageLength(box.gap, stageWidth);
-    const lines = run.flatMap((index, k) => {
+    lines = run.flatMap((index, k) => {
       const item = manifest.items[index];
       return item === undefined
         ? []
@@ -598,6 +608,19 @@ export function createBoxLayer(
   }
 
   return {
+    linesOnScreen() {
+      if (root.hidden || area === null) return [];
+      const seen = area.getBoundingClientRect();
+      return lines.map((line) => {
+        const { left, right, top, bottom } = line.getBoundingClientRect();
+        return {
+          left,
+          right,
+          top: Math.max(top, seen.top),
+          bottom: Math.min(bottom, seen.bottom),
+        };
+      });
+    },
     update(next, nextWords, shownPart) {
       run = next;
       words = nextWords ?? BASE_WORDS;

@@ -218,6 +218,7 @@ import type {
   TransitionKind,
   VideoItem,
   VideoSegment,
+  WholeRoutesView,
 } from "./types";
 import {
   createReadRuns,
@@ -2655,16 +2656,13 @@ export function createMachine(options: MachineOptions): Machine {
    * (`choiceCountdownMs`, docs/plan.md Phase 20). Inside a skip burst there
    * is none.
    */
-  function autoPickCountdownMs(held: {
-    back: Frame | null;
-    resumeSkip: boolean;
-  }): number {
+  function autoPickCountdownMs(held: { resumeSkip: boolean }): number {
     if (held.resumeSkip || pendingChoice === null) return 0;
     const view = choiceView(pendingChoice);
     return (
       timeScale *
       choiceCountdownMs(
-        choiceScreenText(view, backLabel(held.back)),
+        choiceScreenText(view, view.autoPick),
         choiceRowCount(view),
         settings,
       )
@@ -2776,6 +2774,36 @@ export function createMachine(options: MachineOptions): Machine {
     return labelOf(decision, decision.routes[back.route]);
   }
 
+  /**
+   * How far the pass is with the routes of a choice some later decision
+   * tests, `toRoute` the next; null at any other choice.
+   */
+  function wholeView(
+    decision: ResolvedDecision,
+    toRoute: number,
+  ): WholeRoutesView | null {
+    if (!whole() || reachOf().reachEnd(decision.index) < 0) return null;
+    return Object.freeze({
+      ...routesRead(decision),
+      label: labelOf(decision, decision.routes[toRoute]),
+    });
+  }
+
+  /** How many routes of `decision` this pass has read, of those it reads. */
+  function routesRead({ index, routes }: ResolvedDecision): {
+    read: number;
+    count: number;
+  } {
+    let read = 0;
+    let count = 0;
+    routes.forEach((route, at) => {
+      if (route.filler === true) return;
+      count += 1;
+      if (isPassPlayed(index, at)) read += 1;
+    });
+    return { read, count };
+  }
+
   /** The overlay content for the open choice: prompt, routes, return offer. */
   function choiceView(pending: PendingChoice): ChoiceView {
     const decision = decisions[pending.decision];
@@ -2791,6 +2819,7 @@ export function createMachine(options: MachineOptions): Machine {
       }),
     );
     const held = autoPick?.decision === pending.decision ? autoPick : null;
+    const wholeRoutes = held && wholeView(decision, held.toRoute);
     const auto: AutoPickView | null =
       held === null
         ? null
@@ -2802,6 +2831,7 @@ export function createMachine(options: MachineOptions): Machine {
             ...(held.back === null
               ? {}
               : { backFromLabel: backLabel(held.back) }),
+            ...(wholeRoutes === null ? {} : { whole: wholeRoutes }),
           });
     const walk = pending.walk ?? -1;
     const view = {
@@ -5424,7 +5454,7 @@ export function createMachine(options: MachineOptions): Machine {
         left = leftOf(choice);
         if (left !== null) break;
         closeReach(choice);
-        if (passed) jump ??= onView(choice);
+        if (passed) jump = onView(choice);
         passed = false;
       }
       // Not in the middle of a route: it is read out first.
@@ -5745,8 +5775,14 @@ export function createMachine(options: MachineOptions): Machine {
       ],
     };
     moveTo(afterIndex);
-    const use = aside.picks[0];
-    return use === undefined ? jumpView("test", aside) : jumpView("part", use);
+    const { picks } = aside;
+    if (picks.length === 0) return jumpView("test", aside);
+    const changed = picks.find(
+      ({ decision, route }) => before.get(decision) !== route,
+    );
+    return changed === undefined
+      ? jumpView("part", picks[0])
+      : jumpView("pick", changed);
   }
 
   /** Ends the innermost detour: back at the step it was taken from. */
@@ -6204,18 +6240,15 @@ export function createMachine(options: MachineOptions): Machine {
 
   /** What to say of a jump of kind `kind` for a route (`JumpView`). */
   function jumpView(kind: JumpView["kind"], frame: ContextFrame): JumpView {
-    const { index, id, routes } = decisions[frame.decision];
-    const read = routes.filter((route) => route.filler !== true);
-    const played = read.filter((route) =>
-      isPassPlayed(index, routes.indexOf(route)),
-    );
-    const own = isPassPlayed(index, frame.route) ? 0 : 1;
+    const decision = decisions[frame.decision];
+    const { read, count } = routesRead(decision);
+    const own = isPassPlayed(decision.index, frame.route) ? 0 : 1;
     return Object.freeze({
       kind,
-      decisionId: id,
-      routeId: routes[frame.route].id,
-      nth: played.length + own,
-      of: read.length,
+      decisionId: decision.id,
+      routeId: decision.routes[frame.route].id,
+      nth: read + own,
+      of: count,
     });
   }
 
@@ -6391,7 +6424,7 @@ export function createMachine(options: MachineOptions): Machine {
     if (reachOf().reachEnd(index) < 0) return;
     const known = followedNow(index) !== null;
     beginRoute(index, routeIdx, again);
-    if (known)
+    if (known && !again)
       jumpNext = jumpView("route", { decision: index, route: routeIdx });
   }
 

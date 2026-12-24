@@ -4,7 +4,7 @@
 // source: a word the reader sees is a word the countdown times, in the UI
 // language in force (the catalogue, ../i18n/catalogue.ts). Pure, no DOM.
 
-import { t } from "../i18n/catalogue.ts";
+import { isolated, t } from "../i18n/catalogue.ts";
 import { shownText } from "./texttags.ts";
 import type { AutoPickView, ChoiceView, MachineSettings } from "./types";
 
@@ -18,17 +18,33 @@ export function seenMarker(): string {
   return t("choice.seen");
 }
 
+/** What the auto-pick status line says before the countdown. */
+export type AutoPickLead = Pick<AutoPickView, "backFromLabel" | "whole">;
+
 /**
  * The auto-pick status line: the jump back (on a re-offer, its route label
  * quoted so its words read apart from the line's own), then the
- * countdown's whole seconds left. The picked phase shows the same line as
+ * countdown's whole seconds left. At a choice later scenes depend on
+ * (docs/plan.md Phase 69 item 2b) it says so instead, and on coming back
+ * how many of its routes are read and which is next. The picked phase shows the same line as
  * the countdown's last frame (docs/progress.md Phase 24: the pick changes
  * only the row highlight), so there is no picked wording.
  */
 export function autoPickStatus(
-  auto: Pick<AutoPickView, "backFromLabel">,
+  auto: AutoPickLead,
   secondsLeft: number,
 ): string {
+  if (auto.whole !== undefined) {
+    const { read, count, label } = auto.whole;
+    return read === 0
+      ? t("choice.autoPickWhole", { seconds: secondsLeft })
+      : t("choice.autoPickWholeBack", {
+          read,
+          count,
+          label: isolated(shownText(label)),
+          seconds: secondsLeft,
+        });
+  }
   return auto.backFromLabel === undefined
     ? t("choice.autoPick", { seconds: secondsLeft })
     : t("choice.autoPickBack", {
@@ -39,19 +55,16 @@ export function autoPickStatus(
 
 /**
  * Every word a counting-down play-all choice screen shows, space-joined:
- * the prompt, the status line (with the "Back in time" lead on a re-offer),
+ * the prompt, the status line (with its lead, `auto`),
  * each route label with its `seen` marker, and the return row when drawn.
  * Left out: the key hint under the prompt (the same instructions on every
  * choice screen) and the row number badges.
  */
 export function choiceScreenText(
   view: Pick<ChoiceView, "prompt" | "routes" | "continueOption">,
-  backFromLabel?: string,
+  auto: AutoPickLead = {},
 ): string {
-  const status = autoPickStatus(
-    backFromLabel === undefined ? {} : { backFromLabel },
-    1,
-  );
+  const status = autoPickStatus(auto, 1);
   // The prompt and labels as shown, their text tags read (docs/plan.md
   // Phase 57 item 2): a tag is not a word the reader reads.
   const rows = view.routes.map((route) =>

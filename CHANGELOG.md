@@ -29,6 +29,14 @@ something more of an author.
   later depends on plays as it did, and with Play all routes off nothing
   changes. Saves go on where they were and follow whole routes from the
   next choice. docs/player.md, "Play all routes".
+- **Play all routes says where it goes.** A choice later scenes depend on
+  says so on its screen, and on coming back how many of its routes are
+  read and which is next. Each jump shows a pill saying why: back to
+  which choice for which route, the next part of that route, a part read
+  as if you had picked something else, or the story going on. A new
+  switch on the Esc screen, "Skip what you have read when going back" (on
+  by default), turned off plays each route from the choice in full. In
+  every language the player speaks.
 - **`kinetic routes` says how far each choice reaches.** For every
   choice it prints the last item a later test of it holds, the decisions
   that test it, how many parts of the story differ on each of its routes,

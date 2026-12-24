@@ -1165,6 +1165,21 @@ export interface AutoPickView {
   readonly armId: number;
   /** On a re-offer: the label of the route that just ended. */
   readonly backFromLabel?: string;
+  /**
+   * At a choice some later decision tests, whose routes are each read whole
+   * (docs/plan.md Phase 69 item 2).
+   */
+  readonly whole?: WholeRoutesView;
+}
+
+/** How far Play all routes is with a choice it follows (`AutoPickView.whole`). */
+export interface WholeRoutesView {
+  /** How many of its routes this pass has read; 0 the first time. */
+  readonly read: number;
+  /** How many routes of it Play all routes reads. */
+  readonly count: number;
+  /** The label of the one it takes next. */
+  readonly label: string;
 }
 
 /** One open decision context: which route of it the reader is inside. */
@@ -1276,12 +1291,14 @@ export interface FollowRecord {
  */
 export interface JumpView {
   /**
-   * `route`: the next route of a choice gone back to begins here. `part`:
-   * read content of that route was passed. `test`: a test's route no route
+   * `route`: the next route of a choice gone back to begins here (not on a
+   * route the reader picked again). `part`: read content of that route was
+   * passed. `pick`: a part read with another pick put in force for it
+   * (`routeId` that pick, at `decisionId`). `test`: a test's route no route
    * of its choices comes to in turn (`decisionId` the test). `on`: back to
    * where the story goes on.
    */
-  readonly kind: "route" | "part" | "test" | "on";
+  readonly kind: "route" | "part" | "pick" | "test" | "on";
   readonly decisionId: string;
   readonly routeId: string;
   /** Which of the decision's routes this is, in the order read, from 1. */

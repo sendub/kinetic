@@ -8,17 +8,20 @@
 // shell over a small fake document; scripts/scenarios/creator.scenario.mjs
 // checks it in both browsers, frame by frame.
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMachine, visualIndexFor } from "../machine/machine";
 import type { Branch, Item, MachineState, Manifest } from "../machine/types";
 import { DEFAULT_SETTINGS } from "../machine/types";
 import {
+  type Box,
   createPillGate,
   createPillQueue,
   mountShell,
   NOTICE_LONG_MS,
   PILL_TOP,
   type PillMessage,
+  type PillOptions,
+  pillClearOf,
   pillTop,
   ROUTE_PILL_MS,
 } from "./app";
@@ -191,7 +194,7 @@ describe("createPillQueue (docs/plan.md Phase 43: one task, one sequence)", () =
 
   it("a message with its own hold keeps the next one waiting that long (a notice held to be read)", () => {
     const { queue, shown, flush, tick } = harness();
-    queue.add(["That file could not be read."], true, HOLD * 2.5);
+    queue.add(["That file could not be read."], true, { holdMs: HOLD * 2.5 });
     queue.add(["Route: A"], false);
     flush();
     tick(HOLD * 5);
@@ -217,7 +220,9 @@ describe("createPillQueue (docs/plan.md Phase 43: one task, one sequence)", () =
       HOLD,
     );
     queue.add(["Progress exported"], true);
-    queue.add(["This browser keeps the tab open."], true, NOTICE_LONG_MS);
+    queue.add(["This browser keeps the tab open."], true, {
+      holdMs: NOTICE_LONG_MS,
+    });
     (deferred as (() => void) | null)?.();
     for (const fn of timers) fn();
     expect(held).toEqual([undefined, NOTICE_LONG_MS]);
@@ -292,11 +297,15 @@ class FakeElement {
   replaceChildren(...nodes: (FakeElement | string)[]): void {
     this.children = this.nodes(nodes);
   }
-  remove(): void {}
-  /** Its box's bottom edge, as a test sets it (the end card's). */
+  removed = false;
+  remove(): void {
+    this.removed = true;
+  }
+  /** Its box, as a test sets it: its bottom edge (the end card's), or all. */
   bottom = 0;
-  getBoundingClientRect(): { bottom: number } {
-    return { bottom: this.bottom };
+  box: Partial<Box> = {};
+  getBoundingClientRect(): Partial<Box> {
+    return { bottom: this.bottom, ...this.box };
   }
 }
 
@@ -304,8 +313,21 @@ class FakeDocument {
   createElement(): FakeElement {
     return new FakeElement(this);
   }
-  addEventListener(): void {}
-  removeEventListener(): void {}
+  private listeners = new Set<{
+    type: string;
+    run: (event: unknown) => void;
+  }>();
+  addEventListener(type: string, run: (event: unknown) => void): void {
+    this.listeners.add({ type, run });
+  }
+  removeEventListener(type: string, run: (event: unknown) => void): void {
+    for (const one of this.listeners)
+      if (one.type === type && one.run === run) this.listeners.delete(one);
+  }
+  fire(type: string, event: object = {}): void {
+    for (const one of [...this.listeners])
+      if (one.type === type) one.run({ type, ...event });
+  }
 }
 
 /** The attached element with `id` under `root`, as getElementById finds it. */
@@ -837,6 +859,116 @@ describe("pillTop (the pill under the end card)", () => {
   it("is 8 px under the card's box, or 8% when that is lower", () => {
     expect(pillTop(76.375)).toBe("max(8%, 85px)");
     expect(pillTop(0)).toBe("max(8%, 8px)");
+  });
+});
+
+describe("pillClearOf (the pill never covers the game's text)", () => {
+  const pill: Box = { left: 300, right: 660, top: 40, bottom: 74 };
+  const text = (top: number, bottom: number, left = 100, right = 860): Box => ({
+    left,
+    right,
+    top,
+    bottom,
+  });
+
+  it("leaves the pill where it is when it covers no line", () => {
+    expect(pillClearOf(pill, [], 540)).toBeNull();
+    expect(pillClearOf(pill, [text(400, 500)], 540)).toBeNull();
+    // Beside it, or a box with nothing in it.
+    expect(pillClearOf(pill, [text(20, 200, 700, 900)], 540)).toBeNull();
+    expect(pillClearOf(pill, [text(50, 50)], 540)).toBeNull();
+  });
+
+  it("puts it under the lines it would cover, or over them when that is nearer", () => {
+    expect(pillClearOf(pill, [text(30, 120)], 540)).toBe(128);
+    expect(pillClearOf(pill, [text(30, 120), text(130, 200)], 540)).toBe(208);
+    expect(pillClearOf(pill, [text(60, 500)], 540)).toBe(18);
+  });
+
+  it("stays put when no place is clear", () => {
+    expect(pillClearOf(pill, [text(10, 530)], 540)).toBeNull();
+  });
+});
+
+describe("mountShell: a pill that waits to be read", () => {
+  const pillsOf = (root: FakeElement) =>
+    root.children.filter((child) => child.id === "flash" && !child.removed);
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  async function mountWith(options: PillOptions) {
+    const mounted = mountOver(ITEMS, BRANCHES);
+    mounted.shell.flashSequence(["Next part of “The red door”"], options);
+    await vi.advanceTimersByTimeAsync(0);
+    return { ...mounted, doc: mounted.root.ownerDocument };
+  }
+
+  it("holds as long as it is told", async () => {
+    const { root, shell } = await mountWith({ holdMs: 3000 });
+    await vi.advanceTimersByTimeAsync(2900);
+    expect(pillsOf(root).map((pill) => pill.style.opacity)).toEqual(["1"]);
+    await vi.advanceTimersByTimeAsync(700);
+    expect(pillsOf(root)).toEqual([]);
+    shell.unmount();
+  });
+
+  it("goes on the next key, press or notch when told to, and a held key's repeats leave it", async () => {
+    for (const type of ["keydown", "pointerdown", "wheel"]) {
+      const { root, shell, doc } = await mountWith({
+        holdMs: 3000,
+        untilInput: true,
+      });
+      doc.fire("keydown", { repeat: true });
+      expect(pillsOf(root)).toHaveLength(1);
+      doc.fire(type);
+      expect(pillsOf(root)).toEqual([]);
+      shell.unmount();
+    }
+    const { root, shell, doc } = await mountWith({ holdMs: 3000 });
+    doc.fire("keydown");
+    expect(pillsOf(root)).toHaveLength(1);
+    shell.unmount();
+  });
+
+  it("takes the route pill still queued behind it with it", async () => {
+    const { root, shell, doc } = await mountWith({
+      holdMs: 3000,
+      untilInput: true,
+    });
+    shell.flashSequence(["Next part"], { holdMs: 3000, untilInput: true });
+    shell.flashSequence(["Route: Yard"]);
+    await vi.advanceTimersByTimeAsync(10);
+    doc.fire("keydown");
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(pillsOf(root)).toEqual([]);
+    expect(
+      root.children.some((child) => child.textContent === "Route: Yard"),
+    ).toBe(false);
+    shell.unmount();
+  });
+
+  it("stands clear of the line on screen", async () => {
+    const { root, shell } = mountOver(ITEMS, BRANCHES);
+    const line = byId(root, "overlay-text") as FakeElement;
+    line.box = { left: 0, right: 960, top: 20, bottom: 200 };
+    const real = FakeElement.prototype.getBoundingClientRect;
+    FakeElement.prototype.getBoundingClientRect = function (this: FakeElement) {
+      return this.id === "flash"
+        ? { left: 300, right: 600, top: 40, bottom: 74 }
+        : real.call(this);
+    };
+    try {
+      shell.flash("Bookmarked");
+      expect(pillsOf(root)[0].style.top).toBe("208px");
+      shell.setTextVisible(false); // `h`: nothing to stand clear of
+      expect(pillsOf(root)[0].style.top).toBe("8%");
+    } finally {
+      FakeElement.prototype.getBoundingClientRect = real;
+      shell.unmount();
+    }
   });
 });
 

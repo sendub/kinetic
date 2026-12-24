@@ -2253,7 +2253,10 @@ docs/plan.md Phase 13):
   starts its countdown; turning it off cancels it. The journey is
   announced by the render layer: entering a route flashes a "Route:
   <label>" pill — manual pick or auto-pick alike — led by "Back to try
-  another route" when a manual pick jumped back in time.
+  another route" when a manual pick jumped back in time. Landing on a
+  jump of `Play all routes` (below) flashes one pill for it instead,
+  `jumpMessage` in `render/routes.ts`; a prompt that is the converter's
+  own question, in any of its languages, is not quoted there.
 - Whole routes (since 1.24.0): with `Play all routes` on, a decision
   some later one tests, by `follows` or by a path in `when`, is FOLLOWED
   to its last effect, so a reader keeps to one route of it to the end and

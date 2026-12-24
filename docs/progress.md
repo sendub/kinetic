@@ -15064,7 +15064,28 @@ truthful: an unchecked box means nothing was accepted.
       tests no longer asked; diff scanned, nothing met. Leads: rare lost
       items after the wheel, a reload or a switch part way (item 2d);
       31 tests stand before the choice they follow (item 5).
-- [ ] What the reader sees of it (item 2b).
+- [x] What the reader sees of it (item 2b). The choice screen's status
+      line says that later scenes depend on the choice and, on coming
+      back, how many routes are read and which is next; a pill names
+      each landing ("Back to “...”: ..., 2 of 3", "Next part of “...”",
+      "As if you picked “...”", "Another outcome: ...", "The story goes
+      on"), clear of the story's line; "Skip what you have read when
+      going back" stands under Play all routes on the Esc screen. All 38
+      languages, not checked by native speakers. Decisions taken: the
+      count is this pass's, not the seen ticks; the setting is greyed out
+      while Play all routes is off; the converter's stock question reads
+      "an earlier choice"; no pill after a reload or on the wheel; a
+      route picked again is no jump; labels cut at 28 characters. Mended
+      in item 2's code: going on after the last route was reported as a
+      part. Tests: unit tests, five new parts of `follows` on both
+      engines; 24 unit tests and 18 checks fail with the change backed
+      out. Subagent: 12,297 more checks over other files. Orchestrator:
+      `npm test` 3176, `npm run check`, `follows screens playall` on both
+      engines 335 of 337, the two partial ones WebKit's fullscreen, which
+      this Mac has not run since 1.15.0; screenshots of the choice screen,
+      three kinds of pill and the Esc screen looked at; diff scanned,
+      nothing met. Leads: game words not isolated in older messages (item
+      16); the map quotes the stock question (item 3).
 - [ ] `kinetic check` walks it (item 2c).
 - [ ] Nothing lost on the way back (item 2d).
 - [ ] A line for every route on the branch map (item 3).

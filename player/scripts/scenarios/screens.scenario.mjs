@@ -118,13 +118,14 @@ const HELP_KEYS_SOUND = [
   ...HELP_KEYS.slice(HELP_KEYS.indexOf("H") + 1),
 ];
 // The settings' lines (READ_CONFIG_OVERLAY `lines`): a game with sound
-// has a Sound row under Play all routes, in its group.
+// has a Sound row at the end of Play all routes' group.
 const CONFIG_LINES = [
   "Auto-forward speed",
   "# When Tab skips",
   "  Skip unseen content too",
   "  Play videos in full",
   "Play all routes",
+  "Skip what you have read when going back",
   "# Progress · saved automatically",
   "  Export progress",
   "  Import progress",
@@ -134,9 +135,14 @@ const CONFIG_LINES = [
   "  Exit the game",
 ];
 const CONFIG_LINES_SOUND = [
-  ...CONFIG_LINES.slice(0, CONFIG_LINES.indexOf("Play all routes") + 1),
+  ...CONFIG_LINES.slice(
+    0,
+    CONFIG_LINES.indexOf("# Progress · saved automatically"),
+  ),
   "Sound",
-  ...CONFIG_LINES.slice(CONFIG_LINES.indexOf("Play all routes") + 1),
+  ...CONFIG_LINES.slice(
+    CONFIG_LINES.indexOf("# Progress · saved automatically"),
+  ),
 ];
 // fixtures/audio-demo is built, not committed (.gitignore).
 const AUDIO_BUILD_HINT =
@@ -1345,7 +1351,7 @@ async function config({ check, open }) {
     "the config screen groups the skip options under When Tab skips and export, import, reset under 'Progress · saved automatically', labels and headings on one edge, the skip options one group apart from Play all routes, the switches in one column, Play all routes one line as tall as a skip switch's row, and no note or message lines",
     JSON.stringify(first.lines) === JSON.stringify(CONFIG_LINES) &&
       first.noMessageLine &&
-      shownLefts.length === 4 &&
+      shownLefts.length === 5 &&
       new Set(shownLefts).size === 1 &&
       first.headingTextLefts.length === 3 &&
       first.headingTextLefts.every((left) => left === shownLefts[0]) &&
@@ -3043,7 +3049,7 @@ async function soundScreen(args) {
         document.querySelector('[data-config-action="volumes"]')?.textContent ??
         null,
       row: r(sound?.parentElement),
-      play: r(document.querySelector(".config-play-all")?.parentElement),
+      above: r(sound?.parentElement?.previousElementSibling),
     };
   });
   const vRow = help.rows.find((r) => r.key === "V");
@@ -3057,7 +3063,7 @@ async function soundScreen(args) {
       row.pressed === "true" &&
       row.volumesText === "Volumes…" &&
       Math.abs(row.sound.right - cfg.playRect.right) < 1 &&
-      Math.abs(row.row.top - row.play.bottom) < 1 &&
+      Math.abs(row.row.top - row.above.bottom) < 1 &&
       row.volumes.right < row.sound.left &&
       Math.abs(
         (row.volumes.top + row.volumes.bottom) / 2 -

@@ -8762,7 +8762,8 @@ The orchestrator's choices, told to the user or within those decisions:
    side through shared content and apart where a part differs; later
    tests have no numbered circle and no question mark. Pointing at a
    route lights its whole path and lists where it differs. A click on a
-   part goes there on that route. Colours are told apart in both themes
+   part goes there on that route. The converter's stock question is not
+   quoted as the author's. Colours are told apart in both themes
    and by position, not colour alone. Tests: map model tests of item 1's
    shapes, the scenario file `branchmap`.
 3b. Too many routes at once. Past a limit of lines side by side, the
@@ -8906,7 +8907,8 @@ The orchestrator's choices, told to the user or within those decisions:
    import screen is passed. Each build keeps its speakers' own colours,
    and reports name the build a path is in. Tests: extract tests of two
    small builds.
-16. Smaller findings. A route that jumps to a label the build lacks keeps
+16. Smaller findings. The "Route:" and "Back in time" messages keep
+   the direction of a game's words in right-to-left languages. A route that jumps to a label the build lacks keeps
    its decision, ends there and is reported; a linked folder's files are
    found; `config.screen_width` and `config.screen_height` have the
    values `gui.init` sets; a translucent colour shown over a picture is

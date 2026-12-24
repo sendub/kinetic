@@ -201,6 +201,21 @@ msgctxt "config.playAll.tip"
 msgid "When on, choices pick themselves on a countdown."
 msgstr "Když je zapnuto, volby se po odpočtu vyberou samy."
 
+#. Settings: the switch under "Play all routes": going back to a choice for its next route passes over what has been read.
+msgctxt "config.skipBack"
+msgid "Skip what you have read when going back"
+msgstr "Při návratu přeskakovat přečtené"
+
+#. Settings: accessible name of the "?" after "Skip what you have read when going back".
+msgctxt "config.skipBack.about"
+msgid "About skipping what you have read when going back"
+msgstr "O přeskakování přečteného při návratu"
+
+#. Settings: the tip behind the "?" of "Skip what you have read when going back".
+msgctxt "config.skipBack.tip"
+msgid "When on, going back for a choice's next route jumps to what is different in it. When off, the route plays in full."
+msgstr "Když je zapnuto, návrat pro další cestu volby skočí rovnou na to, co je v ní jiné. Když je vypnuto, cesta se projde celá."
+
 #. Settings: the Sound row's label (games with sound).
 msgctxt "config.sound"
 msgid "Sound"
@@ -470,6 +485,40 @@ msgctxt "choice.autoPickBack"
 msgid "Back in time: “{label}” is done. Play all routes picks in {seconds} s"
 msgstr "Zpět v čase: cesta „{label}“ je hotová. Režim Projít všechny cesty vybere za {seconds} s"
 
+#. Decision screen, play-all: the countdown line the first time at a choice that later parts of the story depend on: each of its routes is read to the last of them before the next.
+#. Placeholders: {seconds}.
+msgctxt "choice.autoPickWhole"
+msgid "Later scenes depend on this choice, so each route is read whole. Play all routes picks in {seconds} s"
+msgstr "Na této volbě závisejí pozdější scény, proto se každá cesta čte celá. Režim Projít všechny cesty vybere za {seconds} s"
+
+#. Decision screen, play-all: the countdown line on coming back to such a choice: {read} of its {count} routes are read, {label} is the one taken next (game text).
+#. Placeholders: {read}, {count}, {label}, {seconds}.
+#. Plural form "one" (CLDR), chosen by {count}.
+msgctxt "choice.autoPickWholeBack#one"
+msgid "Back to this choice: {read} of {count} route read. Next: “{label}”. Play all routes picks in {seconds} s"
+msgstr "Zpět u této volby: přečteno {read} z {count} cesty. Další: „{label}“. Režim Projít všechny cesty vybere za {seconds} s"
+
+#. Decision screen, play-all: the countdown line on coming back to such a choice: {read} of its {count} routes are read, {label} is the one taken next (game text).
+#. Placeholders: {read}, {count}, {label}, {seconds}.
+#. Plural form "other" (CLDR), chosen by {count}.
+msgctxt "choice.autoPickWholeBack#few"
+msgid "Back to this choice: {read} of {count} routes read. Next: “{label}”. Play all routes picks in {seconds} s"
+msgstr "Zpět u této volby: přečteno {read} z {count} cest. Další: „{label}“. Režim Projít všechny cesty vybere za {seconds} s"
+
+#. Decision screen, play-all: the countdown line on coming back to such a choice: {read} of its {count} routes are read, {label} is the one taken next (game text).
+#. Placeholders: {read}, {count}, {label}, {seconds}.
+#. Plural form "other" (CLDR), chosen by {count}.
+msgctxt "choice.autoPickWholeBack#many"
+msgid "Back to this choice: {read} of {count} routes read. Next: “{label}”. Play all routes picks in {seconds} s"
+msgstr "Zpět u této volby: přečteno {read} z {count} cesty. Další: „{label}“. Režim Projít všechny cesty vybere za {seconds} s"
+
+#. Decision screen, play-all: the countdown line on coming back to such a choice: {read} of its {count} routes are read, {label} is the one taken next (game text).
+#. Placeholders: {read}, {count}, {label}, {seconds}.
+#. Plural form "other" (CLDR), chosen by {count}.
+msgctxt "choice.autoPickWholeBack#other"
+msgid "Back to this choice: {read} of {count} routes read. Next: “{label}”. Play all routes picks in {seconds} s"
+msgstr "Zpět u této volby: přečteno {read} z {count} cest. Další: „{label}“. Režim Projít všechny cesty vybere za {seconds} s"
+
 #. At an ending, top of the screen: everything has been seen.
 msgctxt "endcard.allSeen"
 msgid "You have seen everything."
@@ -598,6 +647,41 @@ msgstr "Zpět v čase: zkuste jinou cestu"
 msgctxt "pill.route"
 msgid "Route: {label}"
 msgstr "Cesta: {label}"
+
+#. Pill, play-all: gone back to an earlier choice for its next route; {choice} is that choice's question and {label} the route (game text, cut short), the {nth} of its {total} routes.
+#. Placeholders: {choice}, {label}, {nth}, {total}.
+msgctxt "pill.goBack"
+msgid "Back to “{choice}”: {label}, {nth} of {total}"
+msgstr "Zpět k „{choice}“: {label}, {nth} z {total}"
+
+#. Pill, play-all: the same where the choice has no question of the game's own.
+#. Placeholders: {label}, {nth}, {total}.
+msgctxt "pill.goBackUnnamed"
+msgid "Back to an earlier choice: {label}, {nth} of {total}"
+msgstr "Zpět k dřívější volbě: {label}, {nth} z {total}"
+
+#. Pill, play-all: what was read is passed, on to the next part of the story that is different in the route being read; {label} is that route (game text). Short.
+#. Placeholders: {label}.
+msgctxt "pill.nextPart"
+msgid "Next part of “{label}”"
+msgstr "Další část cesty „{label}“"
+
+#. Pill, play-all: a part of the story that depends on another choice, read as though {label} (game text) had been picked there. Short.
+#. Placeholders: {label}.
+msgctxt "pill.otherPick"
+msgid "As if you picked “{label}”"
+msgstr "Jako byste zvolili „{label}“"
+
+#. Pill, play-all: another way a scene can go, which no choice of the reader's leads to; {label} is its name (game text). Short.
+#. Placeholders: {label}.
+msgctxt "pill.otherOutcome"
+msgid "Another outcome: {label}"
+msgstr "Jiný vývoj: {label}"
+
+#. Pill, play-all: the routes gone back for are read, and the story goes on from where it was. Short.
+msgctxt "pill.goOn"
+msgid "The story goes on"
+msgstr "Příběh pokračuje"
 
 #. Pill on a video with several camera views: which view, {index} of {count}.
 #. Placeholders: {index}, {count}.

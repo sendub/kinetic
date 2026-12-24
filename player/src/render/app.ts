@@ -25,6 +25,9 @@ export const ROUTE_PILL_MS = 1600;
  */
 export const NOTICE_LONG_MS = 4000;
 
+/** The reader's next key, press or wheel notch, which some words go on. */
+const INPUTS = ["keydown", "pointerdown", "wheel"];
+
 /** The #flash pill's top edge, as a share of the window's height. */
 export const PILL_TOP = "8%";
 
@@ -45,6 +48,43 @@ export function pillTop(cardBottom: number | null): string {
   if (cardBottom === null) return PILL_TOP;
   const below = Math.ceil(cardBottom + PILL_CARD_GAP_PX);
   return `max(${PILL_TOP}, ${below}px)`;
+}
+
+/** A box on screen, in the window's pixels (a client rect). */
+export interface Box {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+}
+
+/**
+ * The `top` that keeps `pill`, standing where it usually does, off the
+ * game's text (`text`, the lines on screen): the nearest place clear of
+ * every line, under or over them, inside the window's `height`. Null when
+ * it covers none, or when no place is clear.
+ */
+export function pillClearOf(
+  pill: Box,
+  text: readonly Box[],
+  height: number,
+): number | null {
+  const tall = pill.bottom - pill.top;
+  const over = text.filter(
+    (box) =>
+      box.left < pill.right && box.right > pill.left && box.bottom > box.top,
+  );
+  const clear = (top: number): boolean =>
+    over.every((box) => box.bottom <= top || box.top >= top + tall);
+  if (clear(pill.top)) return null;
+  const places = over
+    .flatMap((box) => [
+      Math.ceil(box.bottom) + PILL_CARD_GAP_PX,
+      Math.floor(box.top) - PILL_CARD_GAP_PX - tall,
+    ])
+    .filter((top) => top >= 0 && top + tall <= height && clear(top))
+    .sort((a, b) => Math.abs(a - pill.top) - Math.abs(b - pill.top));
+  return places[0] ?? null;
 }
 
 /**
@@ -101,13 +141,25 @@ export function createPillGate(): PillGate {
  * One queued pill: its text, and whether it is a mode pill ("Skip on",
  * "Auto-forward off"…) or a notice answering the reader's own click on the
  * Esc screen ("Progress exported"), either of which may cover a choice and
- * leads its sequence. `holdMs`, when given, is how long it holds before
- * the next message shows (the queue's hold otherwise).
+ * leads its sequence.
  */
-export interface PillMessage {
+export interface PillMessage extends PillHold {
   readonly text: string;
   readonly mode: boolean;
+}
+
+/** How long a pill stays. */
+export interface PillHold {
+  /** Its hold before the next message shows (the queue's hold otherwise). */
   readonly holdMs?: number;
+  /** It goes on the reader's next key, press or wheel notch too. */
+  readonly untilInput?: boolean;
+}
+
+/** What `flashSequence` is told of its messages. */
+export interface PillOptions extends PillHold {
+  /** A mode pill, which may show over a choice (`PillGate`). */
+  readonly mode?: boolean;
 }
 
 /** The timers and the pill itself, injected so the queue is testable. */
@@ -132,7 +184,7 @@ export interface PillQueueIo {
  * waiting that long.
  */
 export interface PillQueue {
-  add(messages: readonly string[], mode: boolean, holdMs?: number): void;
+  add(messages: readonly string[], mode: boolean, hold?: PillHold): void;
   /** A choice opened: drop every queued message but the mode pills. */
   dropGated(): void;
   /** Drop every queued message (the map opened, unmount). */
@@ -178,18 +230,12 @@ export function createPillQueue(
   }
 
   return {
-    add(messages, mode, ownHoldMs) {
+    add(messages, mode, hold = {}) {
       if (batch === null) {
         batch = [];
         io.defer(start);
       }
-      for (const text of messages) {
-        batch.push(
-          ownHoldMs === undefined
-            ? { text, mode }
-            : { text, mode, holdMs: ownHoldMs },
-        );
-      }
+      for (const text of messages) batch.push({ text, mode, ...hold });
     },
     dropGated() {
       if (batch !== null) batch = batch.filter((message) => message.mode);
@@ -244,12 +290,10 @@ export interface Shell {
    * ROUTE_PILL_MS (~1.6 s, docs/plan.md Phase 18) before the next replaces
    * it; calls made in the same task join one sequence (`createPillQueue`).
    * `mode` marks a mode pill, which may show over an open choice
-   * (`PillGate`) and leads its task's sequence.
+   * (`PillGate`) and leads its task's sequence. A pill `untilInput` goes on
+   * the reader's next key too, with what is queued behind it.
    */
-  flashSequence(
-    messages: readonly string[],
-    options?: { mode?: boolean },
-  ): void;
+  flashSequence(messages: readonly string[], options?: PillOptions): void;
   /**
    * A notice answering the reader's own click on the Esc screen ("Progress
    * exported", an Import refusal, a tab that will not close): the pill,
@@ -450,12 +494,27 @@ export function mountShell({
   // the Esc screen (whose opaque ground covers the card, so the pill keeps
   // its 8% there and nothing on that screen moves), and when the window or
   // the card changes size. Reads layout only while a pill is up.
+  //
+  // Where a line of the game's text is on screen there (a text box near the
+  // top, a long line in a narrow window), the pill stands clear of it
+  // (`pillClearOf`), wherever the line changes while it is up.
   function placeFlash(): void {
     if (flashElement === null) return;
     const cardShown = !endCard.hidden && !stage.hidden;
-    flashElement.style.top = pillTop(
-      cardShown ? endCard.getBoundingClientRect().bottom : null,
+    const card = cardShown ? endCard.getBoundingClientRect() : null;
+    flashElement.style.top = pillTop(card?.bottom ?? null);
+    if (stage.hidden) return;
+    const lines = overlay.hidden ? [] : Array.from(overlay.children);
+    const top = pillClearOf(
+      flashElement.getBoundingClientRect(),
+      [
+        ...lines.map((line) => line.getBoundingClientRect()),
+        ...boxLayer.linesOnScreen(),
+        ...(card === null ? [] : [card]),
+      ],
+      view?.innerHeight ?? Number.POSITIVE_INFINITY,
     );
+    if (top !== null) flashElement.style.top = `${top}px`;
   }
   const view = doc.defaultView;
   view?.addEventListener("resize", placeFlash);
@@ -468,7 +527,7 @@ export function mountShell({
   function dismissNotice(): void {
     if (!noticeDue) return;
     noticeDue = false;
-    for (const type of ["keydown", "pointerdown", "wheel"]) {
+    for (const type of INPUTS) {
       doc.removeEventListener(type, dismissNotice, true);
     }
     applyCaptions();
@@ -477,7 +536,7 @@ export function mountShell({
   function showNotice(message: string): void {
     notice.textContent = message;
     noticeDue = true;
-    for (const type of ["keydown", "pointerdown", "wheel"]) {
+    for (const type of INPUTS) {
       doc.addEventListener(type, dismissNotice, true);
     }
     applyCaptions();
@@ -615,13 +674,27 @@ export function mountShell({
     setTimer: (fn, ms) => globalThis.setTimeout(fn, ms),
     clearTimer: (handle) =>
       globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
-    show: (message) =>
-      flash(message.text, message.holdMs ?? ROUTE_PILL_MS, message.mode),
+    show: (message) => {
+      flash(message.text, message.holdMs ?? ROUTE_PILL_MS, message.mode);
+      if (message.untilInput !== true || flashElement === null) return;
+      for (const type of INPUTS) doc.addEventListener(type, dismissFlash, true);
+    },
   });
+
+  /** The next key takes the pill, and any news queued behind it, away. */
+  function dismissFlash(event: Event): void {
+    // A key held down since before the pill is not a new one.
+    if ((event as KeyboardEvent).repeat) return;
+    pills.dropGated();
+    clearFlash();
+  }
 
   function clearFlash(): void {
     for (const timer of flashTimers) globalThis.clearTimeout(timer);
     flashTimers = [];
+    for (const type of INPUTS) {
+      doc.removeEventListener(type, dismissFlash, true);
+    }
     if (flashElement !== null) {
       flashElement.remove();
       flashElement = null;
@@ -641,8 +714,15 @@ export function mountShell({
       top: PILL_TOP,
       left: "50%",
       transform: "translateX(-50%)",
+      // As wide as its words up to the window's sides, then on a second
+      // line (left at 50%, half the window would be the most it took).
+      boxSizing: "border-box",
+      width: "max-content",
+      maxWidth: "min(92vw, 40em)",
+      textAlign: "center",
+      textWrap: "balance",
       padding: "8px 18px",
-      borderRadius: "999px",
+      borderRadius: "20px",
       // Glass over the story; index.html sets --k-pill-bg to a solid
       // chip over the Esc screen, where the pill may cross its title.
       background: "var(--k-pill-bg, rgba(10, 10, 12, 0.72))",
@@ -669,17 +749,17 @@ export function mountShell({
 
   function flashSequence(
     messages: readonly string[],
-    options: { mode?: boolean } = {},
+    { mode = false, ...hold }: PillOptions = {},
   ): void {
     // A new announcement wins over the previous sequence's queued messages
     // (they would otherwise land on top of its fresher pill); the same
     // task's announcements play one after another (`createPillQueue`).
-    pills.add(messages, options.mode === true);
+    pills.add(messages, mode, hold);
   }
 
   let statusTimer: ReturnType<typeof setTimeout> | undefined;
   function notify(message: string, options: { holdMs?: number } = {}): void {
-    pills.add([message], true, options.holdMs);
+    pills.add([message], true, options);
     // Emptied first and refilled a moment later, so the same notice twice
     // (a second Export) is read out twice.
     globalThis.clearTimeout(statusTimer);

@@ -586,8 +586,8 @@ async function escScreen({ check, open }) {
     await audit(page, check, `Esc screen at ${size}`, { least: 40 });
     const tips = await auditTips(page, cdp, check, `Esc screen at ${size}`);
     check(
-      `Esc screen at ${size}: its three "?" tips were read`,
-      tips.length === 3,
+      `Esc screen at ${size}: its four "?" tips were read`,
+      tips.length === 4,
       tips,
     );
   }

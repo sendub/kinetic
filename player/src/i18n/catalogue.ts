@@ -152,6 +152,23 @@ export function interpolate(text: string, params: MessageParams = {}): string {
 }
 
 /**
+ * `text` marked to keep its own direction inside a message (Unicode's
+ * first-strong isolate): a game's own words in a sentence of a language
+ * written the other way, or beside a number.
+ */
+export function isolated(text: string): string {
+  return `\u2068${text}\u2069`;
+}
+
+/** Every text of the plain message `key`, English and each translation. */
+export function everyWording(key: MessageKey): ReadonlySet<string> {
+  const messages = [EN, ...Object.values(LOCALES)].map(
+    (catalogue: Catalogue) => catalogue[key],
+  );
+  return new Set(messages.filter((text) => typeof text === "string"));
+}
+
+/**
  * The message `key` in the UI language with its placeholders filled. A
  * plural message picks its category from `params.count` (0 when absent);
  * a category the language's text lacks reads its `other`.

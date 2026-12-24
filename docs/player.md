@@ -412,11 +412,14 @@ a choice, Play all routes follows each of its routes to the last place
 the choice matters before going back for the next, so you read one way
 through the story whole, then the other:
 
+- The choice's screen says so: "Later scenes depend on this choice, so
+  each route is read whole."
 - The route it takes reads on past the point where the routes meet. Each
   later decision that depends on the choice takes the way that goes with
   it, and is never asked again.
 - After the last place the choice matters, its screen comes back with the
-  routes you have read ticked, and counts down to the next one.
+  routes you have read ticked, and counts down to the next one: "Back to
+  this choice: 1 of 3 routes read. Next: “<route>”."
 - That route is then read by what is different in it: its own part, then
   a jump to just before the next place that differs, and so on. What you
   have read already is passed. After the last route the story goes on.
@@ -426,6 +429,29 @@ through the story whole, then the other:
   used for that part only.
 - A choice nothing later depends on plays all its routes where it stands,
   as it always has.
+
+Each time the reading goes somewhere else by itself, a pill at the top of
+the screen says why:
+
+- "Back to “<choice>”: <route>, 2 of 3": back at a choice, its next route
+  begins. Where the choice has no question of the game's own it says
+  "Back to an earlier choice" instead.
+- "Next part of “<route>”": what you have read is passed, on to the next
+  part that differs.
+- "As if you picked “<route>”": a part that depends on another choice,
+  read as if you had picked that route there.
+- "Another outcome: <route>": a way a later scene can go that none of the
+  choice's routes leads to in turn.
+- "The story goes on": the routes gone back for are read.
+
+It stays long enough to read, longer at a slower auto-forward speed, and
+goes on your next key, click or wheel notch. It keeps clear of the
+story's line, and long questions and routes are cut short with "…". A
+reload where it stood does not show it again, nor does the wheel.
+
+To read every route from the choice on in full instead, turn off **Skip
+what you have read when going back** on the Esc screen (on by default,
+since 1.24.0). Only the pill for going back shows then.
 
 The wheel goes back over a jump the way you came, and forward again. Pick
 a route you have read already and it reads in full. You can turn Play all
@@ -665,6 +691,11 @@ in the screen's place.
   full", each an On / Off switch (Skip, above).
 - **Play all routes**, an On / Off switch. Its **?** says what turning
   it on does: "When on, choices pick themselves on a countdown."
+- **Skip what you have read when going back** (since 1.24.0), an On / Off
+  switch under it, greyed out while Play all routes is off. On, the
+  default, going back to a choice for its next route jumps to what is
+  different in it; off, the route plays in full (Play all routes, above).
+  Its **?** says so.
 - **Sound**, in a game with sound: an On / Off switch (the same setting
   as **v**) and **Volumes...** (Sound, below). A game with no sound has
   no Sound row.

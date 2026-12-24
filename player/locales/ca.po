@@ -201,6 +201,21 @@ msgctxt "config.playAll.tip"
 msgid "When on, choices pick themselves on a countdown."
 msgstr "Si està activat, cada decisió es tria sola després d’un compte enrere."
 
+#. Settings: the switch under "Play all routes": going back to a choice for its next route passes over what has been read.
+msgctxt "config.skipBack"
+msgid "Skip what you have read when going back"
+msgstr "Saltar el que ja heu llegit en tornar enrere"
+
+#. Settings: accessible name of the "?" after "Skip what you have read when going back".
+msgctxt "config.skipBack.about"
+msgid "About skipping what you have read when going back"
+msgstr "Quant a saltar el que ja heu llegit en tornar enrere"
+
+#. Settings: the tip behind the "?" of "Skip what you have read when going back".
+msgctxt "config.skipBack.tip"
+msgid "When on, going back for a choice's next route jumps to what is different in it. When off, the route plays in full."
+msgstr "Si està activat, en tornar enrere per la ruta següent d’una decisió se salta fins al que hi és diferent. Si no, la ruta es juga sencera."
+
 #. Settings: the Sound row's label (games with sound).
 msgctxt "config.sound"
 msgid "Sound"
@@ -470,6 +485,33 @@ msgctxt "choice.autoPickBack"
 msgid "Back in time: “{label}” is done. Play all routes picks in {seconds} s"
 msgstr "Enrere en el temps: «{label}» s’ha acabat. Jugar totes les rutes tria d’aquí a {seconds} s"
 
+#. Decision screen, play-all: the countdown line the first time at a choice that later parts of the story depend on: each of its routes is read to the last of them before the next.
+#. Placeholders: {seconds}.
+msgctxt "choice.autoPickWhole"
+msgid "Later scenes depend on this choice, so each route is read whole. Play all routes picks in {seconds} s"
+msgstr "Hi ha escenes posteriors que depenen d’aquesta decisió: cada ruta es llegeix sencera. Jugar totes les rutes tria d’aquí a {seconds} s"
+
+#. Decision screen, play-all: the countdown line on coming back to such a choice: {read} of its {count} routes are read, {label} is the one taken next (game text).
+#. Placeholders: {read}, {count}, {label}, {seconds}.
+#. Plural form "one" (CLDR), chosen by {count}.
+msgctxt "choice.autoPickWholeBack#one"
+msgid "Back to this choice: {read} of {count} route read. Next: “{label}”. Play all routes picks in {seconds} s"
+msgstr "De nou en aquesta decisió: {read} de {count} ruta llegida. Següent: «{label}». Jugar totes les rutes tria d’aquí a {seconds} s"
+
+#. Decision screen, play-all: the countdown line on coming back to such a choice: {read} of its {count} routes are read, {label} is the one taken next (game text).
+#. Placeholders: {read}, {count}, {label}, {seconds}.
+#. Plural form "other" (CLDR), chosen by {count}.
+msgctxt "choice.autoPickWholeBack#many"
+msgid "Back to this choice: {read} of {count} routes read. Next: “{label}”. Play all routes picks in {seconds} s"
+msgstr "De nou en aquesta decisió: {read} de {count} de rutes llegides. Següent: «{label}». Jugar totes les rutes tria d’aquí a {seconds} s"
+
+#. Decision screen, play-all: the countdown line on coming back to such a choice: {read} of its {count} routes are read, {label} is the one taken next (game text).
+#. Placeholders: {read}, {count}, {label}, {seconds}.
+#. Plural form "other" (CLDR), chosen by {count}.
+msgctxt "choice.autoPickWholeBack#other"
+msgid "Back to this choice: {read} of {count} routes read. Next: “{label}”. Play all routes picks in {seconds} s"
+msgstr "De nou en aquesta decisió: {read} de {count} rutes llegides. Següent: «{label}». Jugar totes les rutes tria d’aquí a {seconds} s"
+
 #. At an ending, top of the screen: everything has been seen.
 msgctxt "endcard.allSeen"
 msgid "You have seen everything."
@@ -584,6 +626,41 @@ msgstr "Enrere per provar una altra ruta"
 msgctxt "pill.route"
 msgid "Route: {label}"
 msgstr "Ruta: {label}"
+
+#. Pill, play-all: gone back to an earlier choice for its next route; {choice} is that choice's question and {label} the route (game text, cut short), the {nth} of its {total} routes.
+#. Placeholders: {choice}, {label}, {nth}, {total}.
+msgctxt "pill.goBack"
+msgid "Back to “{choice}”: {label}, {nth} of {total}"
+msgstr "Enrere a «{choice}»: {label}, {nth} de {total}"
+
+#. Pill, play-all: the same where the choice has no question of the game's own.
+#. Placeholders: {label}, {nth}, {total}.
+msgctxt "pill.goBackUnnamed"
+msgid "Back to an earlier choice: {label}, {nth} of {total}"
+msgstr "Enrere a una decisió anterior: {label}, {nth} de {total}"
+
+#. Pill, play-all: what was read is passed, on to the next part of the story that is different in the route being read; {label} is that route (game text). Short.
+#. Placeholders: {label}.
+msgctxt "pill.nextPart"
+msgid "Next part of “{label}”"
+msgstr "Part següent de «{label}»"
+
+#. Pill, play-all: a part of the story that depends on another choice, read as though {label} (game text) had been picked there. Short.
+#. Placeholders: {label}.
+msgctxt "pill.otherPick"
+msgid "As if you picked “{label}”"
+msgstr "Com si haguéssiu triat «{label}»"
+
+#. Pill, play-all: another way a scene can go, which no choice of the reader's leads to; {label} is its name (game text). Short.
+#. Placeholders: {label}.
+msgctxt "pill.otherOutcome"
+msgid "Another outcome: {label}"
+msgstr "Un altre desenllaç: {label}"
+
+#. Pill, play-all: the routes gone back for are read, and the story goes on from where it was. Short.
+msgctxt "pill.goOn"
+msgid "The story goes on"
+msgstr "La història continua"
 
 #. Pill on a video with several camera views: which view, {index} of {count}.
 #. Placeholders: {index}, {count}.

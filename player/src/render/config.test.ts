@@ -352,6 +352,7 @@ describe("the panel layout: the skip settings read as options of Tab", () => {
       `  Skip unseen content too`,
       `  Play videos in full`,
       "Play all routes",
+      "Skip what you have read when going back",
       `# Progress · saved automatically`,
       "  Export progress",
       "  Import progress",
@@ -379,7 +380,7 @@ describe("the panel layout: the skip settings read as options of Tab", () => {
         `  Skip unseen content too`,
         `  Play videos in full`,
       ],
-      ["Play all routes"],
+      ["Play all routes", "Skip what you have read when going back"],
       [
         `# Progress · saved automatically`,
         "  Export progress",
@@ -419,6 +420,47 @@ describe("the panel layout: the skip settings read as options of Tab", () => {
       "When on, choices pick themselves on a countdown.",
     );
     expect(walk(root).some((el) => el.className === "config-note")).toBe(false);
+  });
+
+  it("has the going-back switch under Play all routes, on by default, its ? saying what On and Off do", () => {
+    const { root, changes } = mount(defaults);
+    const row = byAction(root, "skip-back").parent;
+    const group = byAction(root, "play-all").parent?.parent;
+    expect(group?.children.map((el) => words(el.children[0]))).toEqual([
+      "Play all routes",
+      "Skip what you have read when going back",
+    ]);
+    expect(group?.children[1]).toBe(row);
+    const toggle = byAction(root, "skip-back");
+    expect(toggle.textContent).toBe("On");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    const tip = byAction(root, "tip-skip-back");
+    expect(tip.getAttribute("aria-label")).toBe(
+      "About skipping what you have read when going back",
+    );
+    const body = walk(root).find(
+      (el) => el.id === tip.getAttribute("aria-describedby"),
+    );
+    expect(body?.textContent).toBe(
+      "When on, going back for a choice's next route jumps to what is different in it. When off, the route plays in full.",
+    );
+    toggle.fire("click");
+    expect(changes[0]).toEqual({ ...defaults, skipReadGoingBack: false });
+    expect(toggle.textContent).toBe("Off");
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("greys the going-back switch out while Play all routes is off, keeping its state", () => {
+    const { root, changes } = mount({ ...defaults, playAllRoutes: false });
+    const toggle = byAction(root, "skip-back");
+    expect(toggle.getAttribute("disabled")).toBe("");
+    expect(toggle.getAttribute("aria-disabled")).toBe("true");
+    expect(toggle.textContent).toBe("On");
+    toggle.fire("click");
+    expect(changes).toEqual([]);
+    byAction(root, "play-all").fire("click");
+    expect(toggle.getAttribute("disabled")).toBeNull();
+    expect(toggle.getAttribute("aria-disabled")).toBeNull();
   });
 
   it("heads Progress with 'Progress · saved automatically', the rest of the note behind its ?", () => {
@@ -798,7 +840,7 @@ describe("the Sound row (docs/plan.md Phase 47 item 7)", () => {
         `  Skip unseen content too`,
         `  Play videos in full`,
       ],
-      ["Play all routes", "Sound"],
+      ["Play all routes", "Skip what you have read when going back", "Sound"],
       [
         `# Progress · saved automatically`,
         "  Export progress",
@@ -839,12 +881,23 @@ describe("the Sound row (docs/plan.md Phase 47 item 7)", () => {
       );
     overlay.setSound(false);
     expect(hasSound()).toBe(false);
-    expect(groupLines(root)[2]).toEqual(["Play all routes"]);
+    expect(groupLines(root)[2]).toEqual([
+      "Play all routes",
+      "Skip what you have read when going back",
+    ]);
     overlay.setSound(false);
     overlay.setSound(true);
-    expect(groupLines(root)[2]).toEqual(["Play all routes", "Sound"]);
+    expect(groupLines(root)[2]).toEqual([
+      "Play all routes",
+      "Skip what you have read when going back",
+      "Sound",
+    ]);
     overlay.setSound(true);
-    expect(groupLines(root)[2]).toEqual(["Play all routes", "Sound"]);
+    expect(groupLines(root)[2]).toEqual([
+      "Play all routes",
+      "Skip what you have read when going back",
+      "Sound",
+    ]);
     // A game with no sound row has none to bring.
     const silent = mount(defaults);
     silent.overlay.setSound(true);
@@ -887,7 +940,11 @@ describe("the Esc screen has no Spoken lines row (Phase 52 item 10)", () => {
     expect(
       walk(root).some((el) => el.className.includes("config-spoken")),
     ).toBe(false);
-    expect(groupLines(root)[2]).toEqual(["Play all routes", "Sound"]);
+    expect(groupLines(root)[2]).toEqual([
+      "Play all routes",
+      "Skip what you have read when going back",
+      "Sound",
+    ]);
   });
 });
 
