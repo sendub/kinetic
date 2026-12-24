@@ -122,3 +122,35 @@ threshold ([accumulated-values.md](accumulated-values.md)).
 Steps 1 to 3 may be one phase; 4 to 6 later phases. The hand-converted
 game needs steps 1, 3, 4 and its hints file, and its curation stays the
 user's ([hand-converted-case.md](hand-converted-case.md)).
+
+## What Phase 68 built
+
+The phase took approach A, static analysis, with the unfolded story of
+format 1. The order the stages run in is in
+[docs/extracting.md](../extracting.md), "Free-roam games".
+
+1. **Source coverage report**: built
+   ([docs/extracting.md](../extracting.md), "Coverage of the script").
+2. **Literal screen hubs**: built, with choices drawn as a screen
+   ([docs/extracting.md](../extracting.md), "Screen hubs").
+3. **The simulation**, the scene model, the variable classes and the
+   hints file: built ([docs/extracting.md](../extracting.md), "The scene
+   model", "The simulation by story day" and "Free-roam games: the hints
+   file").
+4. **Framework adapters**: one, for the run-time hook engine, used only
+   when the hints file asks for it
+   ([docs/extracting.md](../extracting.md), "Free-roam games: the
+   run-time hook engine"). Event objects and rooms from data files have
+   no adapter. Their scenes are found by following the label names
+   through the game's code, and each is walked once after the story, not
+   in the order the game would play it
+   ([docs/extracting.md](../extracting.md), "Free-roam games: labels
+   handed to the game's code").
+5. **Switches and versions**: built
+   ([docs/extracting.md](../extracting.md), "Decisions in the unfolded
+   story").
+6. **Recording**: not built. docs/future.md, "Recording the games static
+   reading cannot order", has what the phase measured about it.
+
+Not built either: formats 2 and 3, a hub in the format and story state in
+the player.

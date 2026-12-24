@@ -19,540 +19,181 @@ something more of an author.
 
 ## 1.23.0-dev
 
-New in the converter (re-convert to take them up; a folder made by an
-older converter is unchanged):
+Free-roam games, where the reader picks places on a map, on many days,
+can now convert to one story in the order a reader plays it. Before, the
+scenes behind a map's buttons were read one after another whatever their
+tests, or not reached at all. Where the converter can read a world's
+tests, it plays the world for the reader: each scene with something new
+comes once, when its gate opens; waiting, grind, refusals and empty
+visits are left out and reported; and what the reader decides is a
+decision, with the later scenes that depend on it following it.
 
-- Settings are read as the story runs them. A content toggle (a
-  `persistent` field an options screen sets, such as `persistent.gore`,
-  perhaps also set by the game's own "show everything?" menu) takes all
-  content on, or the value a new `--hints FILE` gives (`{"settings":
-  {"persistent.gore": false}}`); that menu is read as its content-on
-  choice, the chains, menu choices and menus on the toggle as it sets
-  them, and what it never shows is dropped as `setting`.
-  `renpy.variant(...)` reads as a desktop build, a patron edition's flag
-  nothing in the scripts sets reads as the fullest edition, and a menu
-  option marked `(disabled)` is never taken. A gallery's copy of a scene
-  (a label a gallery's screen, or its list of scenes, names, whose lines
-  the story already tells), and a label only a gallery's `Replay`
-  reaches, is dropped as `gallery copy` instead of unreached, and `label
-  after_load` as `save migration`. A gallery's buttons are told by their
-  `Replay` action and the scene they copy, not by the screen's or
-  label's name: a story screen named `gallery` is read as any other, and
-  a screen a gallery's copy shows is no hub (docs/extracting.md,
-  "Settings, galleries and save migration").
-- Episodes converted together carry what an earlier one sets into the
-  next, and a later episode's question about an earlier choice ("Did
-  you help her?") follows that decision when the hints file maps it
-  (`entry.follows`). An episode converted alone takes its starting
-  state and its questionnaire's answers from the hints file
-  (`entry.state`, `entry.answers`) (docs/extracting.md, "Several
-  episodes, one game").
-- **The hints file** (`kinetic extract --hints FILE`) fixes what the
-  converter guesses wrong in a free-roam or episodic game, each key
-  where the converter decides it: a variable's class (`classes`),
-  chains played one at a time or a scene held back until another
-  (`interleave`), a scene it left out kept after the round its gate
-  first holds in, or one it played dropped (`scenes`), a roll's or
-  minigame's outcome (`outcomes`), the prompt and labels of a decision
-  it made itself (`decisions`), versions of a global switch left out
-  (`versions`), the framework adapter (`adapter`), a menu whose choices
-  show no different pictures read as its first (`branchRule`, opt-in),
-  and which earlier build a later one goes on from (`entry.from`). A
-  later question can follow an earlier `if` chain's decision too
-  (`entry.follows`). Each name is checked before the run: an unknown
-  key, scene, variable, version or adapter stops it, named (exit 2),
-  and no key gives a full scene order. The build ledger's `hints` and
-  `settings` records, and `kinetic report`, say what each hint did and
-  how many lines each setting hid (docs/extracting.md, "Free-roam
-  games: the hints file").
-- A game on its own run-time hook engine (rooms of objects, scenes
-  registered on them at run time with `add_hook` and
-  `autorun_to_object`, one click loop) can be read by a new `hooks`
-  adapter, which the hints file's `"adapter": "hooks"` asks for: its
-  world plays in no game yet, so without that the engine is found and
-  not used (the build ledger says so) and the build converts as fast as
-  before. With it, each registered label is a scene of
-  a world played by story day, the engine's day and part of the day the
-  clock, removals and replacements clear what they name, a clock
-  function's dawn hooks play as the night passes, a store loaded from a
-  JSON data file registers what it holds, and the story ends where
-  nothing is left to play. A world the converter cannot play is read
-  again as the scripts are written. The build ledger's `adapter` record
-  says what was read (docs/extracting.md, "Free-roam games: the
-  run-time hook engine").
-  The scene model no longer slows down on a scene entered by thousands
-  of ways (a large build's model took over half an hour, now seconds).
-  The hook engine's worlds now lay out where they were kept before: a
-  flag a scene's menu sets is offered, a menu whose choice calls a label
-  that changes nothing the world follows is read as written, a menu
-  whose choices call the clock or return (a bed's "sleep" or "not yet")
-  is the simulation's pick, a scene the converter cannot read is left
-  out (the world's record lists it as `leftOut`) rather than keeping the
-  whole world, a way in the story never reaches is left aside, a value
-  the ways in bring several ways takes its `default` (`entryGuesses`),
-  and a test of the engine's bookkeeping the
-  converter cannot tell is taken as failing (`testsTakenAsFailing`).
-  A clock kept as a label is followed with the parameters its tests
-  read and a Python helper that names the part of the day from its
-  index.
-  A world laid out is kept only where it places about the lines the
-  scripts read as written place (the ledger's `linesPlacedOrDropped`
-  and `linesPlacedAsWritten`); short of them, the build is read as
-  written.
-  Wrappers taking `*args` and `**kwargs`, a wrapper registering on an
-  object named from the day (`"day_" + str(day)`) and the runner call
-  that fires it, and a registration's gate function (`func=`) are read;
-  of the scenes ready, the ones the clock lets play soonest go first.
-  `tools/hub_yardstick.py` counts the games whose hook engine it found
-  and did not use.
-- A game whose say statement is its own and looks each line up in a
-  JSON dictionary of languages (the script written in one language, the
-  game showing the player's, English by default) converts in the
-  game's words: the converter reads the game's code (running none of
-  it) and takes each line, choice, speaker's name and looked-up value
-  from the dictionary's English column, or the game's language when it
-  has no English; the other columns become the game's translations
-  (`--language-map None=TAG` names the script's own). The summary's
-  `text dictionary` line and the build ledger's `textDictionary` say
-  what was read (docs/extracting.md, "A say statement that looks lines
-  up in a dictionary").
-- A game's own statements for its pictures, waits, music, sounds and
-  videos (`slide 3 d`, `wait`, `tune stop`) are read from their
-  definitions instead of reported: the converter works out from the
-  game's code which file a statement shows or plays, the transition its
-  code names, a wait for a click or a hold, and a statement made of
-  others (a fade to black that stops the music); one it cannot read
-  stays reported with why. The statement hook is asked first and gains
-  `stop`, `pause` and `video` events for the statements reading cannot
-  map. The summary's line and the ledger's `statementReadings` count
-  them (docs/extracting.md, "Creator-defined statements read from their
-  definitions").
-- Rolls, random pools and minigames come out as the outcome that moves
-  the story on. A roll or a minigame whose losing outcome plays it
-  again (a dice roll before a guard, an exam started over at a wrong
-  answer, a bar stopped in the middle) keeps its winning arm; its
-  losing lines are dropped as `losing outcome` and the chain reported
-  (`minigame: losing outcome dropped ...`), and a free-roam world whose
-  scene shows such a minigame plays. A test that draws
-  (`renpy.random.randint(1, 2) == 1`), not converted before, holds: a
-  picture drawn from two shows the first, an encounter happens on the
-  first visit it can; a draw never keeps a scene from the reader (one
-  before `return` skipping a dream fails). A random pool or shuffle bag
-  a world draws from by day plays each member once, one per day, and a
-  random value shown in text (`[song]`) takes its first
-  (docs/extracting.md, "Rolls, pools and minigames").
-- The values the story brings to a free-roam world's ways in are worked
-  out on large stories too. Before, a story of many thousands of
-  statements whose labels are called from many places ran that work
-  past its budget, and each world it reaches was kept as before (`...
-  is not known at the way in at ..., which the story's flow does not
-  reach`). Now such a world goes on to be read; it may still be kept
-  for a later reason, which the build ledger's `hubs` names (often
-  `where the story brings no one value of it`: the value depends on
-  another world the story passes first, itself kept). The hub stage is
-  faster on most large games (docs/extracting.md, "Where the story
-  comes to the world").
-- Decisions a re-conversion with 1.23.0-dev's screen reading had turned
-  into lines are decisions again: a menu whose choice calls a label read
-  before with an argument of its own (an award by number), and the
-  cross-linked menus of a later part that a part's "next part?" screen
-  or a chapter select at the start leads into (docs/extracting.md,
-  "Cross-linked menus"). So is a menu whose choice comes back to the
-  map the scene came from (`call screen kitchen` of an `init 1
-  screen`): before, the walk read the map's labels first and kept the
-  menu as lines (`choice N rejoins content read at ...`)
-  (docs/extracting.md, "Screen hubs"). And an `if` chain at the end of
-  an arm of a chain whose arms meet at the next place's label, one arm
-  going there by `jump`, is a decision again (it was read as lines,
-  `its own join has no item of its own while the story goes on`).
-- A looping menu goes on once used up. A menu whose choices each jump
-  back to it and are each gone once taken, by the menu's `set` line
-  (`menu talk:` then `set asked`) or by a test the choice's own block
-  makes false (`"Ask about the mill" if not asked_mill:` with `$
-  asked_mill = True`), goes on to the statement after it once no choice
-  is left, as Ren'Py does. Before, the story ended at the menu and
-  everything after it was unreached. Now the menu is a choice the reader
-  comes back to until every route is read, and the story goes on past
-  it; its `branchDetection` note says so. Choices that come back with
-  nothing used up still stop the story there, as in Ren'Py, where they
-  are offered for ever, and a menu behind an `if` on what it uses up,
-  left by that `if`'s `else`, reads as before (docs/extracting.md, "The
-  walk follows labels").
-- A mod's `config.label_overrides` is followed. A `jump`, `call`,
-  `renpy.jump` or screen button naming a label the mapping holds plays
-  the label it names instead, looked up once as Ren'Py does, so a mod
-  wrapping a scene plays its own label and then the scene. Before, the
-  walk played the labels the mod replaces and never its own. A label the
-  mapping replaces is dropped as `dead code`, and the build ledger's
-  `labelOverrides` lists each entry with the jumps and calls it
-  redirected (docs/extracting.md, "The walk follows labels").
-- A label named only by a screen or a list of strings is a gallery copy
-  only while the story reaches a label it copies; one whose originals
-  the walk never reaches is a scene, its lines unreached rather than
-  dropped, so the coverage shows where the story stops short. A label
-  written inside a scene's block, where a replay starts, is part of that
-  scene, not a copy (docs/extracting.md, "Settings, galleries and save
-  migration").
-- Computed jumps and calls play their labels in the script's own order
-  where the script gives one. A story kept as a list of days (`{"label":
-  "arrival_day"}` entries, each called in turn with `renpy.call(lbl)`)
-  is read day by day in the list's order, and `renpy.jump("part_{}"
-  .format(n))`, not followed before, goes to the label each value of `n`
-  makes, a counter's in counting order, so chapters follow one another.
-  A label a main menu's button starts the story at (`Start("story_mode")`)
-  is walked after the story when the story does not reach it; before,
-  what only it leads to was unreached. The build ledger's `walk` lists
-  such labels as `startWays` (docs/extracting.md, "The walk follows
-  labels").
-- The scenes a free-roam game starts from its own code are read. Such a
-  game keeps its scenes' labels in event objects (`Event("pier",
-  label="tide_scene")`), in places a map's buttons loop over, in rooms
-  filled as the story goes, in a quest framework's `label=`, in a move
-  action (`MoveTo("library")`), in names joined from parts or in a JSON
-  or `.ini` file, and one line of its Python jumps to whichever is due.
-  Before, nothing led to those scenes, and all their lines were
-  unreached. Now each is walked once after the story, when the scene or
-  the object that brings it on has been read. So is a scene that a map
-  or room screen's `Call ("x")` button visits. The build ledger's `walk`
-  lists them as `handedLabels` (docs/extracting.md, "Free-roam games:
-  labels handed to the game's code").
-- A menu shown with a door button (`show screen
-  door_button("open_door")`, then the menu), one of whose choices opens
-  the same door, is a decision again, and so are the menus written in
-  its choices. Before, the walk read the door's scene first, before the
-  menu, and kept the menus as lines (`choice 1 ("One moment") rejoins
-  content read at ...`). A `show screen` does not wait, so the story
-  past it is read first and the scenes its buttons lead to after
-  (docs/extracting.md, "Screens").
-- More free-roam worlds play: a world whose way out comes to another
-  world's screen (a second shift's floor after the first's); a world
-  played by story day whose scene's menu cuts the scene short, jumping
-  to the scene's last part, which is now a decision; a world whose
-  scenes test a value only the story outside it changes (a gallery
-  replay's flag); and a map's `if` chain that only sets a flag once
-  every place is done. A way out of a world that comes to a menu
-  asking again no longer stops the conversion (docs/extracting.md,
-  "Screen hubs" and "The simulation by story day").
-- A free-roam world played by story day whose scene has a menu with a
-  choice that jumps out of the world plays. Before, the world was kept
-  as before (`the menu at ... jumps, calls or returns from a choice`)
-  and its scenes read one after another. Now the menu is a decision:
-  the leaving choice's route goes on where it jumps, the others go on
-  in the world. A menu whose staying choices go on in the world two
-  ways is a loop the reader drives and keeps the world, with that
-  reason. A world reading a meter many picks move (more than six
-  values) is played once per range its tests tell apart, and versions
-  on a number are worded as a range (`trust 2 or more`, `trust under
-  2`, not `trust 2 or 3`). A counter brought with several values that
-  no test tells apart no longer keeps a world. A kept reason for a
-  value the converter cannot tell names its class (`(roll: random)`)
-  (docs/extracting.md, "The simulation by story day").
-- More free-roam screens are read as games write them. A screen's
-  buttons made by a `for` loop over a list the scripts write out and
-  never change (`define places = [...]`, a screen's own `default`,
-  `range(N)`, an `if not eval(test): continue` over a test the list
-  holds) are read once per item; a `Function` that only plays a sound
-  or shows a notification (Ren'Py's own, or a function of the game's
-  that does nothing more), `Null`, and a hotspot written with no space
-  before its area or action are passed over or read as Ren'Py reads
-  them. Before, each kept its world as before (`buttons made in a for
-  loop at ...`, `an action the converter does not read (...)`). A
-  world whose scene's menu leaves it for a label that reads the
-  world's values keeps that copy; before, it was kept (`its layout
-  leads to label HUB~N, which it does not write`). Re-convert and read
-  the worlds the build ledger's `hubs` now lays out (docs/extracting.md,
-  "Screen hubs").
-- A menu lost to a loop a screen's timer ends is a decision. A scene
-  shows a countdown whose `timer` action jumps to a label when the time
-  runs out (`Jump("x")`, beside `Hide(...)` or inside `If(...)`), and a
-  choice that stays reads a label that loops back into itself until the
-  timer ends it. Before, that choice rejoined content it read, the menu
-  stayed linear and the reader read every choice's lines in a row. Now
-  the loop is read once and goes on where the timer jumps, so the
-  staying route meets the others there. The route's `branchDetection`
-  note names the loop and the timer; the build ledger's `timerLoops`
-  and `kinetic report` (`timerLoops` with `--json`) list each such loop
-  with the screen's `timer` and `text` lines, which are not converted.
-  A timer that only hides its screen, and a loop with no such screen
-  shown, convert as before (docs/extracting.md, "Loops a screen's timer
-  ends").
-- A timed choice's time-out is one more route. A scene sets the label
-  to go to (`$ timer_jump = "too_slow"`), shows a countdown whose
-  `timer` jumps there when the time runs out (`Jump(timer_jump)` or
-  `Jump("too_slow")`, in the screen or one it includes with `use`) and
-  opens a menu. Before, the reader was never offered the label a reader
-  who lets the time run out reads. Now the menu gains a last route,
-  labelled `(Let the time run out)` in the converter's words (each
-  language file in its language's), its content that label's. A
-  `Jump` of a variable reads its value where the screen is shown, and
-  of the screen's parameter the `show screen` statement's argument;
-  with no one literal value there the time-out is reported and not
-  converted. A quick-time event's menu of one choice, read as
-  narration before, becomes a decision of that choice and the
-  time-out. The same holds for a menu shown on its own timed choice
-  screen (`menu (screen="timed_choice", t=2, r="too_slow"):`, the
-  label one of its arguments), where a choice's argument naming a
-  label the screen's buttons jump to (`"Dodge" (label="dodged"):`)
-  sends that choice there, and for a choice made on a screen (`call
-  screen` and a chain on `_return`) whose screen has the timer or
-  that a countdown runs over. A `call screen` of a countdown with no
-  action but its timer waits for the time to run out: the walk goes
-  to the timer's label, not on past the statement (reported). A
-  countdown hidden before the menu opens, a label a choice already
-  goes to, or a time-out that would leave the menu linear (reported)
-  adds none. The route's `branchDetection` note names the screen,
-  timer and label; the build ledger's `timedChoices` and `kinetic
-  report` (`timedChoices` with `--json`) list each such menu, a screen
-  choice's time-out route also in `screenChoices` (`labelFrom`
-  `timeout`) (docs/extracting.md, "A timed choice's time-out").
-- `_in_replay` is read as it is in the story, where only a gallery's
-  replay sets it. A scene a gallery replays often restores an earlier
-  choice when it does (`if _in_replay: $ pick = persistent.pick`).
-  Before, that made `pick` state the converter could not read, so a
-  later chain on it became a decision the reader picked ("pick is yes",
-  "pick is no", "Otherwise"), and an `if not _in_replay:` block was
-  skipped with its lines. Now an `if _in_replay:` block is left out, so
-  the chain follows the menu that set `pick`; an `if not _in_replay:`
-  block, or the `else` after `if _in_replay:`, is read in line; a test
-  joined with others keeps the rest (`if _in_replay or met:` is `if
-  met:`), and a menu choice `if not _in_replay` is a plain choice. The
-  ledger's `report` says what was left out or read in line
-  (docs/extracting.md, "Conditions").
-- A `pass` in a label, an `if` arm or a menu's choice block is passed
-  over quietly, as an empty block is. Before, each one was reported
-  `unrecognized statement: pass` in the build ledger, though nothing
-  was lost (docs/extracting.md, "The walk follows labels").
-- `getattr(persistent, "name", default)` is read. A game keeps the
-  reader's name in persistent data and reads it back later (`$ hero =
-  getattr(persistent, "hero", _("Anonymous"))`). Before, every `[hero]`
-  after that line stayed as written. Now the line gives the persistent
-  field's value where the converter knows it, else the default where
-  nothing has set the field yet (a first playthrough, or a later
-  episode converted alone), for fields and conditions alike: a chain on
-  `hero` reads the line as that value, and a test of the `getattr`
-  itself is read as a test of `persistent.hero`. With no default, or
-  where the field is set on only some of the ways to the line, the
-  field stays as written and is reported, as before (docs/extracting.md,
-  "Variables in text").
-- A field filled from a text marked for translation is translated in
-  each language. A game sets a default name with `$ hero =
-  _("Anonymous")` (or a `default`, or the default of a
-  `getattr(persistent, ...)`) and translates it in a `translate LANG
-  strings` block (`old "Anonymous"`, `new "Anonyme"`). Before, each language file showed the
-  main language's value inside its translated line: "Bonjour,
-  Anonymous." Now it shows the language's own translation of the
-  value, "Bonjour, Anonyme.", as a menu choice's text is translated;
-  with no translation of the value, the text as written. The main
-  language, and a value with no `_()`, show as before, and a PO export
-  carries the filled translated lines (docs/extracting.md, "Variables
-  in text").
-- Every say line of the scripts is accounted for. Before, the summary
-  counted the lines of labels the walk never reached, and nothing said
-  where any other line went: into an item, left out on purpose, or
-  lost in a block the converter does not read. Now each say line, in
-  every script the run reads (archived and compiled-only ones too), is
-  placed (the ids of the items, or the decision whose prompt it is,
-  that show it), dropped (by kind: `dead code`, after a `jump` or in an
-  `if` arm no value takes, or a `gallery copy`, an arm only a gallery's
-  replay takes) or unreached (the label it is in and why the walk
-  stopped short: a `screen action`, a `computed name`, an `object`, a
-  `loop with no literal entry`, `nothing jumps to it`, an `entry label`,
-  a `block not read`, with the label a reason comes from). The summary
-  prints the counts per class and reason, the build ledger's `coverage`
-  holds them with the lines, and `kinetic report` prints them with the
-  labels holding the most unreached lines (`scriptCoverage` with
-  `--json`) (docs/extracting.md, "Coverage of the script").
-- A screen the story comes back to is laid out as story. A game shows
-  a map, a room or a fight's controls (`call screen`, or `show screen`
-  and a pause) whose buttons jump, call or return to scenes, offered
-  under `if`, `showif` or `sensitive` tests and setting values with
-  `SetVariable`, and the scenes come back to the screen. Before, the
-  walk read every button's scene one after another, refusals and empty
-  visits included, and a line tested on what was already seen read
-  every branch. Now the converter reads the screen for the reader,
-  state by state: a set of places to visit in any order before an exit
-  opens becomes rounds of pure choices (every route read, in the
-  reader's order, then the story goes on), or one order when the
-  scenes depend on the order; any other screen becomes one decision per
-  state, states that play the same thing laid out once, and a later
-  line about what the reader picked plays as their path gives it. A
-  visit that moves nothing on is no route: its lines are dropped as a
-  `refusal`, a `repeat` or an `empty visit`, and a line another order
-  would give as `other order`. A screen `timer` that jumps to a label
-  adds the time-out route. The build ledger's `hubs` says how each hub
-  was laid out, or why it was kept as before (docs/extracting.md,
-  "Screen hubs").
-- A choice drawn as a screen is a decision. A game shows a screen (`call
-  screen`, or `show screen` and a pause) whose buttons each jump to a
-  scene and never come back, often two pictures to click. Before, the
-  reader read every button's scene one after another, and a screen
-  writing `Jump ("x")` (a space before the bracket) was not read at all.
-  Now the screen is one decision in its place, its prompt the line said
-  before it, each route going on at its button's label until the routes
-  meet. A choice screen shown inside an `if` arm or a menu choice is laid
-  out where it stands too, a decision inside the route that shows it;
-  before, its buttons' scenes were read one after another there. A value
-  a button sets that a later line tests plays as the
-  reader picked; a `Call` of a label that jumps away is a route as a
-  `Jump` is. A choice or hub whose actions are written with a space
-  before the bracket (`Jump ("x")`) is laid out too; a screen so written
-  that the converter cannot lay out stays unread, as before. A gallery's
-  buttons (a screen named for a gallery or a replay, a label named for a
-  replay) are not followed, as route or otherwise, so its replays of
-  scenes stay out of the story. A screen hub the story enters from more
-  than one place is laid out once per state its ways in carry, when each
-  way in sets the hub's values again; before, it was kept as before. The
-  build ledger's `hubs` marks a choice `"choice": true` (layout
-  `choice`) and counts each hub's `entries` (docs/extracting.md, "Screen
-  choices and hubs entered more than once").
-- The converter reads a game the reader roams into a model, for an
-  agent to check before the story is laid out from it. A game whose
-  map, day or place labels the story comes back to is read as scenes,
-  each with the ways in (the tests that open it, the values set on the
-  way), the values it changes and where it goes next. A dispatcher, a
-  label that tests the day and the time of day and jumps to the scene
-  for them, is read as the scenes' gates. A `jump expression`, a `call
-  expression` or a `renpy.jump` of a built name is resolved over the
-  values its variables take, and a condition kept as a string and run
-  through `eval` is read as that condition. Each variable is given a
-  class (`clock`, `progress`, `resource`, `disposition`, `switch`,
-  `random`, `setting`, `cosmetic`) and the reason. The build ledger's
-  `scenes` holds the model and the summary prints a `scene model:` line;
-  no item changes yet (docs/extracting.md, "The scene model").
-- A game whose scenes run on by story day is played as a reader plays
-  it. A screen hub whose places hold the next scene of each
-  character's story, a pier visited once a day, a diner paying per
-  shift, and a label the story comes back to that jumps to the day's
-  scene, are played from the story's way in: each scene that shows
-  something new plays once, chains interleave, waits (the next time
-  slot, a day of the week, a delay) are passed by moving the clock,
-  grind is passed but for the shifts with new lines, and the hub's
-  ways out end the run as one decision. Before, such a hub was kept
-  and the walk read its buttons' scenes one after another whatever
-  their tests, or the scenes a computed jump reached were unreached.
-  Visits that show nothing new are dropped as `repeat`, `refusal` or
-  `empty visit`; a scene no state opens is unreached as `gate never
-  held`, with its gate. The build ledger's `hubs` record has layout
-  `days` and a `simulation` record (scenes played, clock moves, visits
-  passed), a dispatcher's `"dispatcher": true`, and the summary prints
-  a `story days:` line (docs/extracting.md, "The simulation by story
-  day").
-- Such a game is played from where the story comes to its world, and
-  a world of several screens is played as one. A loop the story enters
-  at another label (a `morning` label that jumps on to the map, a
-  dispatcher's `new_day`), a loop that holds `label start`, a way in
-  from an arm of an `if` chain the walk does not convert, and the map
-  first shown at the prologue's end are each a way in; rooms a hall's
-  buttons lead to, the map shown again at each scene's end and a day
-  map and a night map in the arms of an `if` on the time of day are the
-  world's places, a visit that only goes from one to another passed as
-  `move`. Before, each such hub was kept and its buttons' scenes read
-  one after another (`nothing outside it leads into it`, `its screen is
-  shown inside an if arm or a menu choice`, `a screen's button or an if
-  arm's jump leads into it`). The hub record lists the other screens
-  under `sites` and the ways in not at its label under `entersAt`
-  (docs/extracting.md, "Where the story comes to the world").
-- Such a world entered at several points of the story plays each from
-  the values the story brings there. A value the world reads and
-  changes is the one the earlier story left at each way in, worked out
-  along the story from `label start` (a menu's choices, the arms of an
-  `if` its tests allow, calls and their returns), where before it had
-  to be set again by a `$` line just before every way in and the world
-  was kept (`it is entered from 2 places, and met, which it reads, is
-  not set again before each`). A way in where the story brings no one
-  value (the reader picked it), or that the story's flow does not reach
-  as the converter reads it, still keeps the world, now saying so (`is
-  not known at the way in at ...`). A computed `jump expression`
-  into the world whose name those values give is a way in too, and the
-  scenes of a world played by story day are no longer read again as the
-  candidates of an unrelated computed jump (docs/extracting.md, "Where
-  the story comes to the world").
-- Such a world that reads what the reader picked before it is played
-  once per pick and the plays merged into one story. A side taken at
-  the opening that decides which places open, a holiday's days named by
-  the route chosen, a way in that brings a flag set or not by an
-  earlier menu: what every pick plays in the same order comes once,
-  what only some picks play is a decision following the menu that set
-  the value (each route's `when` its picks, the others passing it), or
-  worded by its condition when no one menu sets it, and a scene the
-  picks play in different orders comes out in each pick's place.
-  Before, such a world was kept and its buttons' scenes read one after
-  another (`its test (side == "guild") reads a value the converter does
-  not know`, `... is not known at the way in at ...`). The hub record
-  has a `versions` record (the names, each pick's values, the decisions
-  made); a value drawn at random, and a menu inside the world whose
-  choice jumps away, still keep the world (docs/extracting.md,
-  "Decisions in the unfolded story").
-- A screen of ways out whose button is offered only on a value the
-  reader's own choices set, which the converter cannot tell there (`if
-  brave:` around a `textbutton`), is a decision with that button a
-  conditional choice, labelled as a menu's
-  `if` choice is (`Dark alley (If you chose: Climb the old wall)`).
-  Before, the screen was kept (`its test (brave) reads a value the
-  converter does not know`) and its ways out read one after another
-  (docs/extracting.md, "Decisions in the unfolded story").
-- Free-roam screens written the ways games write them are read. Before,
-  such a world was kept as before (`screen town is not read`, `an
-  action the converter does not read (Jump(where))`, `only sets a
-  value`, `a scene shows screen ...`, `... which the story's flow does
-  not reach`) and its scenes read one after another. Now `init 1
-  screen`, a screen's parameters (`call screen door("yard")`, `use
-  place("smithy", "Smithy")`), `If`, `SensitiveIf`, `IncrementVariable`,
-  `Function(renpy.jump, "x")`, Ren'Py's own actions that change nothing
-  (`SelectedIf`, `QuickSave`, `OpenURL` and the like), actions written
-  as a tuple with no brackets or set in an `if` chain among a hotspot's
-  properties, a button's `Show("phone")` (the phone's
-  buttons offered with the screen's), a button setting only values no
-  test reads and a panel that folds out (its buttons offered folded or
-  not) are read; a scene goes on
-  past a screen whose one button only goes on; a door (a `call screen`
-  whose every button jumps into a world) is a way in, and the walk
-  follows it; and a way in nothing the converter reads leads to (a
-  test menu) no longer keeps its world. A world whose run by story day
-  comes to a state with no way out, or whose layout would send a jump
-  to a state it does not write, is kept as before rather than ending
-  the story there or losing the lines behind the jump
-  (docs/extracting.md, "Screen hubs").
-- Movies the game's own Python registers in a loop over its files
-  (`renpy.image(name, Movie(play=fn))`) are video items, as `image x =
-  Movie(...)` makes them, their `loop=False` kept. Before, each was taken
-  for a picture that could not be read, and every item showing one was
-  dropped with its line (docs/extracting.md, "Finding a script's files").
-- A picture or movie the converter cannot ship no longer takes its line
-  with it: the line is said over the picture before it, and a route
-  holding it stays. The summary names the files (`pictures not shipped:
-  2, 14 lines kept over the picture before`) (docs/extracting.md, "Video
-  policy").
-- The pictures an ATL block names (`scene rain:` with `"images/rain
-  1.png"` under it) are no longer counted as say lines, which made the
-  coverage report lines the story never lost, and an `if` arm holding
-  only such a block is no choice (docs/extracting.md, "Coverage of the
+Many worlds in large games are still beyond it. One it cannot play is
+kept as before, its scenes one after another, with the reason in the
+build ledger, and scenes only the game's own code starts come after the
+story. So expect more of such a game's lines than before, but not
+always in the game's order. Every line of the scripts is accounted for,
+and a hints file corrects what the converter guesses wrong. CREATE.md,
+"Free-roam games", is the guide, and `fixtures/island_demo` a small game
+to try it on.
+
+Free-roam games (re-convert to take these up, as with every converter
+change below; a folder made by an older converter is unchanged):
+
+- **Screens the story comes back to.** A map, a room or a fight's
+  controls (`call screen`, or `show screen` and a pause) is laid out as
+  story. Places to visit in any order before an exit opens become rounds
+  of choices, every route read, or one order when the scenes depend on
+  it. Any other screen becomes one decision per state. A visit that
+  moves nothing on is dropped as a `refusal`, `repeat`, `empty visit` or
+  `other order` (docs/extracting.md, "Screen hubs").
+- **Days, quests and grind.** A world whose scenes open by day, time
+  slot, quest step or money is played by story day: characters' chains
+  interleave, waits and grind are passed, and the ways out end the run
+  as one decision. A label that tests the day and jumps to its scene is
+  played the same way. A world may have several screens and several ways
+  in, each played from the values the story brings there
+  (docs/extracting.md, "The simulation by story day" and "Where the
+  story comes to the world").
+- **Earlier picks.** A world that reads what the reader picked before it
+  is played once per pick. What every pick plays comes once, and what
+  only some play is a decision that follows the menu they were made in.
+  A meter many picks move is played once per range its tests tell apart
+  (`trust 4 or more`) (docs/extracting.md, "Decisions in the unfolded
+  story").
+- **Choices drawn as a screen.** A screen whose buttons each jump to a
+  scene and never come back is one decision in its place. A button
+  offered only on a value an earlier choice set is a conditional choice,
+  labelled with its condition. A screen `timer` that jumps adds a
+  time-out route (docs/extracting.md, "Screen choices and hubs entered
+  more than once").
+- **Chance and minigames.** A roll or minigame that a loss plays again
+  keeps its winning arm; the losing lines are dropped as `losing
+  outcome`. A test that draws at random holds, unless that would hide a
+  scene. A random pool plays each member once (docs/extracting.md,
+  "Rolls, pools and minigames").
+- **Settings and galleries.** A content toggle takes all content on, or
+  the hints file's value, and the arms it never takes are dropped as
+  `setting`. `renpy.variant` reads as a desktop build, a patron flag
+  nothing sets as the fullest edition, and a menu option marked
+  `(disabled)` is never taken. A gallery's copy of a scene is dropped as
+  `gallery copy` and `label after_load` as `save migration`
+  (docs/extracting.md, "Settings, galleries and save migration").
+- **Scenes the game's own code starts.** Labels kept in event objects,
+  lists of places, a quest framework's `label=`, move actions, names
+  joined from parts or data files are walked once after the story, when
+  the scene or object that brings each on has been read. A label a main
+  menu's `Start("label")` begins at is walked after the story too. The
+  ledger's `walk` lists them as `handedLabels` and `startWays`
+  (docs/extracting.md, "Free-roam games: labels handed to the game's
+  code").
+- **Computed jumps and conditions.** `jump expression`, `call
+  expression` and `renpy.jump` of a built name play their labels in the
+  script's own order: a list of days in the list's order,
+  `"part_{}".format(n)` in counting order. A condition kept as a string
+  and run through `eval` is read as that condition (docs/extracting.md,
+  "The walk follows labels").
+- **The hints file** (`kinetic extract --hints FILE`) sets a variable's
+  class, chains played one at a time, a scene held back, kept or
+  dropped, a roll's outcome, the words of a decision the converter made,
+  versions left out, settings, and an episode's starting state. A name
+  the game does not have stops the run (exit 2) (docs/extracting.md,
+  "Free-roam games: the hints file").
+- **Run-time hook engines, on request.** A game that registers its
+  scenes on objects at run time (`add_hook`, `autorun_to_object`) is
+  read by an adapter that the hints file's `"adapter": "hooks"` asks
+  for. Without it the engine is named in the ledger and not used
+  (docs/extracting.md, "Free-roam games: the run-time hook engine").
+- **Script coverage.** The summary, the build ledger's `coverage` and
+  `kinetic report` (`scriptCoverage` with `--json`) say where every say
+  line went: placed, dropped on purpose by kind, or unreached with its
+  label and the reason. The ledger also holds the scene model
+  (`scenes`), how each world was laid out or why it was kept (`hubs`),
+  and what each hint did (`hints`) (docs/extracting.md, "Coverage of the
   script").
-- Scenes a route holds one after another (a kept screen's buttons, the
-  arms of a chain not converted) are all reached: a decision in one goes
-  on at the next, where it skipped them and `kinetic check` exited 3
-  with items never shown (docs/extracting.md, "Scenes read one after
-  another").
-- A choice or `if` arm that leaves a scene early by `return` goes on with
-  the story, where it was marked an ending and the reader was asked the
-  choice again: in a scene a kept screen's button calls, one of a
-  computed call's labels, or one the game's own code calls. What the
-  scene's other choices read together becomes a shared span. One inside
-  a route that has another way on in the scene is still an ending
-  (docs/extracting.md, "Scenes that return early").
+
+Also in the converter:
+
+- Episodes converted together carry what an earlier one sets into the
+  next. The hints file can make a later episode's question about an
+  earlier choice follow that decision (`entry.follows`), and give an
+  episode converted alone its starting state and answers
+  (docs/extracting.md, "Several episodes, one game").
+- A looping menu whose choices are each gone once taken (`menu talk:`
+  with `set asked`, or a test the choice's own block makes false) goes
+  on to the statement after it once all are read. Before, the story
+  ended at the menu (docs/extracting.md, "The walk follows labels").
+- A timed choice's time-out is one more route, labelled `(Let the time
+  run out)` in the reader's language: a countdown screen whose `timer`
+  jumps, shown before a menu, a menu's own timed choice screen, or a
+  screen choice with a timer. A quick-time event's menu of one choice
+  becomes a decision of that choice and the time-out. The ledger and
+  `kinetic report` list them as `timedChoices` (docs/extracting.md, "A
+  timed choice's time-out").
+- A menu whose choice waits in a loop until a screen's timer ends it is
+  a decision; before, every choice's lines were read in a row. The
+  ledger and `kinetic report` list such loops as `timerLoops`
+  (docs/extracting.md, "Loops a screen's timer ends").
+- A choice or `if` arm that leaves a called scene early by `return` goes
+  on with the story, where it was marked an ending (docs/extracting.md,
+  "Scenes that return early").
+- Scenes a route holds one after another, such as a kept screen's
+  buttons, are all reached. Before, a decision in one skipped the rest
+  and `kinetic check` exited 3 (docs/extracting.md, "Scenes read one
+  after another").
+- These are decisions now, where their lines were read in a row: a menu
+  whose choice calls a label read before with an argument of its own (an
+  award by number); the cross-linked menus of a later part; and an `if`
+  chain at the end of an arm of another chain (docs/extracting.md,
+  "Cross-linked menus").
+- The story past a `show screen` is read before the scenes its buttons
+  lead to, as a `show screen` does not wait (docs/extracting.md,
+  "Screens").
+- A mod's `config.label_overrides` is followed, so its labels play where
+  they replace the game's. The ledger's `labelOverrides` lists each
+  (docs/extracting.md, "The walk follows labels").
+- `_in_replay` is read as it is in the story, where only a gallery sets
+  it: `if _in_replay:` blocks are left out and `if not _in_replay:`
+  blocks read in line. A scene restoring an earlier choice for its
+  replay no longer turns a later chain into a choice of the reader's
+  (docs/extracting.md, "Conditions").
+- A game's own statements for pictures, waits, music, sounds and videos
+  (`slide 3 d`, `wait`, `tune stop`) are read from their definitions in
+  the game's code. A statement hook is asked first, and may return
+  `stop`, `pause` and `video` events (docs/extracting.md,
+  "Creator-defined statements read from their definitions").
+- A game whose say statement looks each line up in a JSON dictionary of
+  languages converts in the dictionary's English, or the game's own
+  language where it has none, with the other columns as translations.
+  `--language-map None=TAG` names the script's language
+  (docs/extracting.md, "A say statement that looks lines up in a
+  dictionary").
+- `getattr(persistent, "name", default)` gives its value or its default
+  in text and conditions. A field filled from a text marked `_()` shows
+  that text's translation in each language (docs/extracting.md,
+  "Variables in text").
+- Movies the game's Python registers in a loop over its files ship as
+  videos; before, every item showing one was dropped with its line
+  (docs/extracting.md, "Finding a script's files").
+- A picture or movie the converter cannot ship no longer takes its line
+  with it: the line is said over the picture before. The summary names
+  the files as `pictures not shipped` (docs/extracting.md, "Video
+  policy").
+- `pass` is no longer reported as an unrecognized statement, and an `if`
+  arm holding only an ATL block of pictures is no choice.
 
 New in the tools:
 
-- `tools/hub_yardstick.py CORPUS [--out DIR]` counts, over a corpus of
-  games and from their scripts alone, the free-roam worlds the
-  converter lays out with the lines they show and place, and those it
-  keeps as before by reason, naming no game (docs/extracting.md, "The
-  hub yardstick").
 - `kinetic check` visits a route going back whose choice opens after a
-  timed pause. It gave up with `the folder's player does not support
-  starting at an item`; `openGame`'s `startAt`, `openAt` and
+  timed pause; it gave up with `the folder's player does not support
+  starting at an item`. `openGame`'s `startAt`, `openAt` and
   `--start-at` take such an item too, opening at the item before it as
   the player does (CREATE.md, "Testing your game").
+- `tools/hub_yardstick.py CORPUS [--out DIR]`, in a checkout, counts
+  over a folder of games the free-roam worlds laid out and those kept,
+  by reason, naming no game (docs/extracting.md, "The hub yardstick").
+- `fixtures/build_island_demo.py`, in a checkout, builds a small
+  free-roam game to play (`fixtures/island_demo/EXPECTED.md`).
 
 ## 1.22.0 (2026-12-15)
 

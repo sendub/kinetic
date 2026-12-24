@@ -112,44 +112,44 @@ holds one small invented Ren'Py project per shape, each with the story
 it should unfold into under the settled answers below, and the coverage
 baseline that measures each Phase 68 item against it.
 
-## To settle with the user
+## Settled
 
-In this order, one at a time:
+The user settled the first seven on 2026-12-16, before the phase was
+written; the phase's own work settled the eighth. Each file's last
+section says what was built and what was not.
 
-1. How the converter learns a game's scenes, gates and effects: static
-   analysis, recording the real engine, or both
-   ([approaches.md](approaches.md)). Settled 2026-12-16: static analysis
-   with framework adapters in this phase; recording only in a later phase,
-   if a wanted game defeats static analysis. Both write the same scene
+1. **How the converter learns a game's scenes, gates and effects**
+   ([approaches.md](approaches.md)): static analysis with framework
+   adapters. Recording the real engine waits for a later phase, if a
+   wanted game defeats static analysis. Both would write the same scene
    list.
-2. Whether the format stays as it is (an unfolded story) or grows a hub
-   ([approaches.md](approaches.md)). Settled 2026-12-16: unfolded, as
-   now; no hub and no story state. A hub stays a future entry for a game
-   whose order really matters.
-3. How parallel chains interleave: by story day or one chain at a time
-   ([any-order-sets.md](any-order-sets.md)). Settled 2026-12-16: by
-   story day by default, with per-game pins in the hints file.
-   No corpus outcome depends on order alone; a pick from a pool (a job
-   board) becomes a decision the converter makes itself, labels from
-   scene names, renamed in the hints file.
-4. What happens to values built from the reader's moral picks
-   ([accumulated-values.md](accumulated-values.md)).
-   Settled 2026-12-16: a decision at each threshold, worded by its
-   condition, as linear games get now; no per-game policy.
-5. What a global route switch becomes
-   ([route-switches.md](route-switches.md)). Settled 2026-12-16: one
-   merged layout in today's format. The switch is a decision; scenes
+2. **Whether the format grows a hub** ([approaches.md](approaches.md)):
+   no. The story is unfolded, with no hub and no story state.
+3. **How parallel chains interleave**
+   ([any-order-sets.md](any-order-sets.md)): by story day, with per-game
+   pins in the hints file. No corpus outcome depends on order alone; a
+   pick from a pool (a job board) becomes a decision the converter makes
+   itself, labels from scene names, renamed in the hints file.
+4. **Values built from the reader's moral picks**
+   ([accumulated-values.md](accumulated-values.md)): a decision at each
+   threshold, worded by its condition, as linear games get now; no
+   per-game policy.
+5. **A global route switch** ([route-switches.md](route-switches.md)):
+   one merged layout in today's format. The switch is a decision; scenes
    every version has are laid out once; scenes only some versions have
-   are decisions that follow the switch, the others passing them. Every
-   version by default; the hints file may drop versions.
-6. What the converter keeps of grind, repeats, empty visits and random
-   pools ([repeats-and-ladders.md](repeats-and-ladders.md),
-   [random.md](random.md)). Settled 2026-12-16: new content only, every
-   drop reported by kind; the hints file keeps or drops single scenes.
-7. The per-game hints file: what it may say
-   ([approaches.md](approaches.md)). Settled 2026-12-16: a fixed list of
-   mechanical keys (approaches.md, "The hints file"); any other key is
-   refused, named; no full scene order.
+   are decisions that follow the switch, the others passing them. The
+   hints file may drop versions.
+6. **Grind, repeats, empty visits and random pools**
+   ([repeats-and-ladders.md](repeats-and-ladders.md),
+   [random.md](random.md)): new content only, every drop reported by
+   kind; the hints file keeps or drops single scenes.
+7. **The per-game hints file** ([approaches.md](approaches.md)): a fixed
+   list of mechanical keys. Any other key is refused, named, and there
+   is no full scene order.
+8. **Which games the phase must convert**
+   ([approaches.md](approaches.md)): no list. Each step was judged by a
+   count over the whole corpus, and the phase's corpus pass measured
+   every game. The result is below.
 
 Settled later the same day, from a converting agent's requests: closed
 sets become rounds of follow-first choices
@@ -158,5 +158,31 @@ they escalate ([repeats-and-ladders.md](repeats-and-ladders.md)); a loop
 the reader drives unfolds as decisions ([random.md](random.md)); and a
 later episode's question about an earlier episode's choice may follow
 that decision through the hints file.
-8. Which games the phase must convert, and the first slice
-   ([approaches.md](approaches.md)).
+
+## What Phase 68 built
+
+[docs/extracting.md](../extracting.md), "Free-roam games", says how the
+converter unfolds such a game, and [CREATE.md](../../CREATE.md),
+"Free-roam games", how to convert one.
+
+The corpus pass (docs/plan.md Phase 68 item 16, 2026-12-21) converted
+the 45 free-roam and partly free-roam games and measured the 63 linear
+ones. Shares of say lines, when the phase's coverage report first ran
+and at the pass:
+
+| Class | Games | Placed | Dropped | Unreached |
+| --- | --- | --- | --- | --- |
+| Free-roam | 34 | 63.9% to 64.7% | 0.2% to 11.1% | 35.8% to 24.2% |
+| Partly free-roam | 11 | 90.7% to 90.9% | 0.1% to 0.1% | 9.2% to 9.0% |
+| Linear | 63 | 67.7% to 71.1% | 0.1% to 6.5% | 32.2% to 22.4% |
+
+Those games hold 3,741 worlds. The converter laid out 43 and kept 3,698
+as the scripts are written, so in a large game most scenes still come one
+after another, not in the order of its days. The pass ranked the forms
+that stopped the converter, and items 16b to 16g then opened the ones a
+reader of scripts can follow: looping menus, label overrides, computed
+names, and labels handed to the game's code. The last took one game from
+404 lines placed to 63,236. These lines are placed after the story.
+
+What is left is in docs/future.md, "Recording the games static reading
+cannot order".

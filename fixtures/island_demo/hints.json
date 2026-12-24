@@ -1,0 +1,7 @@
+{
+  "scenes": {"keep": ["lighthouse:303"]},
+  "decisions": {
+    "hub-deck-123-r1": {"prompt": "Who shall I talk to first?"},
+    "hub-who_climbs-309": {"prompt": "Who climbs with me?"}
+  }
+}

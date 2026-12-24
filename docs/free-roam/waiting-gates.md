@@ -43,5 +43,17 @@ choice of slot or day. Insert a day-break item where the simulated day
 changes, if the game shows days. Treat deadlines as met unless a hints
 file names a failure path to keep.
 
-To settle: whether day breaks appear as items, and whether failure paths
-behind deadlines are kept as routes.
+## What Phase 68 built
+
+The simulation owns the clock as proposed
+([docs/extracting.md](../extracting.md), "The simulation by story day").
+A scene takes the line and picture variants of the day and slot it plays
+at.
+
+Settled in the building of it:
+
+- Day breaks are not items. A line the game itself shows as the day
+  turns plays once; the converter adds none.
+- Deadlines have no rule of their own. A failure scene plays only if the
+  run's days come to it, and is otherwise reported as `gate never held`.
+  No hints key keeps a failure path as a route.

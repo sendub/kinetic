@@ -249,6 +249,15 @@ expression to value) gives values for the fields it does not, which
 `kinetic report` lists. Details: docs/extracting.md, "Variables in
 text".
 
+A game whose scenes wait on a map, a day or a quest step is unfolded
+into one story with no option, where the converter can read what the
+scenes wait on (Phase 68). `--hints FILE` (a JSON object of fixed keys:
+settings, entry, classes, interleave, scenes, outcomes, decisions,
+versions, adapter, branchRule) corrects what the converter guesses
+wrong; an unknown key or name exits 2. Details: docs/extracting.md,
+"Free-roam games" and "Free-roam games: the hints file"; the guide is
+CREATE.md, "Free-roam games".
+
 `--previous FOLDER` (Phase 61 item 15) names the folder shipped from the
 last conversion: every item, decision, route, shared span and chapter
 that matches one there keeps its id, new ones get ids no conversion has

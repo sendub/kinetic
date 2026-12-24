@@ -297,6 +297,14 @@ build, install or download.
   `.venv/bin/python fixtures/build_audio_demo.py` (both need PATH
   ffmpeg). Scenario parts on the audio demo FAIL with that hint when it
   is missing.
+- Free-roam demo: `.venv/bin/python fixtures/build_island_demo.py`
+  converts `fixtures/island_demo` (a small free-roam Ren'Py game) with
+  its hints file and assembles the gitignored `fixtures/island-demo` to
+  play (needs the pinned media tools and `npm run build`). No test reads
+  that build: `converter/tests/test_island_demo.py` holds the conversion
+  to its golden, `data/island_demo.manifest.json`, and
+  `test_island_demo_walks.py` builds and walks its own. After an edit to
+  its script, update the line numbers in `hints.json` and EXPECTED.md.
 - Perf, from `player/` after `npm run build` (docs/perf.md): `npm run
   perf` (navigation p95 in Chrome, and decoded audio held; `-- DIR...
   [--start ID]` walks other folders), `perf:map`, `perf:save`,

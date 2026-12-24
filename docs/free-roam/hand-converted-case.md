@@ -103,3 +103,29 @@ meter, is the commonest free-roam shape in the corpus. The parts that cost
 the most hand work (finding the order) are the parts a converter can do;
 the parts it cannot do (the curation) are the user's rules, which a hints
 file can state only where they are mechanical.
+
+## What Phase 68 built
+
+The phase did not convert this game into its story-day order.
+
+- **The engine adapter** reads the registrations, the clock and the
+  gates, and plays the world by story day. In the build measured it
+  places 672 lines, where the scripts read as written place 68,936 of
+  72,625, so the converter falls back to the scripts. It runs only when
+  the hints file asks for it ([docs/extracting.md](../extracting.md),
+  "Free-roam games: the run-time hook engine").
+- **The dialogue** is read through the translation dictionary, and the
+  custom statements for pictures, waits, sounds and videos from their
+  definitions ([docs/extracting.md](../extracting.md), "A say statement
+  that looks lines up in a dictionary" and "Creator-defined statements
+  read from their definitions").
+- **The hints file** has keys for the entry answers, how builds join,
+  scenes to keep or drop, outcomes, pins and the picture rule for
+  branches ([docs/extracting.md](../extracting.md), "Free-roam games:
+  the hints file"). It has none for a stance policy, which was settled
+  against.
+
+Not built: rooms entered through the engine's room labels, hook menus
+and priorities, and the engine's own day loop, which decides the order.
+docs/future.md, "Recording the games static reading cannot order", takes
+these up. The curation stays the user's.

@@ -1,0 +1,983 @@
+{
+  "$schema": "./manifest.schema.json",
+  "schemaVersion": 1,
+  "storyId": "orrin-light-demo",
+  "title": "Orrin Light",
+  "version": "1.0",
+  "width": 1280,
+  "height": 720,
+  "characters": {
+    "Ines": {
+      "nameColor": "#ffb3a7"
+    },
+    "Mara": {
+      "nameColor": "#ffd9a0"
+    },
+    "Tobias": {
+      "nameColor": "#9fd0ff"
+    },
+    "Wil": {
+      "nameColor": "#b9e6b0"
+    }
+  },
+  "items": [
+    {
+      "id": "bg-deck-001",
+      "type": "image",
+      "file": "media/ea/ea5c98ab0b90dcf034ace96095e2fcfb62887afcb409e7bbe46fa1a0000e1f99.jxl",
+      "text": "The ferry to Orrin takes an hour, and it only goes on Mondays.",
+      "transition": {
+        "kind": "fade",
+        "out": 0.5,
+        "hold": 0.0,
+        "in": 0.5
+      }
+    },
+    {
+      "id": "line-002",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "One lighthouse, one broken lamp, and not a soul on the island I know."
+    },
+    {
+      "id": "line-003",
+      "type": "text",
+      "text": "Three other passengers are out on deck."
+    },
+    {
+      "id": "bg-deck-004",
+      "type": "image",
+      "file": "media/ea/ea5c98ab0b90dcf034ace96095e2fcfb62887afcb409e7bbe46fa1a0000e1f99.jxl",
+      "layers": [
+        {
+          "file": "media/c6/c6d6e3a677fce4b8339b1d5b8d3b41ac6e28223401c85eac151a9ab01ddec5a9.jxl",
+          "x": 1000,
+          "y": 240,
+          "width": 261,
+          "height": 480
+        }
+      ],
+      "speaker": "Ines",
+      "text": "You're green. Drink this. It's coffee, mostly."
+    },
+    {
+      "id": "line-005",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "Thank you. What's the rest of it?"
+    },
+    {
+      "id": "line-006",
+      "type": "text",
+      "speaker": "Ines",
+      "text": "Experience. I run the cafe. Come by when it's dark, I'm shut till then."
+    },
+    {
+      "id": "bg-deck-007",
+      "type": "image",
+      "file": "media/ea/ea5c98ab0b90dcf034ace96095e2fcfb62887afcb409e7bbe46fa1a0000e1f99.jxl",
+      "layers": [
+        {
+          "file": "media/ab/ab679747bf610c75d8d644d1dfd97101dbef5547d06d88e770334b25a969d629.jxl",
+          "x": 1000,
+          "y": 180,
+          "width": 261,
+          "height": 540
+        }
+      ],
+      "speaker": "Wil",
+      "text": "Hear that? Nothing. That's the island's radio, and I'm the one who mends it."
+    },
+    {
+      "id": "line-008",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "Is it broken?"
+    },
+    {
+      "id": "line-009",
+      "type": "text",
+      "speaker": "Wil",
+      "text": "Not any more. That was the sound of it working and nobody calling."
+    },
+    {
+      "id": "bg-deck-010",
+      "type": "image",
+      "file": "media/ea/ea5c98ab0b90dcf034ace96095e2fcfb62887afcb409e7bbe46fa1a0000e1f99.jxl",
+      "layers": [
+        {
+          "file": "media/71/715c7580ac5b72e1190e8368155a3c4dd8a8d851a5763b16cc701c5155429550.jxl",
+          "x": 1000,
+          "y": 210,
+          "width": 261,
+          "height": 510
+        }
+      ],
+      "speaker": "Tobias",
+      "text": "You'll be the engineer. I'm the harbourmaster."
+    },
+    {
+      "id": "line-011",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "Is it that obvious?"
+    },
+    {
+      "id": "line-012",
+      "type": "text",
+      "speaker": "Tobias",
+      "text": "You're the only one looking at the lighthouse instead of the sea."
+    },
+    {
+      "id": "bg-quay-013",
+      "type": "image",
+      "file": "media/d4/d4be340c3b74318f7b6d514722eb8a147f488d1cb057fea4b10e0bae0ddf2f61.jxl",
+      "text": "The ferry bumps the quay, and Orrin smells of rope and woodsmoke.",
+      "transition": {
+        "kind": "dissolve",
+        "seconds": 0.5
+      }
+    },
+    {
+      "id": "bg-quay-014",
+      "type": "image",
+      "file": "media/d4/d4be340c3b74318f7b6d514722eb8a147f488d1cb057fea4b10e0bae0ddf2f61.jxl",
+      "layers": [
+        {
+          "file": "media/71/715c7580ac5b72e1190e8368155a3c4dd8a8d851a5763b16cc701c5155429550.jxl",
+          "x": 1000,
+          "y": 210,
+          "width": 261,
+          "height": 510
+        }
+      ],
+      "speaker": "Tobias",
+      "text": "There are two beds free on the island. Take your pick."
+    },
+    {
+      "id": "line-015",
+      "type": "text",
+      "speaker": "Ines",
+      "text": "Mind the third stair. It sings."
+    },
+    {
+      "id": "line-016",
+      "type": "text",
+      "speaker": "Tobias",
+      "text": "It's cold and it leans, but the view's the best we have."
+    },
+    {
+      "id": "line-017",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "Then I'll drop my bag and get to work."
+    },
+    {
+      "id": "bg-harbour-018",
+      "type": "image",
+      "file": "media/e0/e0b7f2a46f76db79b9392202e45166685a0685468c600b56e9d35603a2952767.jxl",
+      "transition": {
+        "kind": "dissolve",
+        "seconds": 0.5
+      },
+      "moveOn": 0.5
+    },
+    {
+      "id": "bg-harbour-019",
+      "type": "image",
+      "file": "media/e0/e0b7f2a46f76db79b9392202e45166685a0685468c600b56e9d35603a2952767.jxl",
+      "layers": [
+        {
+          "file": "media/71/715c7580ac5b72e1190e8368155a3c4dd8a8d851a5763b16cc701c5155429550.jxl",
+          "x": 1000,
+          "y": 210,
+          "width": 261,
+          "height": 510
+        }
+      ],
+      "speaker": "Tobias",
+      "text": "The lamp's been dark since spring. The glass cracked, and glass costs money."
+    },
+    {
+      "id": "line-020",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "How much money?"
+    },
+    {
+      "id": "line-021",
+      "type": "text",
+      "speaker": "Tobias",
+      "text": "Thirty. The ship's store has one left. The post office pays ten for a morning's sorting."
+    },
+    {
+      "id": "line-022",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "I came here to mend a lamp, not to sort letters."
+    },
+    {
+      "id": "line-023",
+      "type": "text",
+      "speaker": "Tobias",
+      "text": "On Orrin it's the same job."
+    },
+    {
+      "id": "bg-office-024",
+      "type": "image",
+      "file": "media/6a/6a159f2a0204f9ffe9245318cf273e46bd4f2b5bd69786297b8b7bcc4de7e0d4.jxl",
+      "transition": {
+        "kind": "dissolve",
+        "seconds": 0.5
+      },
+      "moveOn": 0.5
+    },
+    {
+      "id": "bg-office-025",
+      "type": "image",
+      "file": "media/6a/6a159f2a0204f9ffe9245318cf273e46bd4f2b5bd69786297b8b7bcc4de7e0d4.jxl",
+      "layers": [
+        {
+          "file": "media/ab/ab679747bf610c75d8d644d1dfd97101dbef5547d06d88e770334b25a969d629.jxl",
+          "x": 1000,
+          "y": 180,
+          "width": 261,
+          "height": 540
+        }
+      ],
+      "speaker": "Wil",
+      "text": "You're sorting? Good. I do the radio, the post and the weather, and I'm behind on all three."
+    },
+    {
+      "id": "line-026",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "Who's this one for? It only says 'the tall one'."
+    },
+    {
+      "id": "line-027",
+      "type": "text",
+      "speaker": "Wil",
+      "text": "That's me."
+    },
+    {
+      "id": "line-028",
+      "type": "text",
+      "text": "A morning of other people's handwriting, and ten in my pocket."
+    },
+    {
+      "id": "bg-door-029",
+      "type": "image",
+      "file": "media/86/867404138ecc291998a27aafec23f5a57f488badffb2a2c737bb2daba2efcbb1.jxl",
+      "text": "The lighthouse door is locked. I try it twice, in case it was only shy.",
+      "transition": {
+        "kind": "dissolve",
+        "seconds": 0.5
+      }
+    },
+    {
+      "id": "bg-cafe-030",
+      "type": "image",
+      "file": "media/d7/d7a3325ad318328b02dfb57168c326608308f77c7d61c051b494253ec98b7a39.jxl",
+      "transition": {
+        "kind": "dissolve",
+        "seconds": 0.5
+      },
+      "moveOn": 0.5
+    },
+    {
+      "id": "bg-cafe-031",
+      "type": "image",
+      "file": "media/d7/d7a3325ad318328b02dfb57168c326608308f77c7d61c051b494253ec98b7a39.jxl",
+      "layers": [
+        {
+          "file": "media/c6/c6d6e3a677fce4b8339b1d5b8d3b41ac6e28223401c85eac151a9ab01ddec5a9.jxl",
+          "x": 1000,
+          "y": 240,
+          "width": 261,
+          "height": 480
+        }
+      ],
+      "speaker": "Ines",
+      "text": "Fish soup or fish soup?"
+    },
+    {
+      "id": "line-032",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "What do you recommend?"
+    },
+    {
+      "id": "line-033",
+      "type": "text",
+      "speaker": "Ines",
+      "text": "The soup. Sit by the stove, everyone does in the end."
+    },
+    {
+      "id": "line-034",
+      "type": "text",
+      "speaker": "Ines",
+      "text": "And it's on the house. You're a lodger, you get what I get."
+    },
+    {
+      "id": "line-035",
+      "type": "text",
+      "speaker": "Ines",
+      "text": "And take some bread back with you. There's nothing in that cottage but wind."
+    },
+    {
+      "id": "bg-night-036",
+      "type": "image",
+      "file": "media/bc/bc5b370f7e940bde6e3e620286e1abe76fcfe883d0131142d37ffa3baf604122.jxl",
+      "transition": {
+        "kind": "fade",
+        "out": 0.5,
+        "hold": 0.0,
+        "in": 0.5
+      },
+      "moveOn": 1.0
+    },
+    {
+      "id": "line-037",
+      "type": "text",
+      "text": "The third stair does sing. Two notes, going up."
+    },
+    {
+      "id": "line-038",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "Below me Ines is humming the same two."
+    },
+    {
+      "id": "line-039",
+      "type": "text",
+      "text": "The cottage leans with the wind, and the bed slides an inch."
+    },
+    {
+      "id": "line-040",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "By morning I'll have crossed the room."
+    },
+    {
+      "id": "bg-harbour-041",
+      "type": "image",
+      "file": "media/e0/e0b7f2a46f76db79b9392202e45166685a0685468c600b56e9d35603a2952767.jxl",
+      "transition": {
+        "kind": "dissolve",
+        "seconds": 0.5
+      },
+      "moveOn": 0.5
+    },
+    {
+      "id": "bg-harbour-042",
+      "type": "image",
+      "file": "media/e0/e0b7f2a46f76db79b9392202e45166685a0685468c600b56e9d35603a2952767.jxl",
+      "layers": [
+        {
+          "file": "media/71/715c7580ac5b72e1190e8368155a3c4dd8a8d851a5763b16cc701c5155429550.jxl",
+          "x": 1000,
+          "y": 210,
+          "width": 261,
+          "height": 510
+        }
+      ],
+      "speaker": "Tobias",
+      "text": "My father kept that light for forty years. I kept him company for ten."
+    },
+    {
+      "id": "line-043",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "You never wanted to be keeper?"
+    },
+    {
+      "id": "line-044",
+      "type": "text",
+      "speaker": "Tobias",
+      "text": "I wanted to be asked. Then they fitted a machine, and nobody was."
+    },
+    {
+      "id": "bg-cafe-045",
+      "type": "image",
+      "file": "media/d7/d7a3325ad318328b02dfb57168c326608308f77c7d61c051b494253ec98b7a39.jxl",
+      "transition": {
+        "kind": "dissolve",
+        "seconds": 0.5
+      },
+      "moveOn": 0.5
+    },
+    {
+      "id": "bg-cafe-046",
+      "type": "image",
+      "file": "media/d7/d7a3325ad318328b02dfb57168c326608308f77c7d61c051b494253ec98b7a39.jxl",
+      "layers": [
+        {
+          "file": "media/c6/c6d6e3a677fce4b8339b1d5b8d3b41ac6e28223401c85eac151a9ab01ddec5a9.jxl",
+          "x": 1000,
+          "y": 240,
+          "width": 261,
+          "height": 480
+        }
+      ],
+      "speaker": "Ines",
+      "text": "Tobias talked about his father? He must like you."
+    },
+    {
+      "id": "line-047",
+      "type": "text",
+      "speaker": "Ines",
+      "text": "The old man used to blink the lamp twice at nine, so my mother knew to put the soup on."
+    },
+    {
+      "id": "line-048",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "And when the machine came?"
+    },
+    {
+      "id": "line-049",
+      "type": "text",
+      "speaker": "Ines",
+      "text": "The soup was late every night for a year. Then she stopped waiting for it."
+    },
+    {
+      "id": "line-050",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "Set a place for me. I'll be the one covered in lamp oil."
+    },
+    {
+      "id": "line-051",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "The ferry goes on Monday, with me on it. I'm sorry."
+    },
+    {
+      "id": "bg-office-052",
+      "type": "image",
+      "file": "media/6a/6a159f2a0204f9ffe9245318cf273e46bd4f2b5bd69786297b8b7bcc4de7e0d4.jxl",
+      "text": "The last lamp glass on Orrin is wrapped in three jumpers and a flag.",
+      "transition": {
+        "kind": "dissolve",
+        "seconds": 0.5
+      }
+    },
+    {
+      "id": "line-053",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "I'll carry it as if it were asleep."
+    },
+    {
+      "id": "bg-harbour-054",
+      "type": "image",
+      "file": "media/e0/e0b7f2a46f76db79b9392202e45166685a0685468c600b56e9d35603a2952767.jxl",
+      "transition": {
+        "kind": "dissolve",
+        "seconds": 0.5
+      },
+      "moveOn": 0.5
+    },
+    {
+      "id": "bg-harbour-055",
+      "type": "image",
+      "file": "media/e0/e0b7f2a46f76db79b9392202e45166685a0685468c600b56e9d35603a2952767.jxl",
+      "layers": [
+        {
+          "file": "media/71/715c7580ac5b72e1190e8368155a3c4dd8a8d851a5763b16cc701c5155429550.jxl",
+          "x": 1000,
+          "y": 210,
+          "width": 261,
+          "height": 510
+        }
+      ],
+      "speaker": "Tobias",
+      "text": "So you have the glass. And I hear you've been told about the soup."
+    },
+    {
+      "id": "line-056",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "Ines told me. Two blinks at nine o'clock."
+    },
+    {
+      "id": "line-057",
+      "type": "text",
+      "speaker": "Tobias",
+      "text": "She's set a place for you already. She set it on the night you said yes."
+    },
+    {
+      "id": "line-058",
+      "type": "text",
+      "speaker": "Tobias",
+      "text": "She says you've a ferry to catch. There's always another Monday."
+    },
+    {
+      "id": "line-059",
+      "type": "text",
+      "speaker": "Tobias",
+      "text": "Here. The key. It sticks, so swear at it a little."
+    },
+    {
+      "id": "bg-door-060",
+      "type": "image",
+      "file": "media/86/867404138ecc291998a27aafec23f5a57f488badffb2a2c737bb2daba2efcbb1.jxl",
+      "text": "The key sticks. I swear at it a little, and the door gives in.",
+      "transition": {
+        "kind": "dissolve",
+        "seconds": 0.5
+      }
+    },
+    {
+      "id": "line-061",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "A hundred and nine steps. Somebody has to hold the lantern."
+    },
+    {
+      "id": "bg-door-062",
+      "type": "image",
+      "file": "media/86/867404138ecc291998a27aafec23f5a57f488badffb2a2c737bb2daba2efcbb1.jxl",
+      "layers": [
+        {
+          "file": "media/71/715c7580ac5b72e1190e8368155a3c4dd8a8d851a5763b16cc701c5155429550.jxl",
+          "x": 1000,
+          "y": 210,
+          "width": 261,
+          "height": 510
+        }
+      ],
+      "speaker": "Tobias",
+      "text": "I haven't been up here since they fitted the machine."
+    },
+    {
+      "id": "line-063",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "Count the steps for me."
+    },
+    {
+      "id": "line-064",
+      "type": "text",
+      "speaker": "Tobias",
+      "text": "I don't need to count them."
+    },
+    {
+      "id": "bg-lamp-dark-065",
+      "type": "image",
+      "file": "media/a9/a99102826e01264a6f0ed97c2bca8d3a4f6d523550349158d38fa890e5037b58.jxl",
+      "text": "At the top the old glass comes out in four pieces, and the new one goes in whole.",
+      "transition": {
+        "kind": "dissolve",
+        "seconds": 0.5
+      }
+    },
+    {
+      "id": "line-066",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "Ready? It's one minute to nine."
+    },
+    {
+      "id": "bg-lamp-lit-067",
+      "type": "image",
+      "file": "media/38/38db33c578ee491e9b066b530d5e007a562fade31203c5b4d34d4d090f4472a2.jxl",
+      "text": "The lamp turns, and the whole sea has an edge again.",
+      "transition": {
+        "kind": "dissolve",
+        "seconds": 0.5
+      }
+    },
+    {
+      "id": "line-068",
+      "type": "text",
+      "speaker": "Tobias",
+      "text": "Twice, now. Go on. She'd have wanted it to be on time."
+    },
+    {
+      "id": "bg-door-069",
+      "type": "image",
+      "file": "media/86/867404138ecc291998a27aafec23f5a57f488badffb2a2c737bb2daba2efcbb1.jxl",
+      "layers": [
+        {
+          "file": "media/c6/c6d6e3a677fce4b8339b1d5b8d3b41ac6e28223401c85eac151a9ab01ddec5a9.jxl",
+          "x": 1000,
+          "y": 240,
+          "width": 261,
+          "height": 480
+        }
+      ],
+      "speaker": "Ines",
+      "text": "I've lived under this thing all my life, and nobody ever let me in."
+    },
+    {
+      "id": "line-070",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "Count the steps for me."
+    },
+    {
+      "id": "line-071",
+      "type": "text",
+      "speaker": "Ines",
+      "text": "Forty. Forty-one. Remind me why I agreed to this."
+    },
+    {
+      "id": "bg-lamp-dark-072",
+      "type": "image",
+      "file": "media/a9/a99102826e01264a6f0ed97c2bca8d3a4f6d523550349158d38fa890e5037b58.jxl",
+      "text": "At the top the old glass comes out in four pieces, and the new one goes in whole.",
+      "transition": {
+        "kind": "dissolve",
+        "seconds": 0.5
+      }
+    },
+    {
+      "id": "line-073",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "Ready? It's one minute to nine."
+    },
+    {
+      "id": "bg-lamp-lit-074",
+      "type": "image",
+      "file": "media/38/38db33c578ee491e9b066b530d5e007a562fade31203c5b4d34d4d090f4472a2.jxl",
+      "text": "The lamp turns, and the whole sea has an edge again.",
+      "transition": {
+        "kind": "dissolve",
+        "seconds": 0.5
+      }
+    },
+    {
+      "id": "line-075",
+      "type": "text",
+      "speaker": "Ines",
+      "text": "Twice! Do it twice! Oh, my mother would have dropped the ladle."
+    },
+    {
+      "id": "line-076",
+      "type": "text",
+      "text": "Off, on. Off, on. Down in the village, one after another, the windows light."
+    },
+    {
+      "id": "line-077",
+      "type": "text",
+      "speaker": "Wil",
+      "text": "Orrin Light, this is the radio room. I have a call at last. It's everyone."
+    },
+    {
+      "id": "bg-cafe-078",
+      "type": "image",
+      "file": "media/d7/d7a3325ad318328b02dfb57168c326608308f77c7d61c051b494253ec98b7a39.jxl",
+      "transition": {
+        "kind": "fade",
+        "out": 0.5,
+        "hold": 0.0,
+        "in": 0.5
+      },
+      "moveOn": 1.0
+    },
+    {
+      "id": "bg-cafe-079",
+      "type": "image",
+      "file": "media/d7/d7a3325ad318328b02dfb57168c326608308f77c7d61c051b494253ec98b7a39.jxl",
+      "layers": [
+        {
+          "file": "media/c6/c6d6e3a677fce4b8339b1d5b8d3b41ac6e28223401c85eac151a9ab01ddec5a9.jxl",
+          "x": 1000,
+          "y": 240,
+          "width": 261,
+          "height": 480
+        }
+      ],
+      "speaker": "Ines",
+      "text": "Fish soup or fish soup?"
+    },
+    {
+      "id": "line-080",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "I thought you'd never ask."
+    },
+    {
+      "id": "bg-deck-081",
+      "type": "image",
+      "file": "media/ea/ea5c98ab0b90dcf034ace96095e2fcfb62887afcb409e7bbe46fa1a0000e1f99.jxl",
+      "speaker": "Mara",
+      "text": "One lighthouse, one mended lamp, and an island where I know everybody.",
+      "transition": {
+        "kind": "fade",
+        "out": 0.5,
+        "hold": 0.0,
+        "in": 0.5
+      }
+    },
+    {
+      "id": "line-082",
+      "type": "text",
+      "text": "Behind the ferry, in broad daylight, the lamp blinks twice."
+    },
+    {
+      "id": "bg-desk-083",
+      "type": "image",
+      "file": "media/cf/cff778edc705cf733e66b323f88b0682e7517cb0e25722f175637613eaa1a5f1.jxl",
+      "text": "A month later there is a letter on my desk, and it smells of soup.",
+      "transition": {
+        "kind": "fade",
+        "out": 0.5,
+        "hold": 0.0,
+        "in": 0.5
+      }
+    },
+    {
+      "id": "line-084",
+      "type": "text",
+      "speaker": "Ines",
+      "text": "The lamp is never late. Tobias goes up every night to make sure of it."
+    },
+    {
+      "id": "line-085",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "Ask him tonight. At nine, so he has to be quick."
+    },
+    {
+      "id": "line-086",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "Give him a week. He'll ask himself, and he'll say yes."
+    },
+    {
+      "id": "bg-desk-087",
+      "type": "image",
+      "file": "media/cf/cff778edc705cf733e66b323f88b0682e7517cb0e25722f175637613eaa1a5f1.jxl",
+      "speaker": "Wil",
+      "text": "Weather for Orrin: fair. Radio: busy. Post: one letter, for the tall one."
+    },
+    {
+      "id": "line-088",
+      "type": "text",
+      "speaker": "Wil",
+      "text": "New keeper started Monday. He swears at the door a little."
+    },
+    {
+      "id": "line-089",
+      "type": "text",
+      "speaker": "Mara",
+      "text": "I pin it over the desk, next to the ferry times."
+    }
+  ],
+  "branches": [
+    {
+      "id": "hub-deck-123-r1",
+      "after": "line-003",
+      "prompt": "Who shall I talk to first?",
+      "routes": [
+        {
+          "id": "The-woman-with-the-flask-1",
+          "label": "The woman with the flask",
+          "start": "bg-deck-004",
+          "end": "line-006",
+          "result": "ending"
+        },
+        {
+          "id": "The-man-with-the-radio-2",
+          "label": "The man with the radio",
+          "start": "bg-deck-007",
+          "end": "line-009",
+          "result": "ending"
+        },
+        {
+          "id": "The-man-at-the-rail-3",
+          "label": "The man at the rail",
+          "start": "bg-deck-010",
+          "end": "line-012",
+          "result": "ending"
+        }
+      ]
+    },
+    {
+      "id": "menu-ashore-158",
+      "after": "bg-quay-014",
+      "prompt": "Where will I sleep?",
+      "routes": [
+        {
+          "id": "The-room-over-the-cafe-1",
+          "label": "The room over the cafe",
+          "start": "line-015",
+          "end": "line-015",
+          "result": "continue"
+        },
+        {
+          "id": "The-old-keeper-s-cottage-2",
+          "label": "The old keeper's cottage",
+          "start": "line-016",
+          "end": "line-016",
+          "result": "continue"
+        }
+      ],
+      "continuingRoute": "The-old-keeper-s-cottage-2",
+      "continueAt": "line-017"
+    },
+    {
+      "id": "if-ines_1-254",
+      "after": "line-033",
+      "prompt": "Which fits your story so far?",
+      "routes": [
+        {
+          "id": "If-you-chose-The-room-over-the-cafe-1",
+          "label": "If you chose: The room over the cafe",
+          "start": "line-034",
+          "end": "line-034",
+          "result": "continue",
+          "when": [
+            "The-room-over-the-cafe-1"
+          ]
+        },
+        {
+          "id": "If-you-chose-The-old-keeper-s-cottage-2",
+          "label": "If you chose: The old keeper's cottage",
+          "start": "line-035",
+          "end": "line-035",
+          "result": "continue",
+          "when": [
+            "The-old-keeper-s-cottage-2"
+          ]
+        }
+      ],
+      "continuingRoute": "If-you-chose-The-old-keeper-s-cottage-2",
+      "continueAt": "bg-night-036",
+      "follows": "menu-ashore-158"
+    },
+    {
+      "id": "if-time_passes-182",
+      "after": "bg-night-036",
+      "prompt": "Which fits your story so far?",
+      "routes": [
+        {
+          "id": "If-you-chose-The-room-over-the-cafe-1",
+          "label": "If you chose: The room over the cafe",
+          "start": "line-037",
+          "end": "line-038",
+          "result": "continue",
+          "when": [
+            "The-room-over-the-cafe-1"
+          ]
+        },
+        {
+          "id": "If-you-chose-The-old-keeper-s-cottage-2",
+          "label": "If you chose: The old keeper's cottage",
+          "start": "line-039",
+          "end": "line-040",
+          "result": "continue",
+          "when": [
+            "The-old-keeper-s-cottage-2"
+          ]
+        }
+      ],
+      "continuingRoute": "If-you-chose-The-old-keeper-s-cottage-2",
+      "continueAt": "bg-harbour-041",
+      "follows": "menu-ashore-158"
+    },
+    {
+      "id": "menu-ines_2-266",
+      "after": "line-049",
+      "prompt": "Will you stay to supper, when the lamp's mended?",
+      "routes": [
+        {
+          "id": "Promise-to-stay-to-supper-1",
+          "label": "Promise to stay to supper",
+          "start": "line-050",
+          "end": "line-050",
+          "result": "continue"
+        },
+        {
+          "id": "Say-the-ferry-won-t-wait-2",
+          "label": "Say the ferry won't wait",
+          "start": "line-051",
+          "end": "line-051",
+          "result": "continue"
+        }
+      ],
+      "continuingRoute": "Say-the-ferry-won-t-wait-2",
+      "continueAt": "bg-office-052"
+    },
+    {
+      "id": "if-tobias_3-228",
+      "after": "line-056",
+      "prompt": "Which fits your story so far?",
+      "routes": [
+        {
+          "id": "If-you-chose-Promise-to-stay-to-supper-1",
+          "label": "If you chose: Promise to stay to supper",
+          "start": "line-057",
+          "end": "line-057",
+          "result": "continue",
+          "when": [
+            "Promise-to-stay-to-supper-1"
+          ]
+        },
+        {
+          "id": "If-you-chose-Say-the-ferry-won-t-wait-2",
+          "label": "If you chose: Say the ferry won't wait",
+          "start": "line-058",
+          "end": "line-058",
+          "result": "continue",
+          "when": [
+            "Say-the-ferry-won-t-wait-2"
+          ]
+        }
+      ],
+      "continuingRoute": "If-you-chose-Say-the-ferry-won-t-wait-2",
+      "continueAt": "line-059",
+      "follows": "menu-ines_2-266"
+    },
+    {
+      "id": "hub-who_climbs-309",
+      "after": "line-061",
+      "prompt": "Who climbs with me?",
+      "routes": [
+        {
+          "id": "Tobias-1",
+          "label": "Tobias",
+          "start": "bg-door-062",
+          "end": "line-068",
+          "result": "continue"
+        },
+        {
+          "id": "Ines-2",
+          "label": "Ines",
+          "start": "bg-door-069",
+          "end": "line-075",
+          "result": "continue"
+        }
+      ],
+      "continuingRoute": "Ines-2",
+      "continueAt": "line-076"
+    },
+    {
+      "id": "menu-ines_writes-363",
+      "after": "line-084",
+      "prompt": "The island wants a keeper, and he wants to be asked. Shall I ask him?",
+      "routes": [
+        {
+          "id": "Write-back-ask-him-tonight-1",
+          "label": "Write back: ask him tonight",
+          "start": "line-085",
+          "end": "line-085",
+          "result": "continue"
+        },
+        {
+          "id": "Write-back-let-him-ask-himself-2",
+          "label": "Write back: let him ask himself",
+          "start": "line-086",
+          "end": "line-086",
+          "result": "continue"
+        }
+      ],
+      "continuingRoute": "Write-back-let-him-ask-himself-2",
+      "continueAt": "bg-desk-087"
+    }
+  ]
+}

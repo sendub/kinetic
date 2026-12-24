@@ -68,6 +68,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -1174,7 +1175,8 @@ function proveWheel() {
         libraryPath.endsWith(
           join("kinetic_extract", "data", "check", "kinetic.mjs"),
         ) &&
-        libraryPath.startsWith(venv) &&
+        // The path printed is resolved; a worktree's .tmp is a link.
+        libraryPath.startsWith(realpathSync(venv)) &&
         borrowed.length === 0 &&
         opened.code === 0 &&
         engines.every(good)

@@ -949,3 +949,10 @@ voices (CREATE.md, "Giving characters voices").
 fixtures/build_showcase_demo.py`) is the short story README.md's
 screenshots come from: three decisions in a row, so one partial reading
 shows a decision fully played, one partly played and one not reached.
+
+`fixtures/island-demo` (built by `.venv/bin/python
+fixtures/build_island_demo.py`) is a small free-roam Ren'Py game,
+`fixtures/island_demo`, as the converter unfolds it: a map, a story day,
+two chains, decisions made from screens, and letters read after the
+story (CREATE.md, "Free-roam games"). The builder needs the pinned media
+tools (`kinetic setup`).

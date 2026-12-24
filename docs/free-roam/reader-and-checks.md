@@ -46,3 +46,20 @@ once, bounded revisits, each gate state reached).
 Every control that moves the reader (bookmarks, the branch map, the wheel,
 `u`, a resume) has to rebuild the state at the place it lands, and a
 checker has to walk state space, not a list of items.
+
+## What Phase 68 built
+
+Settled 2026-12-16: the converter unfolds the story, so the first
+section applies and every control stays as it was.
+
+- **Coverage against the source**: built
+  ([docs/extracting.md](../extracting.md), "Coverage of the script"),
+  and `kinetic report` prints it.
+- **The order's reasons**: the build ledger's `hubs` lists the scenes a
+  world played with the clock at each, and `scenes` the gates
+  ([docs/extracting.md](../extracting.md), "The simulation by story
+  day").
+
+Not built: a walk split into shards or resumed. `kinetic check` with
+`--start-at` and `--until` walks one span. A hub in the format and story
+state were settled against.

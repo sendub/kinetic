@@ -47,3 +47,14 @@ Settled 2026-12-16: the merged layout in today's format, every version
 offered by default, the hints file able to drop versions. Lanes through
 shared spans wait for the docs/future.md entry "Shared spans reached
 through calls or ending in a rejoin".
+
+## What Phase 68 built
+
+Local and global switches come out as settled, a scene the versions
+place in conflicting orders copied into each
+([docs/extracting.md](../extracting.md), "Decisions in the unfolded
+story"). One world plays at most eight versions, and six values of one
+name. The hints file's `versions` drops a side, and its `entry.answers`
+settles an entry questionnaire.
+
+Not built: a lane per version on the branch map, which waits as above.

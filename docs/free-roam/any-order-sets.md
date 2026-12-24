@@ -85,3 +85,16 @@ becomes rounds of follow-first choices: round N offers each item's Nth
 scene, so no item's scenes play back to back and the reader picks the
 order within each round; a set whose lines or effects depend on the order
 is laid out in one order instead.
+
+## What Phase 68 built
+
+A closed set becomes rounds, or one order with the order-aware lines
+resolved along it; a pool the picks shrink becomes a decision per state
+([docs/extracting.md](../extracting.md), "Screen hubs"). Parallel chains
+interleave by story day ([docs/extracting.md](../extracting.md), "The
+simulation by story day"). The hints file's `interleave` pins one scene
+after another or plays a world one chain at a time
+([docs/extracting.md](../extracting.md), "Free-roam games: the hints
+file").
+
+Not built: a hub decision the reader comes back to with `returnTo`.

@@ -68,4 +68,27 @@ point at them.
 The two can share the simulation's output format: a list of scenes in
 order with the decisions between them.
 
-To settle: which the phase builds first.
+## What Phase 68 built
+
+Settled 2026-12-16: static analysis first, recording only in a later
+phase. What the converter now reads:
+
+- Screen actions and their conditions, with the screens' parameters,
+  `use`, and loops over a list the script writes out
+  ([docs/extracting.md](../extracting.md), "Screen hubs").
+- Computed label names over the values their variables take, and
+  condition strings run through `eval`
+  ([docs/extracting.md](../extracting.md), "The scene model" and "The
+  walk follows labels").
+- Labels held by event objects, registrations, move actions, joined
+  names, and JSON and `.ini` files
+  ([docs/extracting.md](../extracting.md), "Free-roam games: labels
+  handed to the game's code"). The converter finds these scenes but not
+  when they play, so it walks them after the story.
+- One framework's registrations as scenes with gates, on request
+  ([docs/extracting.md](../extracting.md), "Free-roam games: the
+  run-time hook engine").
+
+Not built: recording, gates held in Python objects, lists the game fills
+as it runs, and any reading of what the authors wrote down. A hint table
+or a walkthrough is still the best check of an order, made by hand.

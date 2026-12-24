@@ -1299,20 +1299,22 @@ such strings shows no line (docs/plan.md Phase 68 item 16f).
   it), or a decision's prompt is it. The ids that show it are kept: an
   item's, or the decision's for a prompt.
 - **dropped**, by kind: `gallery copy` (an arm of an `if` chain on
-  `_in_replay` that only a gallery's replay takes: Conditions, below;
-  a gallery's copy of a scene, or a label only a gallery's `Replay`
-  reaches: Settings, galleries and save migration, below), `setting`
-  (an arm, a menu choice or a menu a settled setting never takes:
-  the same section), `save migration` (`label after_load`, Ren'Py's
-  hook after a load), `dead code` (a line no label leads to, after a `jump` or a `return`
-  or before a file's first label; an `if` arm no value the script
-  gives takes, reported `if arm never taken`; or a label a
+  `_in_replay` that only a gallery's replay takes: Conditions, below; a
+  gallery's copy of a scene, or a label only a gallery's `Replay`
+  reaches: Settings, galleries and save migration, below), `setting` (an
+  arm, a menu choice or a menu a settled setting never takes: the same
+  section), `save migration` (`label after_load`, Ren'Py's hook after a
+  load), `dead code` (a line no label leads to, after a `jump` or a
+  `return` or before a file's first label; an `if` arm no value the
+  script gives takes, reported `if arm never taken`; or a label a
   `config.label_overrides` entry replaces: The walk follows labels,
-  above), and a screen hub's
-  `refusal`, `empty visit`, `repeat` and `other order` (Screen hubs, and
-  The simulation by story day, below), and a roll's or a minigame's
-  `losing outcome` (Rolls, pools and minigames, below). The list holds
-  the kind a later Phase 68 item drops too: `grind`.
+  above), and a screen hub's `refusal`, `empty visit`, `repeat` and
+  `other order` (Screen hubs, and The simulation by story day, below),
+  and a roll's or a minigame's `losing outcome` (Rolls, pools and
+  minigames, below), and `hints` (a line the hints file leaves out:
+  Free-roam games: the hints file, below). Grind drops no line of its
+  own: a passed shift shows only lines already placed, and a hub's
+  record counts it under `passed`.
 - **unreached**, with the label the line is in and why the walk stopped
   short of it. For a label the walk did not read: `screen action` (a
   screen names it: a `Jump`, `Call` or `Replay` action, or any string of
@@ -1415,16 +1417,17 @@ seconds (default 1800), counted as failed.
 It writes one record per game, `DIR/games/NNN.json` (the game's folder
 relative to CORPUS, its worlds with their layouts, lines shown and
 placed or kept reasons, its parse and hub-stage seconds), and
-`DIR/totals.json`, and prints the totals, naming no game:
+`DIR/totals.json`, and prints the totals, naming no game. With
+`fixtures/free_roam` as CORPUS:
 
 ```text
-games 116 (failed 1, no scripts 1), say lines 3093131, hub stage 331.3 s
-games with worlds laid out 2
-hubs: laid out 1, lines shown 24, placed 0; kept 3946
-     911  screen * is not read
-     725  button at *: an action the converter does not read (*)
-dispatchers: laid out 1, lines shown 0, placed 0; kept 234
-choice screens: laid out 131, lines shown 14, placed 14; kept 159
+games 15 (failed 0, no scripts 0), say lines 231, hub stage 0.7 s
+games with worlds laid out 12
+hook engines: found 1, not used (the hints file's "adapter": "hooks" asks for one)
+hubs: laid out 10, lines shown 102, placed 102; kept 1
+       1  screen *: buttons made in a for loop at *
+dispatchers: laid out 2, lines shown 25, placed 25; kept 0
+choice screens: laid out 0, lines shown 0, placed 0; kept 0
 ```
 
 Each kept reason is in its template form, a `*` for each name, line
@@ -2590,6 +2593,54 @@ row, reported `screen choice unsupported (...)`, as a menu.
 A screen of the other kind, one the story comes back to (a map, a room,
 a fight's controls), is a screen hub, below.
 
+### Free-roam games
+
+In a free-roam game the reader goes where a scene waits: a map, rooms or
+a phone, with the scenes behind tests on the day, money, flags and quest
+steps. Kinetic keeps no game state, so the converter plays the game's
+state itself where it can read it, and writes the scenes out in one
+order, with a decision only where the reader's choice changes the story
+(docs/plan.md Phase 68; docs/free-roam/README.md holds the research, the
+settled answers and how many of the corpus's worlds it can play).
+CREATE.md, "Free-roam games", is the guide to converting one. The
+sections below give the rules. The converter runs them in this order:
+
+1. The scripts are parsed. Settings, galleries' copies and save
+   migration are settled ("Settings, galleries and save migration"), and
+   the game's own statements read. A run-time hook engine is written out
+   as a world where the hints file asks for it ("Free-roam games: the
+   run-time hook engine").
+2. A roll or minigame that is played again on a loss keeps its winning
+   arm ("Rolls, pools and minigames").
+3. The scenes, the tests that open them and the variables' classes are
+   read into a model ("The scene model").
+4. Each screen is laid out. One the story comes back to is a hub, and
+   its world the labels that lead back to it. A closed set of places
+   becomes rounds or one order; a world with a clock, quest steps or
+   grind is played by story day; any other becomes one decision per
+   state ("Screen hubs", "The simulation by story day"). A screen the
+   story does not come back to is a choice ("Screen choices and hubs
+   entered more than once"). The values each world starts from are the
+   ones the story brings to it ("Where the story comes to the world"),
+   and a value the reader picked earlier makes versions, merged into one
+   story ("Decisions in the unfolded story").
+5. The story is walked from `label start`, the laid-out worlds in their
+   places. A world the converter cannot lay out is kept as the scripts
+   are written: its buttons' scenes are read one after another.
+6. The labels only the game's own code starts are walked after the
+   story, once each ("Free-roam games: labels handed to the game's
+   code").
+7. Every say line is counted as placed, dropped or unreached ("Coverage
+   of the script", above).
+
+The hints file changes any of these where the converter guesses wrong
+("Free-roam games: the hints file"). The build ledger records each step:
+`settings`, `scenes`, `hubs`, `walk`, `coverage`, `hints` and `adapter`.
+
+`fixtures/island_demo/` is a small game with most of these parts, and
+its EXPECTED.md says what becomes of each. `fixtures/free_roam/` has one
+smaller project per shape.
+
 ### Screen hubs
 
 A screen hub is a label holding `call screen NAME` (or `show screen
@@ -2628,7 +2679,6 @@ item 14), and these are read too:
   read as one list. A button's action set in an `if` chain among its
   properties (a hotspot's `if open:` / `action Jump("bar")` / `elif
   barred:` / `action Jump("barred")`) is read as an `If` action.
-  Before, such a button had no action and was passed over.
 - A button whose `Show("phone")`, `ShowMenu("phone")` or
   `ToggleScreen("phone")` opens a screen of the game's offers that
   screen's buttons too, under its own tests; a screen it opens that is
@@ -2645,8 +2695,7 @@ item 14), and these are read too:
   (`only sets a value: the screen stays`).
 - A screen whose buttons the game's own displayable makes (`add
   MapButton(..., action=Jump("x"))`) keeps its hub, named so (`screen
-  map: a button the game's own code makes at ...`); before, such a
-  screen at an init priority was not read at all.
+  map: a button the game's own code makes at ...`).
 - A scene of a hub's world that shows a screen whose buttons only go on
   (`call screen next_line(_("Ask"))` of a lone `Return(True)` button)
   goes on past it as the walk does.
@@ -2663,42 +2712,34 @@ item 14), and these are read too:
   stuck, not at the story's end (the game would wait there for ever):
   it is kept as before (`its run ends with no way out, N of its lines
   not played`), so the walk still reads its scenes one after another
-  and the ways in go on to the story after them. Before, the story
-  ended there.
+  and the ways in go on to the story after them.
 - A world whose layout would send a jump of the scripts to a state
   label it does not write (`HUB~N`) is kept as before (`its layout
   leads to label HUB~N, which it does not write`): the walk could not
   follow that jump, and the lines behind it would be lost. A menu of a
   scene whose choice leaves the world for a label read with the run's
   values (the road after the town, which tests a value the town sets)
-  now keeps that copy of the label: before, it was read into another
-  label and lost, and the world was kept so (docs/plan.md Phase 68
-  item 14b).
+  keeps its own copy of that label, which the layout writes
+  (docs/plan.md Phase 68 item 14b).
 
 docs/plan.md Phase 68 item 14d reads these too:
 
 - A way out of a world that comes to another world's screen (the
   first shift's last table, then the second shift's floor) leaves at
   that world's label: the story after it reads the values it brings
-  there as any way in does. Before, the first world's way out was read
-  on into the second world's screen, and the first world was kept so.
-  A way out that comes to a menu asking again (a choice jumping back to
-  the menu's own label) ends: before, its reading recursed without end
-  and the conversion stopped.
+  there as any way in does. A way out that comes to a menu asking again
+  (a choice jumping back to the menu's own label) ends there.
 - An `if` chain at a world's label that only sets values (`if
   pier_done and hill_done and not finale_done:` / `$ finale = True`,
   kept as code with no fork) is run with the world's values, a test it
-  cannot tell making what any arm sets unknown. Before, the flag was
-  never set, the beach button never opened and the world's run stuck
-  (`its run ends with no way out`).
+  cannot tell making what any arm sets unknown.
 - A value the world reads that only the story outside it changes (a
   later chapter's `$ finale_done = True`, a gallery replay's
   `in_replay`) takes what the story brings it at the ways in, as a
   value the world changes does (Phase 68 item 9c), unless the world
   reads more than 16 such values (an open world testing hundreds of
   flags set elsewhere, whose walk of the story would carry them all at
-  great cost). Before, a scene's test on it was one the converter could
-  not tell, and the world was kept.
+  great cost).
 
 docs/plan.md Phase 68 item 14b reads these too:
 
@@ -2726,14 +2767,14 @@ docs/plan.md Phase 68 item 14b reads these too:
   "Bar"`), as Ren'Py reads it.
 
 The converter reads the hub for the reader, state by state: the values
-its buttons, its scenes and the labels after it set and test, each
-given by a `default` or `define` or set before the story's one way into
-the hub, are followed; a value the reader's own menu sets inside a
-scene is the reader's, and a later test on it follows that menu. Each
-button's visit plays to the hub again, to the story's end, or away (a
-way out). A visit that changes nothing read anywhere is idle. The hub
-then becomes ordinary story, in its file as labels named `HUB~N`, the
-story's way into the hub sent to the first:
+its buttons, its scenes and the labels after it set and test, each given
+by a `default` or `define` or brought by the story to the hub (Where the
+story comes to the world, below), are followed; a value the reader's own
+menu sets inside a scene is the reader's, and a later test on it follows
+that menu. Each button's visit plays to the hub again, to the story's
+end, or away (a way out). A visit that changes nothing read anywhere is
+idle. The hub then becomes ordinary story, in its file as labels named
+`HUB~N`, the story's way into the hub sent to the first:
 
 - **Rounds**: when the buttons that move the story on form a closed
   set, each offered until its scenes are used up and one exit opened
@@ -2765,34 +2806,31 @@ silently.
 The build ledger's `hubs` lists each hub met: `hub` (its label),
 `source`, `screen`, and either `kept` (why it stays as before: a button
 that returns a computed value, a test on a value the converter cannot
-tell, more than one way into it, too many states, a scene showing
-another screen, and so on) or `layout` (`rounds`, `order`, `tree`, or
-`days`: The simulation by story day, below),
-`rounds`, `decisions`, `labels`, `tracked` (the values followed) and
-`dropped` (each line dropped, its `kind`, and the `button` for a visit).
-A kept hub reads as before: the walk follows its buttons' targets one
-after another. A choice whose route comes to a kept screen (the map
-the scene came from, `call screen kitchen`) no longer costs its menu
-the decision (docs/plan.md Phase 68 item 14d; `kinetic_extract/flow.py`):
-the route goes on as the screen's statement does, its buttons that lead
-to content read elsewhere, or to where an enclosing block's paths meet,
-being no rejoin of the choice, and the menu's choices meet where that
-statement goes on, as when the screen's buttons were not read. Before,
-the item 14 reading of more screens (an `init 1 screen`, buttons made
-of the statement's arguments) kept such menus linear (`choice N
-rejoins content read at ...`). A screen there that asks the choice
-again (its buttons going to labels inside the menu's choice blocks, a
-"changed my mind" choice calling the screen that picked the route)
-still decides where the menu's choices meet, as before, and so does
-one in a menu whose other choices jump away and none goes on past it
-(`jump danced` beside "too poor" and "not today" back to the map):
-the statement's way on is then no place its choices meet. Read the
-other way, such a menu's choices would meet at the statement written
-after the menu, often the label of the scene the jumping choice goes
-to, which the choices going back to the map never reach: "not today"
-would read on into the dance (docs/plan.md Phase 68 item 15b measured
-this and kept the rule).
-The summary counts them:
+tell, a way in that brings no one value of it, too many states, a scene
+showing another screen, and so on) or `layout` (`rounds`, `order`,
+`tree`, or `days`: The simulation by story day, below), `rounds`,
+`decisions`, `labels`, `tracked` (the values followed) and `dropped`
+(each line dropped, its `kind`, and the `button` for a visit). A kept
+hub reads as before: the walk follows its buttons' targets one after
+another. A choice whose route comes to a kept screen (the map the scene
+came from, `call screen kitchen`) keeps its menu a decision
+(docs/plan.md Phase 68 item 14d; `kinetic_extract/flow.py`): the route
+goes on as the screen's statement does, its buttons that lead to content
+read elsewhere, or to where an enclosing block's paths meet, being no
+rejoin of the choice, and the menu's choices meet where that statement
+goes on, as when the screen's buttons are not read. A screen there that
+asks the choice again (its buttons going to labels inside the menu's
+choice blocks, a "changed my mind" choice calling the screen that picked
+the route) still decides where the menu's choices meet, and so does one
+in a menu whose other choices jump away and none goes on past it (`jump
+danced` beside "too poor" and "not today" back to the map): the
+statement's way on is then no place its choices meet. Read the other
+way, such a menu's choices would meet at the statement written after the
+menu, often the label of the scene the jumping choice goes to, which the
+choices going back to the map never reach: "not today" would read on
+into the dance.
+
+The summary counts the hubs:
 
 ```text
 screen hubs: 3: laid out 2 (1 in rounds, 1 by state), kept as before 1
@@ -2844,10 +2882,10 @@ docs/plan.md Phase 68 item 7b reads the forms games write most:
   another stays as it was, following only actions written without the
   space: read so, a screen the story comes back to (a map, a room, a
   HUD) gives each scene once in screen order whatever its tests, which
-  is no story a reader meets, so this item does not widen it. Such a
-  kept screen's labels stay unreached (`screen action`), but for a scene
-  its `Call ("x")` visits, which is walked after the story (Free-roam
-  games: labels handed to the game's code, below).
+  is no story a reader meets, so it is not widened. Such a kept screen's
+  labels stay unreached (`screen action`), but for a scene its `Call
+  ("x")` visits, which is walked after the story (Free-roam games:
+  labels handed to the game's code, below).
 - **Galleries.** A gallery's buttons replay scenes the story already
   tells, so the walk does not follow them: not as a route, and not when
   a screen's targets are read one after another. A gallery's button is
@@ -2905,19 +2943,20 @@ The summary counts the choices among the laid-out hubs:
 screen hubs: 4: laid out 3 (1 in rounds, 2 as choices), kept as before 1
 ```
 
-Not read yet: a hub shown inside a menu choice, a button in a `for`
-loop over a list the story builds or changes (talk-topic lists filled
-as the story goes, and a game's own room, door and task objects, whose
-label a `SetVariable` before the `Jump` names), actions a game defines
-itself (a `Function(...)` that sets the story's values or jumps, its
-own classes, buttons a game's Python displayable makes with `add`),
-screens shown only from Python, a scene
-that shows another screen of its world (a camera view's buttons), and
-screens a game adds to every scene
-(`config.overlay_screens`, a quick menu's map button). A hub whose
-picks do not exclude each other, or whose tests read the clock (a day
-or time of day the scenes move on), is played by story day (below),
-with the other screens of its world (rooms its buttons lead to).
+The layouts do not read: a hub shown inside a menu choice, a button in a
+`for` loop over a list the story builds or changes (talk-topic lists
+filled as the story goes, and a game's own room, door and task objects,
+whose label a `SetVariable` before the `Jump` names), actions a game
+defines itself (a `Function(...)` that sets the story's values or jumps,
+its own classes, buttons a game's Python displayable makes with `add`),
+screens shown only from Python, a scene that shows another screen of its
+world (a camera view's buttons), and screens a game adds to every scene
+(`config.overlay_screens`, a quick menu's map button). Many scenes such
+forms lead to are still walked once each, after the story (Free-roam
+games: labels handed to the game's code, below). A hub whose picks do
+not exclude each other, or whose tests read the clock (a day or time of
+day the scenes move on), is played by story day (below), with the other
+screens of its world (rooms its buttons lead to).
 
 ### Settings, galleries and save migration
 
@@ -3007,9 +3046,8 @@ the walk is done). One whose originals the walk never reaches (a shop's
 scenes, a map's places, copying scenes of a chapter the story does not
 come to) is a scene of its own, its lines unreached for the reason its
 label is (`screen action`, `object`), so the coverage shows where the
-story stopped short instead of hiding it as a copy. Before, such a label
-was dropped as a copy whatever the walk reached. The walk itself reads
-as before: a screen's button to a label found a copy is still not
+story stopped short instead of hiding it as a copy. The walk itself does
+not change: a screen's button to a label found a copy is still not
 followed. A label only a `Replay` names stays the gallery's, copy or
 bonus scene alike. `label after_load` is dropped as `save migration`: a
 load's repair of an older save, which the reader's story never runs.
@@ -3028,9 +3066,8 @@ the next scene of each character's story) is read into a model of
 scenes, the tests that open them and the values they change
 (docs/plan.md Phase 68 item 8; `kinetic_extract/scenes.py`). The model
 is written to the build ledger's `scenes` record and the summary for an
-agent to check; its computed names, variable classes and gates feed
-the simulation by story day (below), and the later items of the phase
-lay more of the story out from it.
+agent to check; its computed names, variable classes and gates
+feed the simulation by story day (below).
 
 - **Scenes.** The model looks for labels on a loop, where the story
   comes back. A loop label that waits on a screen whose buttons are
@@ -3074,7 +3111,8 @@ lay more of the story out from it.
   every value the script gives `name` is a string, are read as the
   condition they hold, in a gate as anywhere else. A string an object
   holds (`eval(self.condition)`, an event framework's) is recorded as
-  not read: such a framework needs an adapter (Phase 68 item 14).
+  not read: such a framework's scenes are walked after the story
+  instead (Free-roam games: labels handed to the game's code, below).
 
 Each variable a gate, an effect or a line reads is given a class, with
 the reason in the ledger. A converting agent can read the class as
@@ -3264,50 +3302,42 @@ same way.
 
 **Entered at several points of the story** (docs/plan.md Phase 68 item
 9c; `kinetic_extract/arrivals.py`). A world the story comes to from
-several places is played once per state its ways in carry, each from
-the values the story brings there: the early train and the late one
-come to one town, the late one with a day gone and the stranger met,
-and each route plays the town from its own. A value the world reads
-and changes is the one a `$ x = ...` just before the way in sets, else
-the one the earlier story left, worked out along it as Ren'Py runs it:
-from `label start` with the `default` and `define` values, through
-jumps, calls and their returns, each choice of a menu, each arm of an
-`if` chain its tests do not rule out and each button of a screen (a
-label called from many places, in a story too large to follow each
-call on its own, is followed once for all of them, its `return`
-bringing back each value any called label may set as unknown and each
-caller's own values of the rest; docs/plan.md Phase 68 item 14c: before,
-the values it brought back were met anew each time one more turned
-unknown, sending every caller on again, and a large story ran the walk
-past its budget, keeping its worlds with `... which the story's flow
-does not reach`); a `$`
-line the converter can work out sets the value, any other code storing
-it (a loop, a function's result, an `if` chain's arms in Python) or a
-screen button setting it leaves it unknown, and where two ways meet
-with different values (the reader's pick) it is unknown there. A value
-the world changes that the story also set earlier is followed the same
-way when every way in brings it, for one way in as for several. Before,
-every such value had to be set again just before each way in, and the
-world was kept (`it is entered from 2 places, and met, which it reads,
-is not set again before each`). Now a way in where a value it needs is
-unknown keeps it (`... is not known at the way in at
-game/script.rpy:34, where the story brings no one value of it`),
-unless the story brings it as the reader picked it (Decisions in the
-unfolded story, below), or brings a count (the scene model's
-`resource`) with several values no test of the scripts tells apart (the count the roads there raise by one
-or by two, the world testing only `visits >= 1`, and nothing lowering
-it: any of them is taken), and so
-does a way in the story's flow does not reach as the converter reads
-it (`... which the story's flow does not reach`: a test menu nothing
-jumps to, or a scene a computed jump the converter does not resolve or
-a screen action it does not read may lead to). A world already laid
-out earlier in the story brings its unfolded scenes' values to a world
-after it. A hub's screen inside a menu choice, or inside an `if` arm on
-the reader's pick, keeps the world as before. So does a world where
-the run would play no scene (a notice board whose adverts change
-nothing, a loop the way in already sets past every scene: `kept`: `by
-story day it plays no scene`); a screen shown outside it is then read
-on its own, as a choice of its buttons.
+several places is played once per state its ways in carry, each from the
+values the story brings there: the early train and the late one come to
+one town, the late one with a day gone and the stranger met, and each
+route plays the town from its own. A value the world reads and changes
+is the one a `$ x = ...` just before the way in sets, else the one the
+earlier story left, worked out along it as Ren'Py runs it: from `label
+start` with the `default` and `define` values, through jumps, calls and
+their returns, each choice of a menu, each arm of an `if` chain its
+tests do not rule out and each button of a screen (a label called from
+many places, in a story too large to follow each call on its own, is
+followed once for all of them, its `return` bringing back each value any
+called label may set as unknown and each caller's own values of the
+rest); a `$` line the converter can work out sets the value, any other
+code storing it (a loop, a function's result, an `if` chain's arms in
+Python) or a screen button setting it leaves it unknown, and where two
+ways meet with different values (the reader's pick) it is unknown there.
+A value the world changes that the story also set earlier is followed
+the same way when every way in brings it, for one way in as for several.
+A way in where a value it needs is unknown keeps the world (`... is not
+known at the way in at game/script.rpy:34, where the story brings no one
+value of it`), unless the story brings it as the reader picked it
+(Decisions in the unfolded story, below), or brings a count (the scene
+model's `resource`) with several values no test of the scripts tells
+apart (the count the roads there raise by one or by two, the world
+testing only `visits >= 1`, and nothing lowering it: any of them is
+taken), and so does a way in the story's flow does not reach as the
+converter reads it (`... which the story's flow does not reach`: a test
+menu nothing jumps to, or a scene a computed jump the converter does not
+resolve or a screen action it does not read may lead to). A world
+already laid out earlier in the story brings its unfolded scenes' values
+to a world after it. A hub's screen inside a menu choice, or inside an
+`if` arm on the reader's pick, keeps the world as before. So does a
+world where the run would play no scene (a notice board whose adverts
+change nothing, a loop the way in already sets past every scene: `kept`:
+`by story day it plays no scene`); a screen shown outside it is then
+read on its own, as a choice of its buttons.
 
 Visits that show nothing new are dropped by kind, the mildest kind
 when a line is met in several ways: `repeat` (the visit's lines were
@@ -3370,32 +3400,29 @@ label it jumps to, the world's other scenes never read on it, and the
 other choices go on in the world, the run playing on after the menu
 (docs/plan.md Phase 68 item 10b). A staying choice may fall out of the
 menu or jump back into the world (`jump town`), and the values it sets
-go on with the run. Before, the world was kept (`the menu at
-game/script.rpy:40 jumps, calls or returns from a choice`). A menu
-whose staying choices go on in the world two ways (one falls out, one
-jumps back to the town's label; or they jump to two of its labels) is
-a loop the reader drives, the question loop of a scene asking each
-topic once, and keeps the world as before (`the menu at ... goes on
-inside the world two ways: a loop the reader drives`), the walk reading
-the loop as menus; so does a menu inside a label the run calls, or one
-whose choice calls or returns. One whose choices cut the scene short
-is no such loop (docs/plan.md Phase 68 item 14d): when each choice
-falls out of the menu or jumps to a label of the world, and every way
-then comes, falling through labels and taking literal jumps, to one
-label before it moves anywhere else (`jump bar_end`, the scene's last
-part, where the other choice's way falls too), the menu is a decision
-whose routes meet there, the story from that label read once, with
-what the choices set as the reader's. Before, the world was kept so.
+go on with the run. A menu whose staying choices go on in the world two
+ways (one falls out, one jumps back to the town's label; or they jump to
+two of its labels) is a loop the reader drives, the question loop of a
+scene asking each topic once, and keeps the world as before (`the menu
+at ... goes on inside the world two ways: a loop the reader drives`),
+the walk reading the loop as menus; so does a menu inside a label the
+run calls, or one whose choice calls or returns. One whose choices cut
+the scene short is no such loop (docs/plan.md Phase 68 item 14d): when
+each choice falls out of the menu or jumps to a label of the world, and
+every way then comes, falling through labels and taking literal jumps,
+to one label before it moves anywhere else (`jump bar_end`, the scene's
+last part, where the other choice's way falls too), the menu is a
+decision whose routes meet there, the story from that label read once,
+with what the choices set as the reader's.
 
 A test the converter cannot tell there names each value it reads with
 its scene model class: `... reads a value the converter does not know
-(met: random)`, `(seen: setting)`, `(visits: resource)`. A random
-pool, a shuffle bag, an encounter left to chance and a minigame over the
-world play as Rolls, pools and minigames (below) says. Not done yet:
-values the reader types (a name, a number), settings, galleries and
-episodes (item 12), and a game's hints (item 13). A run past 2,000
-plays (`its simulation plays too long`), or whose states go round with
-nothing new, leaves the hub as before with that reason.
+(met: random)`, `(seen: setting)`, `(visits: resource)`. A random pool,
+a shuffle bag, an encounter left to chance and a minigame over the world
+play as Rolls, pools and minigames (below) says. A test on a value the
+reader types (a name, a number) is one the converter cannot tell. A run
+past 2,000 plays (`its simulation plays too long`), or whose states go
+round with nothing new, leaves the hub as before with that reason.
 
 #### Decisions in the unfolded story
 
@@ -3518,22 +3545,22 @@ values shown in text).
   that goes on.
 - **A test that draws itself** (`if renpy.random.randint(1, 2) == 1:`,
   `if tobin_step == 1 and renpy.random.randint(1, 100) <= 13:`): each
-  draw is taken as holding. An arm whose test is then always true is
-  the chain's last, read in line when it is the first (a picture drawn
-  from two shows the first), the arms after it dropped as `losing
-  outcome` and the chain reported (`roll: its first arm read, ...`); a
-  draw beside a test of the story's values holds the first time the
-  rest of its test does (an encounter happens on the first visit it
-  can), reported `roll: a draw taken as holding ...`. A draw never keeps
-  a scene from the reader: in an arm that shows no line and leaves
-  (`if renpy.random.randint(1, 100) > 30: return` before a dream, the
-  dream skipped) or whose chain shows lines in another arm, it is taken
-  as failing, the arm not read when its test then never holds, reported
+  draw is taken as holding. An arm whose test is then always true is the
+  chain's last, read in line when it is the first (a picture drawn from
+  two shows the first), the arms after it dropped as `losing outcome`
+  and the chain reported (`roll: its first arm read, ...`); a draw
+  beside a test of the story's values holds the first time the rest of
+  its test does (an encounter happens on the first visit it can),
+  reported `roll: a draw taken as holding ...`. A draw never keeps a
+  scene from the reader: in an arm that shows no line and leaves (`if
+  renpy.random.randint(1, 100) > 30: return` before a dream, the dream
+  skipped) or whose chain shows lines in another arm, it is taken as
+  failing, the arm not read when its test then never holds, reported
   `roll: a draw that would keep the story's lines from the reader taken
   as failing`. Before, such a chain was not converted, its lines
   skipped. In a world the hub stage reads the test so too: a draw can
-  hold, and the first arm that can is taken, but for one that would
-  keep the story's lines from the reader.
+  hold, and the first arm that can is taken, but for one that would keep
+  the story's lines from the reader.
 - **A random pool or a shuffle bag** the story draws from by day: a
   list written out as a `default` or `define`, drawn by
   `renpy.random.choice(pool)` (its first member) or `pool.pop()` (its
@@ -3556,9 +3583,11 @@ A free-roam game keeps its scenes' label names in its own Python, and one
 line of it jumps to whichever is due (docs/plan.md Phase 68 item 16e;
 `kinetic_extract/handed_labels.py`, `handed_starts` in `flow.py`):
 
-    define bakery_2 = Event("bakery", label="bakery_day_2")
-    $ town.add("bakery", "bakery_day_2", day="Monday")
-    $ places.append(Place("icon.png", "bakery"))
+```renpy
+define bakery_2 = Event("bakery", label="bakery_day_2")
+$ town.add("bakery", "bakery_day_2", day="Monday")
+$ places.append(Place("icon.png", "bakery"))
+```
 
 No `jump` names those scenes. The converter follows each name through the
 code without running it, back from every place that jumps
@@ -3898,26 +3927,25 @@ whose scene runs the engine's new-day routine through every
 character's daily labels (more than the hub stage copies into one
 scene: the scene is left out, and the world stays in its first day).
 
-The world is laid out only where the hub stage can play it (Screen
-hubs, above). Where it keeps the world (its reading or its simulation
-running too long, a value with no `default` it cannot tell at a way
-in), the build is read again without the adapter, as the scripts are
-written, and the record says so:
-`"hookEngine": "found, not used: its world was kept (WHY); the scripts
-are read as written"`, with the counts of what it read. Where it lays
-the world out, the build is also walked as the scripts are written, and
-the world is kept only where the lines it places (or drops, a refusal
-or a repeat shown in the scene that plays instead) are short of the
-lines that walk places by no more than a tenth, or ten lines: a world
-stuck early, its later scenes registered in scenes it cannot read, is
-read as written (`"hookEngine": "found, not used: its world places or
-drops N lines, the scripts as written place M; the scripts are read as
-written"`). A world kept records both counts, `linesPlacedOrDropped`
-and `linesPlacedAsWritten`.
-The game's dialogue is read as written: a game whose English comes
-from its own translation dictionary (a JSON file the engine looks lines
-up in at run time) converts in the language its scripts are written
-in.
+The world is laid out only where the hub stage can play it (Screen hubs,
+above). Where it keeps the world (its reading or its simulation running
+too long, a value with no `default` it cannot tell at a way in), the
+build is read again without the adapter, as the scripts are written, and
+the record says so: `"hookEngine": "found, not used: its world was kept
+(WHY); the scripts are read as written"`, with the counts of what it
+read. Where it lays the world out, the build is also walked as the
+scripts are written, and the world is kept only where the lines it
+places (or drops, a refusal or a repeat shown in the scene that plays
+instead) are short of the lines that walk places by no more than a
+tenth, or ten lines: a world stuck early, its later scenes registered in
+scenes it cannot read, is read as written (`"hookEngine": "found, not
+used: its world places or drops N lines, the scripts as written place M;
+the scripts are read as written"`). A world kept records both counts,
+`linesPlacedOrDropped` and `linesPlacedAsWritten`. The game's lines are
+read as any game's are, with the adapter or without it: a build whose
+own say statement looks its lines up in a JSON dictionary converts in
+the dictionary's English (A say statement that looks lines up in a
+dictionary, above).
 
 ### Which path to follow first
 

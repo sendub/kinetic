@@ -54,7 +54,9 @@ from what Kinetic does instead:
   stops only where the game waits for a click. Its menus, and
   choices made on picture buttons, become decisions whose routes meet
   again where the game's do, a scene several choices lead to shows once,
-  and its `if` tests on the story's variables become decisions too.
+  and its `if` tests on the story's variables become decisions too. A
+  free-roam game, played on a map over many days, becomes one story, in
+  the order its scenes open where the converter can work that out.
   Converting a game again with `--previous` keeps readers' places and
   bookmarks. `kinetic report`, `routes`, `validate` and `check` print what
   you, or an AI agent doing the conversion, need to compare it with the

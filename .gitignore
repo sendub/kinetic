@@ -10,6 +10,7 @@ fixtures/audio-demo/
 fixtures/voice-demo/
 fixtures/showcase-demo/
 fixtures/lang-demo/
+fixtures/island-demo/
 .claude/
 .media-tools/
 .venv-voice/

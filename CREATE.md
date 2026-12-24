@@ -777,23 +777,10 @@ Ren'Py runs the story in and what Ren'Py draws:
   already tells) and a label only a `Replay` reaches are dropped as
   `gallery copy`; `label after_load` as `save migration`
   (docs/extracting.md, "Settings, galleries and save migration").
-- **The hints file.** Where the converter guesses wrong about a
-  free-roam game, `--hints FILE` says what holds: a variable's class,
-  chains one at a time or a scene held back, a scene kept or dropped, a
-  roll's outcome, a decision's words, versions of a switch left out
-  (Several episodes, one game, below, has an example;
-  docs/extracting.md, "Free-roam games: the hints file").
-- **A game's own hook engine.** A game whose Python defines `add_hook`
-  and `autorun_to_object` (rooms of objects, scenes registered on them
-  at run time, one click loop) is read by the `hooks` adapter with no
-  option: each registered label becomes a scene of a world the converter
-  plays by story day, the engine's day and part of the day its clock,
-  and the story ends where nothing is left to play; a world the
-  converter cannot play is read as the scripts are written. The build
-  ledger's `adapter` record says what it read and whether it was used;
-  `--hints FILE`'s `"adapter": "screens"` turns it off, `"hooks"` keeps
-  it on (docs/extracting.md, "Free-roam games: the run-time hook
-  engine").
+- **Free-roam games.** Scenes behind a map, rooms or a phone, opened by
+  the day, money or quest steps, come out in the order a reader plays
+  them, and a hints file corrects what the converter guesses wrong
+  (since 1.23.0; Free-roam games, below).
 - **Choices made on a screen.** A `call screen` whose buttons
   (`imagebutton`, `textbutton`, `button`, an imagemap's `hotspot`) each
   `Return` a literal, followed directly by an `if` chain on `_return`,
@@ -973,14 +960,14 @@ kinetic report novel-play --json
   failed (docs/extracting.md, "Which path to follow first").
 - Script coverage (since 1.23.0): where every say line of the game's
   scripts went, from the build ledger: placed in the story, dropped on
-  purpose (by kind: dead code, a gallery's copy, a setting's arm or
-  choice never taken, save migration, and a screen hub's refusal,
-  empty visit, repeat or other order) or not reached (by
-  why: a screen names its label, a computed name, an object, a loop
-  with no literal entry, nothing jumps to it, an entry label, a block
-  the converter does not read, a scene's gate that never held), then
-  the ten labels with the most lines
-  not reached and why, the label a reason comes from named:
+  purpose (by kind: dead code, a gallery's copy, save migration, a
+  setting's or the hints file's choice, a losing outcome, and a
+  free-roam screen's refusal, empty visit, repeat or other order) or not
+  reached (by why: a screen names its label, a computed name, an object,
+  a loop with no literal entry, nothing jumps to it, an entry label, a
+  block the converter does not read, a scene's gate that never held),
+  then the ten labels with the most lines not reached and why, the label
+  a reason comes from named:
 
   ```text
   Script coverage: 4316 say lines: placed 4113 (95.2%), dropped 4, unreached 199
@@ -990,71 +977,10 @@ kinetic report novel-play --json
     label kitchen at game/rooms.rpy:40: 12 lines not reached, screen action (through label house)
   ```
 
-  Lines not reached are the place to look for story the folder lacks:
-  a screen's buttons the story shows a menu for, a computed `jump
-  expression`, a hub (docs/extracting.md, "Coverage of the script").
-  `--json` has every label under `scriptCoverage`. A screen the story
-  comes back to (a map, a room, a fight's controls) with literal
-  buttons is laid out as rounds, one order or one decision per state
-  (docs/extracting.md, "Screen hubs"); its dropped lines are visits
-  that move nothing on (a refusal before the exit opens, a visit that
-  repeats an earlier one's lines, an empty visit) or, for a set read in
-  one order, a line another order would give. A hub or a label whose
-  scenes run on by story day (a clock, a ladder, grind) is played as a
-  reader plays it, its scenes in the order they open (docs/extracting.md,
-  "The simulation by story day"); a scene no state opens is not reached,
-  `gate never held`, its gate named. It is played from where the story
-  comes to its world (a `morning` label before the map, the map first
-  shown at the prologue's end, `label start` inside the loop, a
-  `jump expression` whose name the story's values give), once per state
-  its ways in carry, each from the values the story brings there, and a
-  world of several screens (rooms, a day map and a night map) is played
-  as one, its record listing the other screens under `sites` and the
-  ways in under `entersAt`. A world that reads what the reader picked
-  before it (a side taken at the opening) is played once per pick: what
-  every pick plays comes once, what only some play is a decision
-  following the menu that set the value (`hub-LABEL-LINE-vN`), and the
-  record's `versions` names the values; a choice screen's button
-  offered only on such a value is a conditional choice, labelled with
-  its condition (docs/extracting.md, "Decisions in the unfolded
-  story"); a meter moved by many picks is played once per range its
-  tests tell apart (`trust 4 or more`). A menu in such a world whose
-  choice leaves it (a scene's `jump` out of the world) is a decision,
-  that choice's route the way out and the others going on in the
-  world; so is one whose choice cuts the scene short (`jump bar_end`,
-  the scene's last part), its routes meeting there. A way out coming to
-  another world's screen, and a map's `if` chain that only sets a flag
-  once every place is done, no longer keep a world. Screens written as
-  the corpus writes them are read too: `init 1 screen`, a screen's
-  parameters taking the values the statement
-  passes (`call screen door("yard")`, `use place("smithy")`), `If`,
-  `SensitiveIf`, `IncrementVariable`, a button's `Show("phone")`
-  offering the phone's buttons, a button setting only values no test
-  reads passed over, a panel that folds out offering its buttons, a
-  `for` loop of buttons over a list the scripts write out and never
-  change, a `Function` that only plays a sound, and a
-  door (a `call screen` whose every button
-  jumps into a world) a way in (docs/extracting.md, "Screen hubs"). A
-  way in nothing the converter reads leads to (a test menu) no longer
-  keeps its world. What a game leaves to chance or to the reader's
-  skill comes out as the outcome that moves the story on: a roll or a
-  minigame (an exam, a bar stopped in the middle) whose losing outcome
-  plays it again keeps its winning arm, its losing lines dropped as
-  `losing outcome` and the chain reported (`minigame: losing outcome
-  dropped ...`), a world whose scene shows such a minigame playing; a
-  test that draws (`renpy.random.randint(1, 2) == 1`) holds, a picture
-  drawn from two showing the first and an encounter happening on the
-  first visit it can, but never so as to keep a scene from the reader;
-  a random pool or shuffle bag plays each member once, one per day; a
-  random value shown in text takes its first (docs/extracting.md,
-  "Rolls, pools and minigames"). Read the story
-  (`kinetic export`) around a few days, and around each such decision
-  and minigame, to check the order is the game's and the win line is
-  the one kept. Check those kinds
-  read as the game means; the build ledger's `hubs` says how each hub
-  was laid out, or why it was kept as before (its buttons then read one
-  after another); a test on a value the converter cannot tell names
-  the value's class (`(roll: random)`, `(seen: setting)`).
+  Lines not reached are the place to look for story the folder lacks,
+  and the ten labels say where to start. `--json` has every label under
+  `scriptCoverage` (docs/extracting.md, "Coverage of the script"; for a
+  free-roam game, Free-roam games, below).
 - Converter words: the converter's own words in the story, by kind:
   default prompts (`What happens next?`, a menu with no caption),
   choice labels (a decision whose conditional choices' route labels say
@@ -1206,6 +1132,234 @@ Theo: Route 1, second line: the nested decision hangs off this one.
 2. 1b: comes back to this decision (nested/nest-b, return: returns to the choice)
 ```
 
+### Free-roam games
+
+In a free-roam game the reader walks a map, rooms or a phone, and a
+scene plays when they go where it waits and the day, money or a quest
+step allows it. Kinetic keeps no game state. Where the converter can
+read a world's tests, it plays the game's state itself and writes the
+scenes out in one order, with a decision only where the reader's choice
+changes the story (since 1.23.0). It needs no option for this. In most
+large games it can do so for a few worlds only: the rest are read one
+scene after another, and you check their order yourself. This section
+goes through one such conversion in the order you would work.
+
+The examples use a small game in Kinetic's source,
+`fixtures/island_demo`: a map, days with a morning and an evening, two
+people whose scenes wait for each other, a job that pays, and letters
+the game's own code opens. Its EXPECTED.md says what becomes of each
+part. In a checkout, `.venv/bin/python fixtures/build_island_demo.py`
+converts it and builds the folder to play.
+
+#### Is the game free-roam?
+
+Convert it once and read the summary:
+
+```sh
+kinetic extract fixtures/island_demo island-content
+```
+
+```text
+coverage: 84 say lines: placed 80, dropped 4, unreached 0
+coverage: dropped 4 (empty visit 4)
+coverage: unreached 0
+screen hubs: 3: laid out 3 (1 in rounds, 1 as choices, 1 by story day), kept as before 0
+story days: 1 hubs and 0 dispatchers played; scenes 8, clock moves 7; passed grind 2, wait 6
+scene model: 20 scenes (2 hubs, 3 dispatchers); variables clock 5, progress 8, resource 1, switch 3, unclassed 1
+```
+
+The `scene model:` line counts the hubs and dispatchers: screens and
+labels the story keeps coming back to. A linear game has none, and
+usually no such line; one that only draws its menus as screens has a
+`screen hubs:` line counting choices alone. A game with neither line but
+many unreached lines may keep its map in code the converter does not
+read; the scripts then show `renpy.jump` of a value, event objects or a
+click loop.
+
+#### Reading the first conversion
+
+Four numbers matter, in this order.
+
+1. **Unreached lines.** `kinetic report` lists the labels holding the
+   most, each with why the walk stopped short of it. This is the story
+   the folder lacks.
+2. **Kept worlds.** A world the converter could not play is `kept`: its
+   buttons' scenes are read one after another in the screen's order,
+   whatever their tests. Its lines are placed, but in an order the game
+   may never show.
+3. **Labels handed to the game's code.** A scene only the game's Python
+   starts is walked once after the story, since the scripts do not say
+   when it plays. Its lines are placed too, but at the end.
+4. **Dropped lines**, by kind. These are left out on purpose, and a few
+   may be worth bringing back.
+
+In most large games all four are there: the converter plays the worlds
+it can read and falls back for the rest. The build ledger has the
+details. This prints each world with its layout or the reason it was
+kept, and the labels walked after the story:
+
+```sh
+python3 - island-content/build-ledger.json <<'END'
+import json, sys
+ledger = json.load(open(sys.argv[1]))
+for hub in ledger.get("hubs", []):
+    print(hub["source"], hub["hub"], hub.get("layout") or "KEPT: " + hub["kept"])
+    for drop in hub.get("dropped", []):
+        print("   dropped", drop["kind"], drop["line"])
+for key in ("startWays", "handedLabels"):
+    print(key, [way["label"] for way in ledger["walk"][key]])
+print("scenes", [s["id"] for s in ledger.get("scenes", {}).get("scenes", [])])
+END
+```
+
+- `hubs`: a world's `layout` is `rounds`, `order`, `tree` (a decision
+  per state) or `days` (played by story day), and `choice` for a screen
+  the story does not come back to. `simulation.steps` lists a `days`
+  world's scenes in the order played, with the clock at each.
+- `walk.startWays`: labels a main menu's button starts the story at,
+  walked after the story from `label start`.
+- `walk.handedLabels`: the labels handed to the game's code, in the
+  order they were walked.
+- `scenes`: the ids the hints file uses, `LABEL` or `LABEL:LINE`, and
+  each variable's class with the reason.
+
+Then read the story itself, `kinetic export island-content --out
+island-text`, beside the scripts. Look at a few days in the middle, at
+each decision made from a screen, and at each minigame.
+
+#### What the converter does with each part
+
+| In the game | In the folder |
+| --- | --- |
+| Places to visit in any order before an exit opens | Rounds of choices, every route read; one order when a line tests what was seen first |
+| Scenes that open by day, time slot, quest step or money | Each once, in the order they open, characters' chains in turn |
+| Waiting, sleeping, moving between rooms | Passed, unless it shows a new line |
+| A job or chore repeated for pay | Its new lines once each, on different days; the rest passed |
+| A closed door, "nobody is here", a scene seen before | Dropped as `refusal`, `empty visit` or `repeat` |
+| A menu inside a scene | A decision, as in any game |
+| A screen whose buttons lead to different scenes for good | A decision; the ways out of a map are one too |
+| A side, a faction or a meter picked earlier | A decision that follows the earlier menu wherever the story differs |
+| A roll or a minigame | The outcome that moves the story on; the loss dropped as `losing outcome` |
+| A random pool | Each member once |
+| A content toggle, a patron edition | All content on; the rest dropped as `setting` |
+| A gallery's replay of a scene, a fix for old saves | Dropped as `gallery copy` or `save migration` |
+
+docs/extracting.md, "Free-roam games", links the rules behind each row.
+
+#### Correcting it with a hints file
+
+`--hints FILE` corrects what the converter guesses wrong. It is a JSON
+object, and every key is optional. The island game's own keeps a line
+the converter drops as an empty visit, a locked door worth reading, and
+words two decisions made from screens:
+
+```json
+{
+  "scenes": {"keep": ["lighthouse:303"]},
+  "decisions": {
+    "hub-deck-123-r1": {"prompt": "Who shall I talk to first?"},
+    "hub-who_climbs-309": {"prompt": "Who climbs with me?"}
+  }
+}
+```
+
+```sh
+kinetic extract fixtures/island_demo island-hinted \
+    --hints fixtures/island_demo/hints.json
+```
+
+| When | Key | Example |
+| --- | --- | --- |
+| A line was dropped that you want, or a scene plays that you do not | `scenes` | `{"keep": ["lighthouse:303"], "drop": ["post_office:284"]}` |
+| A decision asks "What happens next?" or repeats a line | `decisions` | `{"hub-who_climbs-309": {"prompt": "Who climbs with me?", "labels": {"Ines": "Ask Ines"}}}` |
+| One scene reads badly before another | `interleave` | `{"pins": [{"scene": "ines_1", "after": "tobias_2"}]}` |
+| Chains read better whole than in turns | `interleave` | `{"by": "chain"}` |
+| A variable's class in the ledger's `scenes.variables` is wrong | `classes` | `{"work_day": "clock"}` |
+| A toggle should be off | `settings` | `{"persistent.show_blood": false}` |
+| The wrong arm of a roll was kept: the `if` line, then the arm's line | `outcomes` | `{"game/script.rpy:22": "game/script.rpy:24"}` |
+| One side of a story-wide switch should go | `versions` | `{"drop": [{"side": "smugglers"}]}` |
+| The game opens with a questionnaire, or an episode is converted alone | `entry` | `{"state": {"coins": 30}, "answers": {"game/script.rpy:158": "The room over the cafe"}}` |
+| Menus whose choices show the same pictures are clutter | `branchRule` | `"pictures"` |
+| The worlds read worse laid out than as written | `adapter` | `"none"` |
+
+`entry.follows` and `entry.from` join episodes (Several episodes, one
+game, below). There is no key for a full scene order; a file that tries
+to give one is refused, as is a name the game does not have (exit 2,
+the name printed). A decision key that matches nothing is a warning.
+`kinetic report` counts what each hint did. Change one
+thing at a time and look at `screen hubs:` again after it: a hint can
+also turn a world the converter played into one it keeps.
+
+Reference: docs/extracting.md, "Free-roam games: the hints file".
+
+#### A game's own hook engine
+
+A few games run their own engine on top of Ren'Py: rooms of objects,
+scenes registered on them at run time with `add_hook` and
+`autorun_to_object`, one click loop. The converter notices such an
+engine, says so in the build ledger's `adapter` record (`"hookEngine":
+"found, not used: ..."`) and reads the scripts as written. An adapter
+that plays the engine's world by story day is there to try:
+
+```json
+{"adapter": "hooks"}
+```
+
+It takes about twice as long, and it is used only where the world places
+about as many lines as the scripts read as written; the `adapter` record
+gives both counts. On the real games it was measured on, the scripts as
+written placed far more, so expect the fallback (docs/extracting.md,
+"Free-roam games: the run-time hook engine").
+
+#### What stays unread
+
+These reasons in `kept` and in the report's unreached lines have no hint
+that settles them outright:
+
+- **`buttons made in a for loop`, `an action the converter does not
+  read`, `a button the game's own code makes`.** The map is built by
+  code. Its scenes are often among `handedLabels`; read them there and
+  move them by hand if their place matters.
+- **`reads a value the converter does not know`, `is not known at the
+  way in`.** The story brings the world a value the converter cannot
+  tell. The name in brackets is its class. When the value is set before
+  the story starts, `entry.state` gives it.
+- **`a scene shows screen ...`.** A scene, or the story just past a way
+  out, comes to a screen the world cannot go past, such as a camera or a
+  choice drawn as a screen.
+- **`its run ends with no way out`, `its simulation plays too long`.**
+  The converter could not find the game's way through. A value of the
+  wrong class can cause it: check `scenes.variables`.
+- **`block not read`** in the report: an `if` chain or a `while` the
+  walk skipped, named with its line. **`gate never held`**: no state the
+  run came to opens the scene; the gate is given.
+- **`nothing jumps to it`, `screen action`.** `--also-label NAME` walks
+  such a label after the story.
+
+A scene that lands in the wrong place can be moved in the converted
+folder: it is ordinary content (Manifest, below). A game whose order
+matters throughout and lives in its Python needs a conversion you drive
+yourself, with `kinetic media ship` making the media (Writing your own
+converter: kinetic media ship, below).
+
+#### Converting it again
+
+A newer converter, a new hint or a new release of the game can move many
+scenes of a free-roam story at once. Pass the folder you shipped last,
+and lines that match keep their ids, moved or not:
+
+```sh
+kinetic extract fixtures/island_demo island-next \
+    --hints fixtures/island_demo/hints.json --previous island-hinted
+```
+
+Converting again for a new episode: keeping the ids, below, says how the
+matching works. The hints file names scenes, decisions and menus by
+script line, so after the game changes check each `LABEL:LINE` and
+`FILE:LINE` in it. An unknown scene stops the run and an unknown
+decision warns, but a line number that now belongs to another scene does
+not.
+
 ### Several episodes, one game
 
 A game released in episodes becomes one game: list the episodes in
@@ -1255,16 +1409,8 @@ and its questionnaire's answers from the same file (`entry.state`,
 `entry.answers`), and a later episode that goes on from an earlier one
 than the episode before it names it (`"from": {"ep3": "ep1"}`).
 
-The same file fixes what the converter guesses wrong in a free-roam
-game: a variable's class (`classes`), chains played one at a time or a
-scene held back (`interleave`), a scene it left out kept or one it
-played dropped (`scenes`), a roll's outcome (`outcomes`), the words of
-a decision it made itself (`decisions`), versions of a switch left out
-(`versions`), and menus whose choices show the same pictures read as
-their first (`branchRule`). It never gives a full scene order. Each
-name it gives is checked first: an unknown one stops the run with its
-name. `kinetic report` lists what each setting hid and what each hint
-did.
+The file has other keys, most of them for free-roam games (Free-roam
+games, above).
 
 Reference: docs/extracting.md, "Several episodes, one game" and
 "Free-roam games: the hints file".

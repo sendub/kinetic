@@ -46,3 +46,19 @@ build's history or a repair job.
 - **Episode builds** converted in order into one story, each build's
   entry state taken from the previous build's simulated end; a
   questionnaire becomes an entry decision or a hints-file answer.
+
+## What Phase 68 built
+
+The candidate solutions were taken as they stand
+([docs/extracting.md](../extracting.md), "Settings, galleries and save
+migration"): all content on unless the hints file's `settings` says
+otherwise, a first playthrough's persistent values, the fullest edition,
+and gallery copies and `after_load` out of the story and reported. A
+label only the gallery names counts as a copy only when the story
+reaches the scene it copies. Episode builds join in order, each starting
+where the last ends ([docs/extracting.md](../extracting.md), "Several
+episodes, one game").
+
+Not settled by the converter: a persistent value the story itself writes
+outside a menu, such as an unlock. Its tests are read as any other test
+on persistent data. Save migration is found by `label after_load` alone.

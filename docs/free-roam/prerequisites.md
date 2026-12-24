@@ -52,3 +52,13 @@ Story state would still be the exact answer for two smaller things:
 So story state is not a prerequisite. Its entry could be narrowed to
 those two, or closed, once the user decides how reader-fed values are
 handled.
+
+## What Phase 68 built
+
+The phase needed neither entry. A switch or a meter becomes one merged
+layout in today's format ([docs/extracting.md](../extracting.md),
+"Decisions in the unfolded story"), and the player keeps no state. Both
+stay in docs/future.md, as "Shared spans reached through calls or ending
+in a rejoin" and "Story state", narrowed to what is left: one lane per
+version on the branch map, values that differ by path, and options the
+game shows disabled.

@@ -60,3 +60,16 @@ repeats dropped. The coverage report counts every dropped line by kind
 keeps or drops single scenes. Refusals are dropped even when they escalate
 with new lines; a kept one is placed after the round in which its gate
 first holds.
+
+## What Phase 68 built
+
+Ladders, tiers, first visits, grind and refusals come out as settled
+([docs/extracting.md](../extracting.md), "The simulation by story day"
+and "Screen hubs"). A passed grind visit shows no line of its own, so
+the coverage report counts no `grind` lines; the hub's ledger record
+counts the visits. The hints file's `scenes` keeps or drops a single
+scene.
+
+Not built: lines a screen draws or a Python function adds to a chat.
+They are no say statements, so they are neither converted nor counted
+([docs/extracting.md](../extracting.md), "Coverage of the script").

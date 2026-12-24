@@ -14906,7 +14906,41 @@ truthful: an unchecked box means nothing was accepted.
       taken out, name scan clean; `--half rest` 4182 passed; the walk
       files and marker test 149 passed; `tools/test_build_wheel.py` 10
       passed; `npm run check` clean, `npm test` 3024 passed.
-- [ ] Fixtures and docs (item 17).
+- [x] Fixtures and docs (item 17). `fixtures/island_demo`, an invented
+      free-roam game (84 say lines, four adults, 14 drawn pictures, a
+      hints file, EXPECTED.md), beside `renpy_demo` so the older goldens
+      stay: a visit-all set, a map on a day clock with two chains that
+      wait for each other, a paying job, a route switch two later chains
+      follow, a supper promise a later scene follows, a pick on a
+      screen, and two letters only the game's code opens, one returning
+      early. 81 lines placed, 3 dropped, none unreached; 8 decisions.
+      Golden and coverage tests in
+      `converter/tests/test_island_demo.py`, a walk of each route in
+      `test_island_demo_walks.py`; `fixtures/build_island_demo.py`
+      builds the folder to play. CREATE.md gained "Free-roam games", a
+      guide in the order an author works; docs/extracting.md an overview
+      of the stages; each docs/free-roam/ file what was built and what
+      was not, the README's list now "Settled". The CHANGELOG entry went
+      from 536 lines to under 200, with two fixes of faults made inside
+      the phase left out. `package-proof` failed where `.tmp` is a link
+      (it compared a resolved path with an unresolved one); fixed.
+      Decisions taken: the demo is a project of its own; no test reads
+      its built folder, so AGENTS.md's list for a new worktree leaves it
+      out. Subagent: with hub layout off 7 of the 8 golden file's tests
+      fail, with handed labels off the golden, coverage and letters
+      tests; `--half browser` 1,144 passed; no corpus game opened.
+      Orchestrator: the opening claims of the CHANGELOG, CREATE.md,
+      docs/extracting.md and the READMEs cut back to what the corpus
+      pass found (43 of 3,741 worlds laid out, the rest kept in script
+      order); the demo played through in Chrome with Play all on and
+      off, later scenes following the earlier picks, screenshots and
+      branch map looked at; name scan clean; `--half rest` 4190 passed;
+      the walk files and marker test 151 passed;
+      `tools/test_build_wheel.py` 10 passed; `npm run check` clean, `npm
+      test` 3024 passed, `npm run package-proof` 34 of 34. Lead: item
+      17b.
+- [ ] A map's way out that meets a choice drawn as a screen (item
+      17b).
 - [ ] Phase-closer (Phase 68): full suites through `npm run
       verify:full`; VERSION 1.23.0, the CHANGELOG dated, tag v1.23.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,

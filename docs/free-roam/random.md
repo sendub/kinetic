@@ -38,3 +38,16 @@ A loop the reader's own picks drive (punch or give up, a counter to a
 limit, scenes at counts) is no minigame of chance: it unfolds as a state
 machine, one decision per state that leads anywhere new, states that play
 the same thing joined.
+
+## What Phase 68 built
+
+All of the settled answer is built
+([docs/extracting.md](../extracting.md), "Rolls, pools and minigames").
+A loop the reader drives is laid out by state
+([docs/extracting.md](../extracting.md), "Screen hubs"). A random value
+shown in text takes its first value.
+
+Not built: an optional span of vignettes, a route per outcome, and pools
+other than a list the script writes out. A pool with cooldowns or daily
+caps held in Python leaves its world as the scripts are written. The
+hints file's `outcomes` picks another arm of a roll.

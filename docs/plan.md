@@ -8599,6 +8599,14 @@ The orchestrator's choices, within those decisions:
     project": free-roam games, the hints file, reading the coverage),
     docs/extracting.md ("Free-roam games"), docs/free-roam/ (each file's
     settled answer and what the phase built), the CHANGELOG; package-proof.
+17b. A way out that meets a choice drawn as a screen (a lead of item 17): a
+     world is kept, `a scene shows screen X`, when a way out has to be
+     copied and the copy runs into a screen laid out as a choice. The hint
+     `"interleave": {"by": "chain"}` turns `fixtures/island_demo`'s played
+     world into such a kept one, and the summary does not say so. Measure
+     first how many corpus worlds this alone keeps; the copy is built only if
+     it lays out one, a hint that turns a played world into a kept one is
+     reported either way. Tests: a regression test and a browser walk.
 18. Phase-closer: full suites through `npm run verify:full`; VERSION 1.23.0,
     the CHANGELOG dated, tag v1.23.0, `main` fast-forwarded, the wheel attached
     to the GitHub release, the Pages demo republished.
@@ -8606,7 +8614,7 @@ The orchestrator's choices, within those decisions:
 Sequencing: 1 -> 1b -> 1c -> 2 -> 2b -> 3 -> 4 -> 5 -> 6 -> 7 -> 7b -> 7c -> 8
 -> 9 -> 9b -> 9c -> 10 -> 10b -> 14 -> 14b -> 14c -> 14d -> 11 -> 12 -> 13 ->
 15 -> 15c -> 15d -> 15b -> 16 -> 16b -> 16c -> 16d -> 16e -> 16f -> 16g -> 17 ->
-18,
+17b -> 18,
 serial: items 1 to 4 are the agent's fixes, which need nothing the phase
 builds; items 7 to 15 change the converter's walk and layout in the same files,
 and item 16 measures them all. Item 14 moved ahead of item 11 on 2026-12-18:

@@ -78,3 +78,25 @@ state.
 Settled 2026-12-16: reader-fed values get a decision at each threshold,
 worded by its condition, as linear games get now; the hints file names no
 policy.
+
+## What Phase 68 built
+
+- **Grind-fed values.** A value spent or raised outside the reader's
+  picks is a `resource`. Visits that only raise it are passed, and when
+  no grind opens anything more it is taken as met, so every threshold
+  comes in ascending order ([docs/extracting.md](../extracting.md), "The
+  simulation by story day").
+- **Reader-fed values.** A meter the reader's menus move is played once
+  per range its tests tell apart, up to six, and what differs is a
+  decision worded by the range, such as `trust 4 or more`
+  ([docs/extracting.md](../extracting.md), "Decisions in the unfolded
+  story").
+- **Dice-fed values.** A test that draws holds, and a roll that is
+  played again on a loss keeps its winning arm
+  ([docs/extracting.md](../extracting.md), "Rolls, pools and
+  minigames").
+
+Not built: a persona chosen up front, a policy that follows one stance,
+and values kept by the player. A meter whose tests need more than six
+ranges, or eight versions in all, leaves its world as the scripts are
+written.

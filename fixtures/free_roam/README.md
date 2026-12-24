@@ -9,6 +9,10 @@ how the story should unfold under the phase's settled answers: the order
 it reads in, the decisions and their routes, what is dropped and by
 which kind, and a "Coverage once converted" block.
 
+[island_demo](../island_demo/EXPECTED.md) is a whole small game with
+several of these shapes in one story, with pictures, to play once
+converted: `.venv/bin/python fixtures/build_island_demo.py`.
+
 | Fixture | Shape | Converted by (Phase 68) |
 | --- | --- | --- |
 | [map_screen](map_screen/EXPECTED.md) | a map screen with literal jumps, calls and returns | item 7 |

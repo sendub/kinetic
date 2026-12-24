@@ -73,3 +73,19 @@ A converter can find spine counters itself: whole-number variables that
 only increase, are assigned once per value, and appear in most gates. The
 authors' own hint tables and walkthroughs list the same order, and serve
 as a check ([finding-the-graph.md](finding-the-graph.md)).
+
+## What Phase 68 built
+
+Settled 2026-12-16: the simulation above, and it is what the phase
+built. Scenes and their gates come from the scene model, a label with
+arms split by its arms ([docs/extracting.md](../extracting.md), "The
+scene model"). The simulation plays each once in the order they open,
+waiting and grind passed, and a scene no state opens is reported as
+`gate never held` with its gate ([docs/extracting.md](../extracting.md),
+"The simulation by story day").
+
+Not built: gates and next steps held in Python objects or a quest log.
+Those scenes are walked after the story, in the order the code that
+starts them is read ([docs/extracting.md](../extracting.md), "Free-roam
+games: labels handed to the game's code"). Seen-label counts are not
+followed either.
