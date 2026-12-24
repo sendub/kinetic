@@ -149,8 +149,8 @@ format 1. The order the stages run in is in
 5. **Switches and versions**: built
    ([docs/extracting.md](../extracting.md), "Decisions in the unfolded
    story").
-6. **Recording**: not built. docs/future.md, "Recording the games static
-   reading cannot order", has what the phase measured about it.
+6. **Recording**: not built. docs/future.md, "Free-roam games in the order
+   they play", has what the phase measured and how to try it.
 
 Not built either: formats 2 and 3, a hub in the format and story state in
 the player.

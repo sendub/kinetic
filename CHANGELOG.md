@@ -17,25 +17,28 @@ Taking a new release means replacing a game folder's player (CREATE.md,
 "Upgrading to a newer Kinetic"). Bullets marked **Upgrading:** ask
 something more of an author.
 
-## 1.23.0-dev
+## 1.23.0 (2026-12-24)
 
-Free-roam games, where the reader picks places on a map, on many days,
-can now convert to one story in the order a reader plays it. Before, the
-scenes behind a map's buttons were read one after another whatever their
-tests, or not reached at all. Where the converter can read a world's
-tests, it plays the world for the reader: each scene with something new
-comes once, when its gate opens; waiting, grind, refusals and empty
-visits are left out and reported; and what the reader decides is a
-decision, with the later scenes that depend on it following it.
+The converter now finds most of the story in free-roam games, where the
+reader picks places on a map over many days. Much of it was missing
+before: scenes behind a map's buttons were not reached, or were read one
+after another whatever their tests.
 
-Many worlds in large games are still beyond it. One it cannot play is
-kept as before, its scenes one after another, with the reason in the
-build ledger, and scenes only the game's own code starts come after the
-story. So expect more of such a game's lines than before, but not
-always in the game's order. Every line of the scripts is accounted for,
-and a hints file corrects what the converter guesses wrong. CREATE.md,
-"Free-roam games", is the guide, and `fixtures/island_demo` a small game
-to try it on.
+**It does not yet put most of these games in the order they play.** Where
+the converter can read a map's tests, it plays the map for the reader:
+each scene with something new comes once, when its gate opens, and waits,
+grind and empty visits are left out and reported. In a pass over 45 real
+games it could do that for 43 of 3,741 maps and rooms. The others keep the
+order of the scripts, with the reason in the build ledger, and scenes only
+the game's own code starts come after the story. docs/future.md,
+"Free-roam games in the order they play", says why and what comes next.
+
+A later test of an earlier choice still asks "Which fits your story so
+far?" as in 1.22.0 (docs/future.md, "Whole routes").
+
+Every line of the scripts is accounted for, and a hints file corrects what
+the converter guesses wrong. CREATE.md, "Free-roam games", is the guide,
+and `fixtures/island_demo` a small game to try it on.
 
 Free-roam games (re-convert to take these up, as with every converter
 change below; a folder made by an older converter is unchanged):
@@ -191,6 +194,9 @@ New in the tools:
   starting at an item`. `openGame`'s `startAt`, `openAt` and
   `--start-at` take such an item too, opening at the item before it as
   the player does (CREATE.md, "Testing your game").
+- `kinetic check --trace` and the testing library's `trace()` no longer
+  repeat a few records now and then, seen on WebKit when the page's clock
+  origin moved by a millisecond.
 - `tools/hub_yardstick.py CORPUS [--out DIR]`, in a checkout, counts
   over a folder of games the free-roam worlds laid out and those kept,
   by reason, naming no game (docs/extracting.md, "The hub yardstick").

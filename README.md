@@ -55,8 +55,9 @@ from what Kinetic does instead:
   choices made on picture buttons, become decisions whose routes meet
   again where the game's do, a scene several choices lead to shows once,
   and its `if` tests on the story's variables become decisions too. A
-  free-roam game, played on a map over many days, becomes one story, in
-  the order its scenes open where the converter can work that out.
+  free-roam game, played on a map over many days, becomes one story,
+  though most large ones still come in the order of their scripts, not
+  the order they play.
   Converting a game again with `--previous` keeps readers' places and
   bookmarks. `kinetic report`, `routes`, `validate` and `check` print what
   you, or an AI agent doing the conversion, need to compare it with the
@@ -112,7 +113,7 @@ later). `kinetic setup` then fetches the pinned media tools once:
 
 ```sh
 python3 -m venv ~/kinetic-venv
-~/kinetic-venv/bin/pip install https://github.com/sendub/kinetic/releases/download/v1.22.0/kinetic-1.22.0-py3-none-any.whl
+~/kinetic-venv/bin/pip install https://github.com/sendub/kinetic/releases/download/v1.23.0/kinetic-1.23.0-py3-none-any.whl
 ~/kinetic-venv/bin/kinetic setup
 ```
 

@@ -184,5 +184,5 @@ reader of scripts can follow: looping menus, label overrides, computed
 names, and labels handed to the game's code. The last took one game from
 404 lines placed to 63,236. These lines are placed after the story.
 
-What is left is in docs/future.md, "Recording the games static reading
-cannot order".
+What is left, and how to try again, is in docs/future.md, "Free-roam
+games in the order they play".

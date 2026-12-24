@@ -127,5 +127,4 @@ The phase did not convert this game into its story-day order.
 
 Not built: rooms entered through the engine's room labels, hook menus
 and priorities, and the engine's own day loop, which decides the order.
-docs/future.md, "Recording the games static reading cannot order", takes
-these up. The curation stays the user's.
+docs/future.md, "Free-roam games in the order they play", takes these up. The curation stays the user's.

@@ -474,37 +474,117 @@ To settle:
 - Whether `--json`'s `stopsWithNoLine` keeps every stop with a kind
   field, or splits the same way as the text.
 
-## Recording the games static reading cannot order (maybe, 2026-12-21)
+## Whole routes, with no question where a choice already decides (requested, 2026-12-24)
 
-Phase 68's corpus pass (item 16) converted the corpus's 45 free-roam
-and partly free-roam games with scripts only. Most of what stays
-unreached is in forms a reader of the scripts can follow (new items of
-the phase). In a few games the order of the scenes lives in Python
-objects the converter does not run, and walking the scenes' labels one
-by one places their lines with no order the script states:
+The next phase, with the requests of three converting agents. A decision
+made from an earlier choice asks the reader again wherever the story
+tests that choice. With Play all routes on, every such place plays all
+its arms in turn, so no route is ever read whole. One finished conversion
+asks "Which fits your story so far?" at 1,286 of its 1,708 decisions:
+
+- 627 follow an earlier choice the converter recognised;
+- 412 test an animation viewer's controls, by their names;
+- 247 test switches and counters it did not link to a menu;
+- in 871 of them, at least one route holds only its own label.
+
+Two of its builds, walked with 1.22.0 and with 1.23.0, give the same
+counts in both.
+
+Settled with the user:
+
+- Play all routes follows one route of a choice until nothing later
+  depends on the choice, then goes back for the next. Going back passes
+  what was read and starts a line before each new part; a setting turns
+  the passing off.
+- The branch map draws a line for every route, one colour each, side by
+  side through shared content, from the choice to the last place it
+  matters. Only the choice itself has a question.
+- Every combination of choices is not played. A combined route is needed
+  only where a scene tests two choices.
+
+To settle:
+
+- What the map does when too many routes run at once. The conversions
+  measured have up to 6, 6 and 18 choices in play together. The first
+  proposal is lines up to a limit and coloured forks past it, tried on
+  those conversions and shown to the user.
+- What stays a question: a score with no single choice behind it.
+
+## Free-roam games in the order they play (requested, 2026-12-24)
+
+Planned as the phase after whole routes (above). Phase 68 (1.23.0) set out
+to unfold free-roam games into one story in the order a reader plays them.
+It brought in most of the missing text and little of the order.
+
+What works: say lines behind maps, looping menus, computed names and the
+game's own code are now found (docs/free-roam/README.md, "What Phase 68
+built"), and a world whose tests the converter can read plays by story day
+(`fixtures/island_demo`).
+
+What does not:
+
+- **Most worlds are not in play order.** The corpus pass laid out 43 of
+  3,741 worlds. The rest keep script order. Some of those are galleries
+  and replay screens, which need no order.
+- **Scenes the game's own code starts come after the story**, since
+  nothing the converter reads says when the game plays them.
+- **The hand-converted game is not reproduced.** The scripts place 97% to
+  99% of the lines its hand conversion added in each later episode, but
+  the order of the scenes both have agrees only 0.48 to 0.79.
+
+Why more static reading is not expected to fix it. The largest reasons a
+world was kept, when items 14 and 15b of Phase 68 last counted them:
+
+| Reason | Worlds |
+| --- | --- |
+| Buttons one game's own code makes | 729 |
+| The story brings no single value to a test | 575 |
+| Nothing outside leads in (mostly galleries and replays) | 437 |
+| Computed jumps | about 290 |
+| A scene shows another screen | 279 |
+| A menu jumps away from a choice | 166 |
+
+Items 14 to 14d and 15b took these on in turn, and hubs laid out rose from
+1 to 15 over the corpus: a world freed from one reason mostly stops at its
+next. Taking a variable's default where the story brings no single value
+played no world at all. In the hand-converted game, money and visit counts
+in the engine's own day loop decide the order, and the scripts do not
+state it.
+
+How to try again: record the order from the running game
+(docs/free-roam/approaches.md, "B. Recording"). The game's bundled engine
+runs headless and muted, a policy clicks and picks, and the trace of
+labels and lines becomes the scene list the simulation writes now. The
+converter then lays out its own items in that order, so text, pictures and
+decisions still come from the scripts.
+
+1. **A trial on the hand-converted game, one episode, before anything is
+   built for others.** Its hand conversion was recorded this way
+   (docs/free-roam/hand-converted-case.md, "How the order was found"), so
+   the method is known to work there with about 5,000 lines of code for
+   one game. The trial asks how much of that is general.
+2. **Judge it against the hand conversion**: the share of its lines
+   placed, and the order agreement, which has to rise well above 0.48 to
+   0.79. If it does not, stop and report before building more.
+3. **Then a second game with another engine**, such as the calendar of
+   Python objects, to see what each new game costs.
+
+Games where the scripts do not state an order, found by the pass:
 
 - A calendar engine of Python objects: places are objects whose linked
   places a `for` loop draws as buttons, each character's next scene is
   an attribute the game sets as it runs (`person.date_label = "..."`),
   and functions pick the day's events. One game: 9,302 of its 9,435
-  say lines unreached; walking its 106 scene labels as extra entries
-  places 8,997 of them.
+  say lines were unreached; walking its 106 scene labels as extra
+  entries places 8,997 of them, in no order.
 - Map buttons the game's own code builds (739 worlds kept in one game).
-  Walking the 164 labels behind its kept worlds places 5,545 more
-  lines; 6,072 stay in blocks the walk does not read.
-- The run-time hook engine (Phase 68 item 15): with the hints file's
-  `"adapter": "hooks"`, a build's world places 672 lines where the
-  scripts read as written place 68,936 of 72,625, so the converter
-  reads them as written; the engine's own day loop decides the order.
-
-Recording (docs/free-roam/approaches.md, "B. Recording") would run the
-game's bundled engine headless with a click and menu policy and
-convert the trace into the same scene list static reading writes.
+- The run-time hook engine: with the hints file's `"adapter": "hooks"`,
+  one build's world places 672 lines where the scripts read as written
+  place 68,936 of 72,625.
 
 To settle:
 
-- Whether so few games justify it, and which: the pass found no game
-  whose lines need it, only an order.
+- Which games are worth a recording, given what the trial costs.
 - The policy: which button or menu choice the recording takes at each
   stop, how many runs, and how runs that differ are merged.
 - Running a game's own Python: a sandbox, the Ren'Py versions to

@@ -14973,7 +14973,26 @@ truthful: an unchecked box means nothing was accepted.
       code read records 1 and 2 twice and the new code none; `npm test`
       and `npm run check` clean. Subagent: `npm test` 3025, `verify --
       --engine all checkgame` 123/123.)
-- [ ] Phase-closer (Phase 68): full suites through `npm run
+- [x] Phase-closer (Phase 68): full suites through `npm run
       verify:full`; VERSION 1.23.0, the CHANGELOG dated, tag v1.23.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,
       the Pages demo republished.
+      (2026-12-24: `npm run verify:full`, load average 18 to 31 from other
+      programs: 43 min 12 s; build, pytest rest (4199 passed), pytest
+      browser (1144 passed) and package-proof (34/34) PASS; scenarios
+      Chrome 7213/7218, WebKit 7131/7138 with 5 partial (the known
+      environmental WebKit fullscreen checks) and 7 fail between them. One
+      was a fault in the trace reader, fixed as item 17c. The other six
+      time sound, video and fades; the player's rendering is unchanged
+      since 1.22.0, and `verify -- --engine all videosound media
+      presentation checkgame` then passed 723/723. Of three more runs of
+      `checkgame` on WebKit under load, one failed its two "exits within
+      500 ms" checks and two passed 64/64. The full run was not repeated
+      after 17c, which touches only the testing library; the version and
+      wheel tests passed after it (24). The user saw the mid-phase
+      decisions and the demo and asked for the release, with what is left
+      set out in docs/future.md: most free-roam maps keep script order (43
+      of 3,741 laid out in a pass over 45 games), and later tests of a
+      choice are still asked. README, CREATE.md and the touched docs are up
+      to date; `npm run screenshots` changed only the Esc screen's version
+      label.)
