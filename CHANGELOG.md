@@ -17,6 +17,8 @@ Taking a new release means replacing a game folder's player (CREATE.md,
 "Upgrading to a newer Kinetic"). Bullets marked **Upgrading:** ask
 something more of an author.
 
+## 1.24.0-dev
+
 ## 1.23.0 (2026-12-24)
 
 The converter now finds most of the story in free-roam games, where the
@@ -34,7 +36,7 @@ the game's own code starts come after the story. docs/future.md,
 "Free-roam games in the order they play", says why and what comes next.
 
 A later test of an earlier choice still asks "Which fits your story so
-far?" as in 1.22.0 (docs/future.md, "Whole routes").
+far?" as in 1.22.0 (docs/plan.md, Phase 69).
 
 Every line of the scripts is accounted for, and a hints file corrects what
 the converter guesses wrong. CREATE.md, "Free-roam games", is the guide,

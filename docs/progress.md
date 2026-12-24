@@ -14996,3 +14996,39 @@ truthful: an unchecked box means nothing was accepted.
       choice are still asked. README, CREATE.md and the touched docs are up
       to date; `npm run screenshots` changed only the Esc screen's version
       label.)
+
+## Phase 69: Whole routes, and three converting agents' requests (2026-12-24, the user)
+
+- [ ] How far each choice reaches (player, DOM-free) (docs/plan.md Phase
+      69, item 1).
+- [ ] Play all routes follows whole routes (item 2).
+- [ ] What the reader sees of it (item 2b).
+- [ ] `kinetic check` walks it (item 2c).
+- [ ] A line for every route on the branch map (item 3).
+- [ ] Too many routes at once (item 3b).
+- [ ] Skip shows each picture whole (item 4).
+- [ ] A test follows the choice behind it, wherever the value was set
+      (item 5).
+- [ ] Values set by a test's own arms, counters and dictionaries (item
+      5b).
+- [ ] A chain with every case covered (item 5c).
+- [ ] A test straight after its menu (item 6).
+- [ ] No fork is read in a row for want of a reason (item 7).
+- [ ] Scenes reached from several depths (item 8).
+- [ ] Routes that leave early or cross (item 8b).
+- [ ] An ending inside a route (item 8c).
+- [ ] Called scenes at each call (item 9).
+- [ ] Challenges and their outcomes (item 10).
+- [ ] The fight and the room of activities (item 10b).
+- [ ] Lines the game's code says (item 11).
+- [ ] Sounds named in the game's code (item 12).
+- [ ] Viewer controls and empty routes (item 13).
+- [ ] Needless waits (item 14).
+- [ ] Several builds as one game (item 15).
+- [ ] Smaller findings (item 16).
+- [ ] Measured on whole games (item 17).
+- [ ] The demo and the guide (item 18).
+- [ ] Phase-closer (Phase 69): full suites through `npm run
+      verify:full`; VERSION 1.24.0, the CHANGELOG dated, tag v1.24.0,
+      `main` fast-forwarded, the wheel attached to the GitHub release,
+      the Pages demo republished.

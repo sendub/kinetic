@@ -8630,3 +8630,270 @@ before the items after it. Items 15c and 15d were added on 2026-12-20: item 15
 read the hook engine but laid out no world, and the game's text and pictures do
 not come through. Items 16b to 16f were added on 2026-12-21 from item 16's
 corpus pass, in the order of the lines each would place.
+
+## Phase 69: Whole routes, and three converting agents' requests (2026-12-24, the user)
+
+The user read three finished conversions and found the branching hard to
+follow. A choice made once is asked about again wherever the story tests
+it, as "Which fits your story so far?", and with Play all routes on every
+such place plays all its versions in turn, so no route is ever read
+whole. In one conversion 1,286 of 1,708 decisions carry that question:
+627 follow a choice the converter recognised, 412 test an animation
+viewer's controls (judged by name), 247 test other switches and counters,
+and 871 have a route holding only its own label. The user asked for the
+routes to be seen on the map and followed through, with no question where
+an earlier choice already decides.
+
+Three converting agents' requests (kept in their own workspaces) come
+with it. Most are the same trouble seen from the scripts: a test the
+converter cannot tie to its choice, or a fork read in a row. One agent's
+earlier round was meant for Phase 68: walked with 1.23.0, its countdown
+and replay requests are met, and its fight and its room of activities are
+still read in a row.
+
+The user's decisions (2026-12-24):
+
+- **After each choice.** Play all routes follows one route of a choice
+  until nothing later depends on the choice, then goes back for the next
+  route. Measured first: in two conversions 9 of 14 and 63 of 115 such
+  choices last matter more than 2,000 items on, the furthest 44,200. The
+  user kept the rule over going back at a gap of 1,000 items.
+- **Going back jumps.** It goes from one part that differs to the next,
+  starting a line before each, and passes what was read. A setting turns
+  the passing off.
+- **Every route has a line on the map**, one colour a route, side by side
+  through content they share, from the choice to the last place it
+  matters. A numbered circle marks only the real choice. The user expects
+  a special case for games with too many routes at once (6, 6 and 18
+  choices in play together in three conversions).
+- **Not every combination.** Two choices are combined only where a scene
+  tests both.
+- **Needless waits go, with no setting.** The user would rather drop
+  "the stupid stuff" authors do than offer an option. Of about 12,000
+  timed pauses (5 hours) sorted roughly over 24 games' scripts, 5% of the
+  time is flip-books, movements and pictures under a second, 4% blank
+  screens, 23% a screen where nothing changed, and 68% a new picture held
+  for a second or more. The first kind keeps its timing; blank screens
+  and unchanged screens lose their wait; a held picture waits for Space
+  as any picture does; a transition lasts a second at most. This
+  overrides, for held pictures, Phase 67's rule that the reader stops
+  only where Ren'Py waits for a click.
+
+The orchestrator's choices, told to the user or within those decisions:
+
+- **No format change for routes.** The player works the routes out from
+  `follows`, `when` and the spans a folder has already, so `kinetic
+  upgrade` brings them to a finished conversion. How far a choice reaches
+  is the end of the last decision that follows it, through decisions that
+  follow those.
+- **Overlapping choices** each go back at their own last effect. Going
+  back for one keeps the picks of the others, but where a part of the
+  route tests a second choice too, each pairing with a part of its own is
+  read once.
+- **Play all routes off** changes nothing: the reader picks, and later
+  tests follow as today.
+- **A score with no single choice behind it** stays a question, with only
+  the cases the game can reach.
+- **An untied test is a question, never read in a row.** Reading both
+  arms as one story is the worse fault.
+- **Shared scenes are laid out once.** One agent's build that copied them
+  for each way in grew from 10,681 items to 24,976 and was unplayable.
+- **Generic fixtures.** Each converter item is built on small invented
+  projects. The corpus is read for structure only; games the
+  orchestrator's notes leave out are not used, and a conversion's own
+  folder is only read.
+- **Version.** New player behaviour and converter behaviour, no break:
+  the phase closes as the minor 1.24.0. `schemaVersion` stays 1.
+
+1. How far each choice reaches (player, DOM-free). A pure function over a
+   manifest gives, for each decision nothing decides, its reach (the
+   decisions that follow it, directly or through others, and the last
+   item of the last of them), the parts of each route that differ, and
+   the pairings where a part of one choice's route holds a test of
+   another. `kinetic routes` prints each choice's reach, its number of
+   parts and how many choices are in play at once, in text, `--json` and
+   `--dot`, held to the same counts by `fixtures/route-shapes.json`.
+   Tests: one choice with two later tests; tests through `when` paths;
+   two overlapping choices; one inside another's route; a pairing; a
+   choice with no later test; time on a 160,000-item story.
+2. Play all routes follows whole routes. With it on, a decision that
+   follows an earlier pick shows no choice screen and takes the pick's
+   route. At a choice's last effect the player goes back for its next
+   route: it jumps to the route's first part, then from each part that
+   differs to the next, a line before each, and after the last route goes
+   on past the reach. An ending inside a route goes back from there. A
+   scene two routes end in is read after the first only (an agent's
+   request). Re-offers, `returnTo`, `between` scenes, endings, `u`, `e`,
+   bookmarks, the wheel, reload and saves made before this version keep
+   working; docs/content-format.md "Branches" states the rules. Tests:
+   machine tests of each shape of item 1 and each of those; a generated
+   test that every item is read and none twice but the lead-in lines.
+2b. What the reader sees of it. The choice screen says how far the routes
+   go; going back shows a pill naming the choice and the route ("Back to
+   "<choice>": <route>, 2 of 3"), and each jump to a later part a shorter
+   one. The Esc screen gains "Skip what you have read when going back",
+   on by default; off, going back plays on from the choice in full. The
+   words go through the catalogue and all PO files. Tests: scenarios on
+   both engines, with saved progress and with the setting off.
+2c. `kinetic check` walks it. `--steps all` follows the new order, counts
+   an item read twice only where the rules read it twice, and its cap
+   allows for the jumps back. When WebKit's page process dies on a long
+   walk, check opens a new page at the last item with the routes already
+   played kept, and says so (an agent's request: a joined build stopped
+   after about 54,000 steps). Tests: scenarios with a killed page; the
+   trace of a walk with overlapping choices.
+3. A line for every route on the branch map. Each route of a choice is a
+   line of its own colour from the choice to its last effect, side by
+   side through shared content and apart where a part differs; later
+   tests have no numbered circle and no question mark. Pointing at a
+   route lights its whole path and lists where it differs. A click on a
+   part goes there on that route. Colours are told apart in both themes
+   and by position, not colour alone. Tests: map model tests of item 1's
+   shapes, the scenario file `branchmap`.
+3b. Too many routes at once. Past a limit of lines side by side, the
+   routes with the furthest next part fold into coloured forks at their
+   parts, and pointing at one still lights its path. The limit is set by
+   drawing the three finished conversions' maps from their manifests, and
+   the user sees them at the stop before the closer. Tests: model tests
+   at, under and over the limit; `perf:map` no slower than before by more
+   than a tenth.
+4. Skip shows each picture whole. The user saw most pictures start black
+   while skipping. Reproduce it first on small folders: a fade, a blur or
+   an opening motion, a `moveOn: 0` picture before a transition, a
+   layered scene; transitions already cut in a skip, so find what does
+   not. While skipping every picture is drawn at once, whole and
+   unmoving, and a blank one is passed. Tests: scenarios on both engines
+   that sample the screen at each step of a skip.
+5. A test follows the choice behind it, wherever the value was set. Today
+   a choice decides a test only when its own block sets the variable
+   before any jump. Follow also a value set in the scene the choice jumps
+   to or calls, anywhere before the routes meet; a reset at that scene's
+   start is the value the other choices leave. Follow a menu reached by
+   `call` or `jump` from the test's label when every path from it reaches
+   the test. Tests: extract tests of each, of a value set after the
+   routes meet (a question, as now), and of a set in a replay-only block
+   (ignored); the count of questions before and after on two
+   conversions' scripts.
+5b. Values set by a test's own arms, counters and dictionaries. A value
+   every arm of a chain sets is no question; one each arm sets
+   differently follows that chain, and so its choice. A counter set or
+   raised by one menu's routes follows that menu. `d["key"]` and
+   `d.get("key", x)` with a literal key on a dictionary default are a
+   variable of their own. A question that stays offers only values the
+   game can give. Tests: extract tests of each; the counts again.
+5c. A chain with every case covered. Where an `if` chain with no `else`
+   tests every value the game assigns, its leftover case is dropped, not
+   made an ending; where that cannot be shown and the leftover ends the
+   story, the ledger and `kinetic report` list it as a likely dead end.
+   Tests: extract tests of one and two variables, and of a case left.
+6. A test straight after its menu. A chain directly after the menu that
+   sets its variable, with nothing or only pictures and sounds between,
+   continues each of the menu's routes through the arm its value takes,
+   on through further such tests to where the ways meet. A join with no
+   item of its own takes the next item, or the enclosing decision's join,
+   so no such chain is read in a row. Tests: extract tests of each, three
+   chained, a chain ending an arm; the corpus count of `no item of its
+   own`.
+7. No fork is read in a row for want of a reason. A chain the converter
+   cannot tie to a choice (a value from an expression, a function's
+   result, another variable) is a question with one route an arm, worded
+   by `--condition-names` or its test, and each arm's jumps belong to its
+   route. Tests: extract tests of each kind and of arms that jump into
+   later chapters; the corpus count of `if chain not converted`.
+8. Scenes reached from several depths. A scene holding decisions, reached
+   from routes of one decision at any depth, is laid out once as a shared
+   scene of the innermost decision around every way in, with an `if`
+   chain as well as a menu at its head. Where several places run the same
+   fork, the fork is laid out once and each goes to it. Tests: extract
+   tests with two, three and four ways in at different depths, walked to
+   the end on each; no item laid out twice.
+8b. Routes that leave early or cross. A nested choice may go on to an
+   enclosing decision's join while its siblings meet at their own; and a
+   choice may jump into a scene that another reaches by falling through.
+   Both are laid out as spans of the outer decision. Tests: extract tests
+   of each and of both together.
+8c. An ending inside a route. Where one route of a nested decision ends
+   the story, only that route ends: the others go on to the join, whether
+   the scenes are inline or behind labels. A menu whose route is marked
+   an ending though its paths go on is reported, not only noted. Tests:
+   extract tests of the inline and the label form giving one layout.
+9. Called scenes at each call. A label called from several places shows
+   its content at each: a short run of lines (a cry, a message) at every
+   call with ids of its own, a longer scene once as a shared scene its
+   routes go through, and again only where the same route calls it again.
+   A called label that never returns is read as a jump. Tests: extract
+   tests of each and of a recursive call; the corpus count of `calls not
+   repeated` and of items added, which may not grow a game by more than a
+   tenth without a note.
+10. Challenges and their outcomes. A `call screen` or minigame label
+   whose result the caller tests is one decision per call, its routes the
+   caller's outcomes, worded from the call's own success and failure
+   texts where it passes them. Where the game has a setting that replaces
+   the challenge by a menu, that menu is used, through the hints file's
+   `settings` or by itself. Tests: extract tests of a challenge called
+   three times with other texts, with and without such a setting.
+10b. The fight and the room of activities. Phase 68's layouts do not
+   reach the shapes a real game has: the fight is kept because a menu its
+   screen can reach jumps away, the room because at one state no button
+   moves the story on (the locked exit). Reproduce both as fixtures with
+   the real shape first, then lay them out by Phase 68's rules (one
+   decision per state that leads anywhere new; rounds, refusals dropped).
+   Tests: both fixtures walked through every way out; the agent's scripts
+   walked with no line in a row.
+11. Lines the game's code says. A label called with a message (a phone
+   chat's sender and text) shows it as a line of its sender; a `python:`
+   loop over a literal list that calls `renpy.say` shows each line, with
+   its transition. The definitions are read from the game's code as
+   creator-defined statements are; `--statement-hook` may answer for a
+   called label too. Translations follow. Tests: extract tests of a chat
+   with pictures, a loop, both called twice.
+12. Sounds named in the game's code. `play sound NAME` finds any `define`
+   whose value is a file, inside `init:` or not, and a call on a
+   `define`d object whose method only looks up literals and joins strings
+   is worked out. Tests: extract tests of each and of a method that does
+   more (reported as now); the corpus count of cues gained.
+13. Viewer controls and empty routes. A decision that only changes how an
+   animation is shown (speed, angle, stop) is no question: each different
+   picture is shown once, in the order of the controls. A route that
+   would hold only its own label is dropped, and a decision left with one
+   route goes with it, unless the choice matters later. The ledger lists
+   both. Tests: extract tests of a viewer with speeds and views, and of a
+   choice that matters later though its route is empty.
+14. Needless waits. The converter keeps a wait that shows something: a
+   flip-book's frames, a movement or shake up to its end, a picture under
+   a second. It drops the wait of a blank screen, whose fade stays, and
+   of a screen where nothing changed since the last line or stop. A new
+   picture held a second or more is an ordinary item that waits for
+   Space. A transition is shortened to a second at most, its parts in
+   proportion. The ledger lists each change with the script line, the
+   summary counts them, and the hints file may keep a named one. The
+   rough count behind the user's table is redone on the converter's own
+   items first, and a kind that turns out to show something is kept.
+   docs/extracting.md and Phase 67's rules there are brought into line.
+   Tests: extract tests of each kind, a movement longer than its wait, a
+   sound under a pause, a hint; the corpus count.
+15. Several builds as one game. The hints file may name a helper function
+   that reads an earlier build's choice (`helper(NAME, VALUE)` means
+   `NAME == VALUE` there), so a later build's tests follow it and an
+   import screen is passed. Each build keeps its speakers' own colours,
+   and reports name the build a path is in. Tests: extract tests of two
+   small builds.
+16. Smaller findings. A route that jumps to a label the build lacks keeps
+   its decision, ends there and is reported; a linked folder's files are
+   found; `config.screen_width` and `config.screen_height` have the
+   values `gui.init` sets; a translucent colour shown over a picture is
+   drawn; two motions on one picture are both applied, in order. Tests:
+   an extract test of each.
+17. Measured on whole games. With items 1 to 16 done, the orchestrator
+   walks two conversions' scripts and records questions, forks read in a
+   row, items and waits before and after, then converts one in full in
+   its own task folder, plays it with Play all routes on, looks at the
+   map, and deletes the trial. What is still wrong becomes an item.
+18. The demo and the guide. `fixtures/showcase-demo` gains a story of two
+   overlapping choices with later tests, a pairing and a shared scene, to
+   try the routes and the map on. CREATE.md tells an author and a
+   converter how routes are followed and what the converter changed.
+   Tests: the demo's own test; every item read once in one walk.
+19. Phase-closer: full suites through `npm run verify:full`; VERSION
+   1.24.0, the CHANGELOG dated, tag v1.24.0, `main` fast-forwarded, the
+   wheel attached to the GitHub release, the Pages demo republished.

@@ -474,45 +474,9 @@ To settle:
 - Whether `--json`'s `stopsWithNoLine` keeps every stop with a kind
   field, or splits the same way as the text.
 
-## Whole routes, with no question where a choice already decides (requested, 2026-12-24)
-
-The next phase, with the requests of three converting agents. A decision
-made from an earlier choice asks the reader again wherever the story
-tests that choice. With Play all routes on, every such place plays all
-its arms in turn, so no route is ever read whole. One finished conversion
-asks "Which fits your story so far?" at 1,286 of its 1,708 decisions:
-
-- 627 follow an earlier choice the converter recognised;
-- 412 test an animation viewer's controls, by their names;
-- 247 test switches and counters it did not link to a menu;
-- in 871 of them, at least one route holds only its own label.
-
-Two of its builds, walked with 1.22.0 and with 1.23.0, give the same
-counts in both.
-
-Settled with the user:
-
-- Play all routes follows one route of a choice until nothing later
-  depends on the choice, then goes back for the next. Going back passes
-  what was read and starts a line before each new part; a setting turns
-  the passing off.
-- The branch map draws a line for every route, one colour each, side by
-  side through shared content, from the choice to the last place it
-  matters. Only the choice itself has a question.
-- Every combination of choices is not played. A combined route is needed
-  only where a scene tests two choices.
-
-To settle:
-
-- What the map does when too many routes run at once. The conversions
-  measured have up to 6, 6 and 18 choices in play together. The first
-  proposal is lines up to a limit and coloured forks past it, tried on
-  those conversions and shown to the user.
-- What stays a question: a score with no single choice behind it.
-
 ## Free-roam games in the order they play (requested, 2026-12-24)
 
-Planned as the phase after whole routes (above). Phase 68 (1.23.0) set out
+Planned as the phase after Phase 69 (whole routes). Phase 68 (1.23.0) set out
 to unfold free-roam games into one story in the order a reader plays them.
 It brought in most of the missing text and little of the order.
 
