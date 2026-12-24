@@ -14960,6 +14960,19 @@ truthful: an unchecked box means nothing was accepted.
       scan clean; `--half rest` 4199 passed; the walk files and marker
       test 151 passed; `tools/test_build_wheel.py` 10 passed; `npm run
       check` clean, `npm test` 3024 passed.
+- [x] 17c. (from the closer's full run) `kinetic check --trace` can write
+      records twice on WebKit: the trace reader knows a page load by
+      `performance.timeOrigin`, which WebKit works out from the system
+      clock at each read, so it can move by a millisecond within one load
+      and the last batch is taken for a new page's. Name the load by a
+      value set once in the page.
+      (2026-12-24: the first read names the load on the trace array, which
+      the player makes once per load. Measured in WebKit: one page of four
+      moved by 1 ms in 50 s. The fault dates from 1.19.0. Orchestrator:
+      in real WebKit and Chrome with `timeOrigin` moved by 1 ms, the old
+      code read records 1 and 2 twice and the new code none; `npm test`
+      and `npm run check` clean. Subagent: `npm test` 3025, `verify --
+      --engine all checkgame` 123/123.)
 - [ ] Phase-closer (Phase 68): full suites through `npm run
       verify:full`; VERSION 1.23.0, the CHANGELOG dated, tag v1.23.0,
       `main` fast-forwarded, the wheel attached to the GitHub release,

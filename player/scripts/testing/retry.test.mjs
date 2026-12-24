@@ -224,16 +224,18 @@ describe("readRetried (a read of the page over the WebKit driver)", () => {
  * never runs); "late" (it times out, and runs in the page before the next
  * request, as the driver acts on a request after its caller gave up; the
  * player may append in between, `between`). `load()` reloads the page: a
- * new array, `n` from 0, a new time origin.
+ * new window with a new array, `n` from 0, a new time origin. `drift()`
+ * moves the time origin by 1 ms within the load, as WebKit's can.
  */
 function tracedPage(plan, { between = 0 } = {}) {
   let n = 0;
   let origin = 100;
-  const win = {
+  const newWindow = () => ({
     __kineticTrace: [],
     __kineticTraceDropped: 0,
     performance: { timeOrigin: origin },
-  };
+  });
+  let win = newWindow();
   const play = (k) => {
     for (let i = 0; i < k; i += 1) {
       win.__kineticTrace.push(Object.freeze({ n, kind: "item" }));
@@ -243,9 +245,11 @@ function tracedPage(plan, { between = 0 } = {}) {
   const load = () => {
     n = 0;
     origin += 1;
-    win.__kineticTrace = [];
-    win.__kineticTraceDropped = 0;
-    win.performance = { timeOrigin: origin };
+    win = newWindow();
+  };
+  const drift = () => {
+    origin += 1;
+    win.performance.timeOrigin = origin;
   };
   let at = 0;
   const notes = [];
@@ -270,7 +274,16 @@ function tracedPage(plan, { between = 0 } = {}) {
       (line) => notes.push(line),
     ),
   );
-  return { win, play, load, read, notes };
+  return {
+    get win() {
+      return win;
+    },
+    play,
+    load,
+    drift,
+    read,
+    notes,
+  };
 }
 
 const numbers = (records) => records.map((record) => record.n);
@@ -337,6 +350,21 @@ describe("trace drains over the WebKit driver (drainTrace, traceReader)", () => 
     const reloaded = await page.read();
     expect(numbers(reloaded.records)).toEqual([0, 1]);
     expect(reloaded.dropped).toBe(1);
+  });
+
+  it("repeats and loses nothing when the page's time origin moves by 1 ms within one load", async () => {
+    const page = tracedPage([]);
+    page.play(3);
+    page.win.__kineticTraceDropped = 2;
+    const first = await page.read();
+    page.drift();
+    page.play(2);
+    const second = await page.read();
+    expect(numbers(first.records)).toEqual([0, 1, 2]);
+    expect(numbers(second.records)).toEqual([3, 4]);
+    expect([first.dropped, second.dropped]).toEqual([2, 0]);
+    // The page let go of the records the first drain delivered.
+    expect(numbers(page.win.__kineticTrace)).toEqual([3, 4]);
   });
 
   it("resolves null from a page whose player keeps no trace", async () => {

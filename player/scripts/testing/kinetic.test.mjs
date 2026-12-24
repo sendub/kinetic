@@ -1636,27 +1636,31 @@ describe("failed load reasons", () => {
 
 describe("drainTrace (trace()'s one page round trip)", () => {
   const record = (n) => Object.freeze({ n, kind: "item", itemId: `i${n}` });
-  const page = 1234.5;
   const win = (records, dropped = 0) => ({
     __kineticTrace: records,
     __kineticTraceDropped: dropped,
-    performance: { timeOrigin: page },
+    performance: { timeOrigin: 1234.5 },
   });
 
   it("returns every record without removing any, the page load and the drop counter as they stand", () => {
     const array = [record(0), record(1), record(2)];
     const w = win(array, 5);
+    const { page } = drainTrace(w);
+    expect(page ?? null).not.toBeNull();
     const read = { page, records: array.slice(), dropped: 5 };
     expect(drainTrace(w)).toEqual(read);
     expect(drainTrace(w)).toEqual(read);
     expect(w.__kineticTrace).toBe(array);
     expect(array).toHaveLength(3);
+    // Naming the load adds nothing a reader of the array would meet.
+    expect(Object.keys(array)).toEqual(["0", "1", "2"]);
     expect(w.__kineticTraceDropped).toBe(5);
   });
 
   it("first removes, in place, the records up to the acknowledged n of the same page load", () => {
     const array = [record(0), record(1), record(2)];
     const w = win(array);
+    const { page } = drainTrace(w);
     expect(drainTrace(w, { page, through: 1 }).records).toEqual([record(2)]);
     expect(w.__kineticTrace).toBe(array);
     expect(array).toEqual([record(2)]);
@@ -1670,21 +1674,29 @@ describe("drainTrace (trace()'s one page round trip)", () => {
     expect(array).toEqual([]);
   });
 
-  it("removes nothing on an acknowledgement from an earlier page load", () => {
+  it("removes nothing on an acknowledgement from an earlier page load, though its time origin is the same", () => {
+    const { page } = drainTrace(win([record(0)]));
     const array = [record(0), record(1)];
-    expect(
-      drainTrace(win(array), { page: page - 1, through: 5 }).records,
-    ).toEqual([record(0), record(1)]);
+    expect(drainTrace(win(array), { page, through: 5 }).records).toEqual([
+      record(0),
+      record(1),
+    ]);
     expect(array).toHaveLength(2);
   });
 
   it("runs on its own, as the page runs it from its source", () => {
-    const array = [record(0), record(1)];
-    const run = new Function(
-      "window",
-      `return (${drainTrace})(window, ${JSON.stringify({ page, through: 0 })});`,
-    );
-    expect(run(win(array))).toEqual({ page, records: [record(1)], dropped: 0 });
+    const w = win([record(0), record(1)]);
+    const run = (ack) =>
+      new Function(
+        "window",
+        `return (${drainTrace})(window, ${JSON.stringify(ack)});`,
+      )(w);
+    const { page } = run(null);
+    expect(run({ page, through: 0 })).toEqual({
+      page,
+      records: [record(1)],
+      dropped: 0,
+    });
   });
 
   it("returns null from a page whose player keeps no trace", () => {

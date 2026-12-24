@@ -985,8 +985,12 @@ async function checkStartedAt(page, id, timed, who = "openGame") {
  * array), then returns a copy of what is left without removing it, with
  * `__kineticTraceDropped` as it stands (the records the player dropped past
  * its cap since the page loaded; never reset here). `page` names the page
- * load (`performance.timeOrigin`), so an `ack` from an earlier load, whose
- * `n` started from 0 too, removes nothing. A read whose answer never
+ * load, so an `ack` from an earlier load, whose `n` started from 0 too,
+ * removes nothing. The load's first read makes the name, from the clock and
+ * a random number so that no two loads share one, and keeps it on the trace
+ * array, which the player makes once per load; `performance.timeOrigin`
+ * will not do, since WebKit works it out from the system clock at each read
+ * and it can move by 1 ms within one load. A read whose answer never
  * reaches the caller (a WebKit request that timed out but ran late) thus
  * loses nothing: the next read, with the same `ack`, returns the same
  * records and any since. Null when the page has no trace array: a player
@@ -996,7 +1000,12 @@ async function checkStartedAt(page, id, timed, who = "openGame") {
 export const drainTrace = (win, ack = null) => {
   const trace = win.__kineticTrace;
   if (!Array.isArray(trace)) return null;
-  const page = win.performance?.timeOrigin ?? null;
+  if (trace.kineticLoad === undefined)
+    // Not enumerable, so a copy or a listing of the array is as before.
+    Object.defineProperty(trace, "kineticLoad", {
+      value: `${Date.now()}-${Math.random()}`,
+    });
+  const page = trace.kineticLoad;
   if (ack !== null && ack.page === page) {
     let had = 0;
     while (had < trace.length && trace[had].n <= ack.through) had += 1;
