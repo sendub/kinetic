@@ -26,6 +26,7 @@ something more of an author.
   and for the story, the most choices in play at one item. `--json` lists
   the parts themselves under `reach`, and `--dot` shows the counts on each
   choice. CREATE.md, "kinetic routes".
+- **Games with thousands of choices open sooner**: seconds sooner at 8,000.
 
 ## 1.23.0 (2026-12-24)
 

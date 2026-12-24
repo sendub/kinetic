@@ -1378,35 +1378,61 @@ function resolveReturns(
 }
 
 /**
- * The narrowest route span (or, with `spans`, route or shared span) of a
- * decision other than `child` holding `child`'s `after` item: that
- * decision and the span's place in its `shared` (-1 for a route); the
- * earliest decision on a tie. Spans nest or are disjoint, so the tightest
- * is the enclosing one, and a top-level decision has none ({-1, -1}).
+ * By decision, the narrowest route span (or, with `spans`, route or shared
+ * span) of another decision holding its `after` item: that decision and the
+ * span's place in its `shared` (-1 for a route); the earliest decision on a
+ * tie, its routes first. Spans nest or are disjoint, so the tightest is the
+ * enclosing one, and a top-level decision has none ({-1, -1}).
+ *
+ * One pass over the spans, narrowest first, each taking the `after` items
+ * in it that no narrower one took, so near-linear in decisions whatever the
+ * spans, those of a malformed manifest that cross included (folder_model.py
+ * `_narrowest` gives the same answers).
  */
-function holderOf(
+function holdersOf(
   decisions: readonly ResolvedDecision[],
-  child: ResolvedDecision,
   spans: boolean,
-): { decision: number; span: number } {
-  let tightest = Infinity;
-  let found = { decision: -1, span: -1 };
-  const at = child.afterIndex;
-  for (const outer of decisions) {
-    if (outer.index === child.index) continue;
-    const parts: { startIndex: number; endIndex: number }[] = spans
-      ? [...outer.routes, ...outer.shared]
-      : outer.routes;
-    parts.forEach((part, place) => {
-      const width = part.endIndex - part.startIndex;
-      if (at < part.startIndex || at > part.endIndex || width >= tightest)
-        return;
-      tightest = width;
-      found = {
-        decision: outer.index,
-        span: place < outer.routes.length ? -1 : place - outer.routes.length,
-      };
+): SpanRef[] {
+  const parts: { start: number; end: number; by: SpanRef }[] = [];
+  for (const { index, routes, shared } of decisions) {
+    for (const { startIndex: start, endIndex: end } of routes)
+      parts.push({ start, end, by: { decision: index, span: -1 } });
+    if (!spans) continue;
+    shared.forEach(({ startIndex: start, endIndex: end }, span) => {
+      parts.push({ start, end, by: { decision: index, span } });
     });
+  }
+  parts.sort((a, b) => a.end - a.start - (b.end - b.start));
+  const children = [...decisions].sort((a, b) => a.afterIndex - b.afterIndex);
+  const found = decisions.map((): SpanRef => ({ decision: -1, span: -1 }));
+  // By place in `children`, a place at or after it on the way to the next
+  // one with no holder yet; one past the last ends the way.
+  const onward = Array.from({ length: children.length + 1 }, (_, at) => at);
+  const nextOpen = (from: number): number => {
+    let at = from;
+    while (onward[at] !== at) {
+      onward[at] = onward[onward[at]];
+      at = onward[at];
+    }
+    return at;
+  };
+  for (const { start, end, by } of parts) {
+    let low = 0;
+    for (let high = children.length; low < high; ) {
+      const middle = (low + high) >> 1;
+      if (children[middle].afterIndex < start) low = middle + 1;
+      else high = middle;
+    }
+    for (
+      let at = nextOpen(low);
+      at < children.length && children[at].afterIndex <= end;
+      at = nextOpen(at + 1)
+    ) {
+      const child = children[at].index;
+      if (child === by.decision) continue; // never its own holder
+      found[child] = by;
+      onward[at] = at + 1;
+    }
   }
   return found;
 }
@@ -1428,7 +1454,7 @@ function keepInsideSpans(
   let table = decisions;
   let entries = sources;
   for (;;) {
-    const holders = table.map((child) => holderOf(table, child, true));
+    const holders = holdersOf(table, true);
     table.forEach((child, at) => {
       child.parent = holders[at].decision;
       child.holderSpan = holders[at].span;
@@ -1577,24 +1603,29 @@ function resolveThens(
     }
     return false;
   };
-  for (const site of sites) {
-    const part = site.span
-      ? site.decision.shared[site.at]
-      : site.decision.routes[site.at];
-    const holders: SpanRef[] = [];
-    for (const decision of resolved) {
-      decision.shared.forEach((span, at) => {
-        if (site.span && decision === site.decision && at === site.at) return;
-        if (
-          span.startIndex <= part.startIndex &&
-          part.endIndex <= span.endIndex
-        )
-          holders.push({ decision: decision.index, span: at });
-      });
-    }
-    if (site.span)
-      holders.push({ decision: site.decision.index, span: site.at });
-    if (reaches(site.target, new Set(holders.map(key)))) continue;
+  const holding = spansHolding(
+    resolved,
+    sites.map(({ decision, span, at }) =>
+      span ? decision.shared[at] : decision.routes[at],
+    ),
+  );
+  const startOf = (ref: SpanRef): number =>
+    resolved[ref.decision].shared[ref.span].startIndex;
+  // While every `then` kept so far goes from the spans holding it to one
+  // starting later, no way on from a span leads to one starting earlier, so
+  // a `then` that does the same needs no search.
+  let backwards = false;
+  for (const [position, site] of sites.entries()) {
+    const holders = holding[position];
+    const to = startOf(site.target);
+    const later = holders.every((holder) => startOf(holder) < to);
+    if (
+      (backwards || !later) &&
+      holders.length > 0 &&
+      reaches(site.target, new Set(holders.map(key)))
+    )
+      continue;
+    if (!later) backwards = true;
     for (const holder of holders) {
       const list = edges.get(key(holder)) ?? [];
       list.push(site.target);
@@ -1603,6 +1634,39 @@ function resolveThens(
     if (site.span) site.decision.shared[site.at].then = site.target;
     else site.decision.routes[site.at].then = site.target;
   }
+}
+
+/**
+ * By part (a route or a shared span), the shared spans holding all of it, a
+ * span itself among them: one pass over parts and spans by their starts,
+ * keeping the spans not yet past their end.
+ */
+function spansHolding(
+  resolved: readonly ResolvedDecision[],
+  parts: readonly { startIndex: number; endIndex: number }[],
+): SpanRef[][] {
+  const spans = resolved
+    .flatMap(({ index, shared }) =>
+      shared.map((span, at) => ({
+        start: span.startIndex,
+        end: span.endIndex,
+        ref: { decision: index, span: at },
+      })),
+    )
+    .sort((a, b) => a.start - b.start);
+  const found: SpanRef[][] = parts.map(() => []);
+  let next = 0;
+  let open: typeof spans = [];
+  for (const at of parts
+    .map((_, position) => position)
+    .sort((a, b) => parts[a].startIndex - parts[b].startIndex)) {
+    const { startIndex, endIndex } = parts[at];
+    for (; next < spans.length && spans[next].start <= startIndex; next += 1)
+      open.push(spans[next]);
+    open = open.filter((span) => span.end >= startIndex);
+    for (const { end, ref } of open) if (end >= endIndex) found[at].push(ref);
+  }
+  return found;
 }
 
 /**
@@ -1642,6 +1706,9 @@ function resolveFollows(
   for (const decision of resolved) {
     if (!byId.has(decision.id)) byId.set(decision.id, decision.index);
   }
+  // Enclosing counts route spans only here (a decision inside a span of
+  // the followed one may follow it): the route parents.
+  const holders = holdersOf(resolved, false);
   resolved.forEach((decision, position) => {
     const named = sources[position].follows;
     if (typeof named !== "string") return;
@@ -1649,12 +1716,10 @@ function resolveFollows(
     if (followedIndex === undefined) return;
     const followed = resolved[followedIndex];
     if (followed.afterIndex >= decision.afterIndex) return; // itself too
-    // Enclosing counts route spans only here (a decision inside a span of
-    // the followed one may follow it): the route parents.
     for (
-      let parent = holderOf(resolved, decision, false).decision, depth = 0;
+      let parent = holders[decision.index].decision, depth = 0;
       parent >= 0 && depth < resolved.length;
-      parent = holderOf(resolved, resolved[parent], false).decision, depth += 1
+      parent = holders[parent].decision, depth += 1
     ) {
       if (parent === followed.index) return; // it encloses this decision
     }
@@ -1957,6 +2022,10 @@ export function createMachine(options: MachineOptions): Machine {
       depth += 1;
     return depth;
   }
+  /** By decision, the decisions it holds directly, in a route or a span. */
+  const nestedIn: ResolvedDecision[][] = decisions.map(() => []);
+  for (const decision of decisions)
+    if (decision.parent >= 0) nestedIn[decision.parent].push(decision);
   /**
    * The innermost route enclosing each item, or null at the top level.
    * Spans nest or are disjoint, so the narrowest span holding an item is
@@ -2040,6 +2109,8 @@ export function createMachine(options: MachineOptions): Machine {
       });
     }
   }
+  /** How many shared spans there are: as long as a chain gets (`chainOf`). */
+  const spanCount = decisions.reduce((n, { shared }) => n + shared.length, 0);
   /**
    * The routes reading each span, by decision and span (the LEADS of the
    * span): a route whose `then` names it, or names a span whose own `then`
@@ -5153,10 +5224,8 @@ export function createMachine(options: MachineOptions): Machine {
    */
   function chainOf(ref: SpanRef): SpanRef[] {
     const chain = [ref];
-    let total = 0;
-    for (const decision of decisions) total += decision.shared.length;
     for (let next = spanOf(ref).then; next !== undefined; ) {
-      if (chain.length > total) break;
+      if (chain.length > spanCount) break;
       chain.push(next);
       next = spanOf(next).then;
     }
@@ -6292,9 +6361,8 @@ export function createMachine(options: MachineOptions): Machine {
       return visited.has(spanOf(chain[chain.length - 1]).endIndex);
     }
     if (visited.has(route.endIndex)) return true;
-    return decisions.some(
+    return nestedIn[decision.index].some(
       (inner) =>
-        inner.parent === decision.index &&
         inner.afterIndex >= route.startIndex &&
         inner.afterIndex <= route.endIndex &&
         (inner.continuingRoute >= 0

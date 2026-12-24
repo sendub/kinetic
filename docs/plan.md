@@ -8900,8 +8900,10 @@ The orchestrator's choices, told to the user or within those decisions:
    its decision, ends there and is reported; a linked folder's files are
    found; `config.screen_width` and `config.screen_height` have the
    values `gui.init` sets; a translucent colour shown over a picture is
-   drawn; two motions on one picture are both applied, in order. Tests:
-   an extract test of each.
+   drawn; two motions on one picture are both applied, in order. The end
+   card and `u` find unseen items without checking each against every
+   decision (0.5 s at 14,000 unseen items and 4,000 decisions). Tests:
+   an extract test of each, and a time test.
 17. Measured on whole games. With items 1 to 16 done, the orchestrator
    walks two conversions' scripts and records questions, forks read in a
    row, items and waits before and after, then converts one in full in

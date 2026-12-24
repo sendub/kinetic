@@ -15023,7 +15023,21 @@ truthful: an unchecked box means nothing was accepted.
       diff scanned against the corpus's names and lines, none met. Leads:
       `resolveDecisions` is quadratic in decisions (item 1b); a few test
       routes are in nobody's parts (item 2's rule).
-- [ ] Decisions resolved in near-linear time (item 1b).
+- [x] Decisions resolved in near-linear time (item 1b). `holdersOf` and
+      `spansHolding` in `machine.ts` find every holder in one pass; the
+      search for a `then` leading back, the machine's count of shared
+      spans and the reading of a save's routes no longer look through
+      every decision each time. Tests: `resolvedecisions.test.ts`, 12,
+      with the old resolver kept in a testkit: the same whole results on
+      6,000 generated stories, malformed ones among them, and time
+      limits, which the old code misses. 160,000 items with 8,000
+      decisions: about 50 ms, from 3.7 s or more. Orchestrator: `npm
+      test` 3089, `npm run check`, smoke 6/6 and `branches` 97/97 by the
+      subagent; old and new alike on two finished conversions; one time
+      limit failed under load, so the 8,000 one is 500 ms and the timing
+      tests may retry twice; diff scanned, nothing met. Lead: the end
+      card and `u` check each unseen item against every decision (item
+      16).
 - [ ] Play all routes follows whole routes (item 2).
 - [ ] What the reader sees of it (item 2b).
 - [ ] `kinetic check` walks it (item 2c).
