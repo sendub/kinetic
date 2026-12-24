@@ -96,6 +96,8 @@ SKIPPED = ("is set in a block the walk does not read (a jump, a menu or a "
 # screen (the value its buttons return), unknown wherever else a screen,
 # a called label or a call the walk does not follow may set it.
 RETURN = "_return"
+HANDED = ("is set as the story runs, before a label the game's code jumps "
+          "to")
 RETURN_UNKNOWN = conditions.RETURNED + ", which the converter does not " \
     "know here"
 # parser._chain_code's mark of a statement it does not read.
@@ -2150,15 +2152,24 @@ class Values:
         # Where the story starts: `start`, then each label a screen
         # starts it at that nothing before leads to (docs/plan.md Phase
         # 68 item 16d).
+        self._given: set[int] = set()
         roots = [] if start is None else [start]
         if self._start_label is None and start is not None:
-            from .flow import other_starts
+            from .flow import handed_starts, other_starts
             roots += [labels[name] for name, _source
                       in other_starts(self.parses, labels)]
+            # Then the labels the game's own code is handed and jumps to
+            # as the reader comes by (item 16e): what the story changes
+            # by then is not known.
+            self._given = {labels[one.label] for one
+                           in handed_starts(self.parses, labels)} - {
+                               *roots}
+            roots += sorted(self._given)
         self._starts: list[int] = []
-        for root in roots:
+
+        def start_at(root: int) -> None:
             if seen[root]:
-                continue
+                return
             self._starts.append(root)
             seen[root] = 1
             todo = [root]
@@ -2170,6 +2181,14 @@ class Values:
                     if m < len(seen) and not seen[m]:
                         seen[m] = 1
                         todo.append(m)
+
+        for root in roots:
+            start_at(root)
+        if self._start_label is None and start is not None:
+            from .flow import called_after
+            for name in called_after(ops, labels, seen):
+                self._given.add(labels[name])
+                start_at(labels[name])
         self._reached = seen
 
     def _walk(self, start_label: str | None) -> None:
@@ -2277,8 +2296,14 @@ class Values:
                     at[ctx] = self._one(merged)
                     queue(m, ctx)
 
+        later = self._one({
+            var: Unknown(HANDED) if any(
+                a.op not in ("define", "default")
+                for a in self._sets_of(var)) else value
+            for var, value in init.items()}) if self._given else init
         for start in starts:
-            push(start, top, self._one(init))
+            push(start, top, later if start in self._given
+                 else self._one(init))
         visits = 0
         while todo:
             n, ctx = heapq.heappop(todo)

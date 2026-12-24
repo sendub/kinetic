@@ -204,6 +204,18 @@ older converter is unchanged):
   what only it leads to was unreached. The build ledger's `walk` lists
   such labels as `startWays` (docs/extracting.md, "The walk follows
   labels").
+- The scenes a free-roam game starts from its own code are read. Such a
+  game keeps its scenes' labels in event objects (`Event("pier",
+  label="tide_scene")`), in places a map's buttons loop over, in rooms
+  filled as the story goes, in a quest framework's `label=`, in a move
+  action (`MoveTo("library")`), in names joined from parts or in a JSON
+  or `.ini` file, and one line of its Python jumps to whichever is due.
+  Before, nothing led to those scenes, and all their lines were
+  unreached. Now each is walked once after the story, when the scene or
+  the object that brings it on has been read. So is a scene that a map
+  or room screen's `Call ("x")` button visits. The build ledger's `walk`
+  lists them as `handedLabels` (docs/extracting.md, "Free-roam games:
+  labels handed to the game's code").
 - A menu shown with a door button (`show screen
   door_button("open_door")`, then the menu), one of whose choices opens
   the same door, is a decision again, and so are the menus written in

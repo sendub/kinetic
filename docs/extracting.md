@@ -1143,6 +1143,12 @@ game whose story order differs from its file order read out of order.
   starts the story at ...: walked after the story`). A value the
   button sets with it (`SetVariable("free_play", False)`) is not
   followed.
+- **Labels handed to the game's code** (docs/plan.md Phase 68 item 16e;
+  `kinetic_extract/handed_labels.py`). A free-roam game rarely writes
+  `jump bakery_day_2`: it gives the name to its own Python, which jumps
+  to it when the player comes by. Such labels the story does not reach
+  are walked after it, and after the other starts ("Free-roam games:
+  labels handed to the game's code", below).
 - **Not followed, and reported**: a target no walked script defines as
   a label, a computed target with no candidate, and anything Python
   decides without naming the label in a literal.
@@ -1189,6 +1195,10 @@ added; the entry labels not walked), and the ledger's `walk` holds:
 - `startWays`: the labels a screen's `Start` action starts the story
   at that were walked after it, `{"label", "source"}` each, the source
   the button's;
+- `handedLabels`: the labels handed to the game's code that were walked
+  after the story, `{"label", "source"}` each, in the order they were
+  walked, the source where the name is written: a script's line, or a
+  data file's path under `game/`;
 - `alsoLabels` (the `--also-label` names) and `appendedUnreached` (the
   labels `--include-unreached` appended, `{"label", "source",
   "lines"}`).
@@ -2759,7 +2769,9 @@ docs/plan.md Phase 68 item 7b reads the forms games write most:
   space: read so, a screen the story comes back to (a map, a room, a
   HUD) gives each scene once in screen order whatever its tests, which
   is no story a reader meets, so this item does not widen it. Such a
-  kept screen's labels stay unreached (`screen action`).
+  kept screen's labels stay unreached (`screen action`), but for a scene
+  its `Call ("x")` visits, which is walked after the story (Free-roam
+  games: labels handed to the game's code, below).
 - **Galleries.** A gallery's buttons replay scenes the story already
   tells, so the walk does not follow them: not as a route, and not when
   a screen's targets are read one after another. A gallery's button is
@@ -3461,6 +3473,76 @@ values shown in text).
 fixtures/free_roam/ `random_pool` (three tales over three nights, the
 fiddler's tune) and `minigame` (a reel-in bar, its miss lines dropped)
 come out so.
+
+### Free-roam games: labels handed to the game's code
+
+A free-roam game keeps its scenes' label names in its own Python, and one
+line of it jumps to whichever is due (docs/plan.md Phase 68 item 16e;
+`kinetic_extract/handed_labels.py`, `handed_starts` in `flow.py`):
+
+    define bakery_2 = Event("bakery", label="bakery_day_2")
+    $ town.add("bakery", "bakery_day_2", day="Monday")
+    $ places.append(Place("icon.png", "bakery"))
+
+No `jump` names those scenes. The converter follows each name through the
+code without running it, back from every place that jumps
+(`renpy.jump(x)`, `renpy.call(x)`, `renpy.call_in_new_context(x)`,
+`Jump(x)`, `Call(x)`, `jump expression x`) to the strings that reach `x`.
+A name may be kept in:
+
+- **an object's attribute**, set by its constructor or by any line:
+  `Event(label="tide_scene")`, then `renpy.jump(event.label)`. An
+  attribute is told by its name alone, whatever object holds it, and
+  `x.label`, `x["label"]` and `x.get("label")` are one;
+- **a function's argument**, by place or by keyword, through any number
+  of calls: a room filled at run time (`house.set_event("Attic",
+  "attic_noise", day=2)`), a quest framework's `label=` (kept by its
+  `**fields` too), a custom action class (`MoveTo("library")`),
+  `Function(go, "mill")`, a screen shown with arguments;
+- **a list or dict a loop goes over**: `for p in places: textbutton
+  p.icon action Call(p.to)`, the places written out or appended as the
+  story goes;
+- **a joined name**: `"map_" + area.name`, `"at_%s" % place`,
+  `"to_{}".format(x)`, `f"to_{x}"`, `room.replace(" ", "_") + "_" +
+  thing.name`. Each combination of the parts' strings that is a label
+  the scripts define counts;
+- **text the code runs**: `'Jump("rock_pool")'` in a table of hotspots,
+  where the scripts call `eval` or `exec`;
+- **a data file**: with a script that reads JSON or `.ini` files
+  (`json.load`, `ConfigParser`), the strings under the key the jump
+  reads (`room["enter"]`), in every such file under `game/` or in its
+  archives.
+
+Only a label the scripts define counts, and only one a jump can name: a
+label an object holds that no jump reads is not followed.
+
+When the game plays such a scene is not worked out: that depends on the
+hour, the place and what the player did. So each is walked after the
+story, once, as one of the other starts is, in the order things bring
+them on. A label is due once the walk has read the label its name is
+written in, a label whose Python names its object (`$
+add_event("tide")`), or an object that names its object
+(`after="lamp"`); those due come first, first come first read. When none
+is due, the first one left in the script's order is read. A computed jump
+in label flow that nothing ties to such a label does not take it as a
+candidate; a label only a jump in label flow makes, and a string of the
+scripts names, stays that jump's own ("The walk follows labels"). A
+variable the story sets has no known value at such a scene, so an `if` on
+it is read with both arms.
+
+**A kept screen's `Call ("x")`.** The buttons of a screen the layouts
+keep, written with a space before the bracket, are still not read one
+after another at the screen ("Screen choices and hubs entered more than
+once", above). A scene such a button calls comes back to the screen, so
+it is a visit: it is walked after the story, after the labels then due,
+when the walk has read the place that shows the screen. A `Jump ("x")`
+so written goes elsewhere and stays unread.
+
+Not walked: Ren'Py's entry labels, a gallery's copy of a scene, a label a
+world's layout already shows, a scene that adds no new line, and all of
+them with `--label`. The summary counts them (`walk: 12 labels handed to
+the game's code, which jumps to them, walked after the story`), and the
+ledger's `walk` lists them as `handedLabels`.
 
 ### Free-roam games: the hints file
 

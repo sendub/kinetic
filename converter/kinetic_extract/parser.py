@@ -95,11 +95,11 @@ import textwrap
 import warnings
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
-from . import (conditions, cutscenes, interpolation, settings, sprites,
-               statement_hooks, text_tags)
+from . import (conditions, cutscenes, handed_labels, interpolation,
+               settings, sprites, statement_hooks, text_tags)
 from . import screen_choices as screen_mod
 from .audio_statements import (AudioChannel, AudioStatement, mentions_audio,
                                read_audio_define, read_channel, read_python,
@@ -2598,6 +2598,11 @@ class FileParse:
     # What gallery_facts found, for coverage to keep only the copies whose
     # originals the walk reaches (docs/plan.md Phase 68 item 16c).
     gallery: Gallery = field(default_factory=Gallery)
+    # The labels the game hands its own Python, which jumps to them later
+    # (kinetic_extract.handed_labels, docs/plan.md Phase 68 item 16e),
+    # the project's, shared by every file (parse_project).
+    handed: handed_labels.HandedLabels = field(
+        default_factory=handed_labels.HandedLabels)
     # The labels a `config.label_overrides` entry replaces and none plays
     # (docs/plan.md Phase 68 item 16c): no jump or call reaches them.
     replaced_labels: frozenset[str] = frozenset()
@@ -6769,6 +6774,23 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
             except rpa_mod.RpaError:
                 continue
         return None
+
+    def read_all_data() -> Iterator[tuple[str, bytes]]:
+        """The game's JSON and `.ini` files, by path under `game/`."""
+        names = {path.relative_to(game_dir).as_posix()
+                 for path in game_dir.rglob("*")
+                 if path.suffix.lower() in handed_labels.DATA_SUFFIXES}
+        for arc in rpa_mod.archives_in(game_dir):
+            try:
+                names.update(name for name in arc.names() if name.lower()
+                             .endswith(handed_labels.DATA_SUFFIXES))
+            except rpa_mod.RpaError:
+                continue
+        for name in sorted(names):
+            raw = read_data(name)
+            if raw is not None:
+                yield name, raw
+
     texts, adapted = hook_engine.adapt(texts, adapter, read_data)
     if adapted is not None:
         sources["adapter"] = [adapted]
@@ -6868,6 +6890,7 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
         for name, read in _scan_screens(lines, rel).items():
             screens.setdefault(name, read)
     del lines_of
+    handed = handed_labels.handed(texts, read_all_data)
     parses: list[tuple[str, FileParse]] = []
     image_defs: dict[str, tuple[str, Any]] = {}
     characters: dict[str, str] = {}
@@ -6880,6 +6903,7 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
         parsed.settled = settled
         parsed.gallery_labels = gallery
         parsed.gallery = found_gallery
+        parsed.handed = handed
         parsed.replaced_labels = replaced
         for name, (actions, uses) in list(parsed.screens.items()):
             if any(a.target in gallery for a in actions):

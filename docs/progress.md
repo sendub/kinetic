@@ -14780,7 +14780,48 @@ truthful: an unchecked box means nothing was accepted.
       passed; the walk files and marker test 134 passed;
       `tools/test_build_wheel.py` 10 passed; `npm run check` clean, `npm
       test` 3022 passed.
-- [ ] Hub ways the static reader can open (item 16e).
+- [x] Hub ways the static reader can open (item 16e). One reader covers
+      the six forms, since each keeps a label's name somewhere for one
+      line of the game's code to jump to: `handed_labels.py` follows it
+      back, running nothing, from each `renpy.jump/call(x)`, `Jump(x)`,
+      `Call(x)` and `jump expression x` through attributes, arguments,
+      lists, joined names, text kept for `eval`, and JSON and `.ini`
+      files, to the labels the scripts define. The walk reads each once
+      after the story, when the label or object that brings it on has
+      been read (`handed_starts`, `Turns`; ledger `walk.handedLabels`),
+      and so a kept screen's `Call ("x")` scene. Decisions taken: after
+      the story, not in a guessed place, since time, place and choices
+      decide when the game plays them; variables the story sets are
+      unknown there, so both arms of an `if` are read; a computed jump
+      nothing ties to a handed label no longer takes it; a label only a
+      label-flow jump makes, named by a script string, stays that
+      jump's; a kept screen's `Jump ("x")` stays unread (item 7b); data
+      files only when a script reads them and under a key a jump uses;
+      an attribute is told by its name alone. Coverage, scripts only,
+      say lines placed before -> after: game 3 404 -> 63,236, 65 1,958
+      -> 24,698, 62 5,495 -> 21,965, 52 659 -> 12,070, 7 114 -> 8,953,
+      42 798 -> 6,317, 4 19,483 -> 24,102, 76 12,912 -> 16,088, 24
+      18,191 -> 19,033, 15 8,735 -> 8,942, 43 3,183 -> 3,311, 71 15,843
+      -> 15,867; 19 and 49 the same. Lines in labels now read but in
+      blocks not read: 873 in game 3, 1,637 in 52, 1,749 in 65, 3,590 in
+      62. Game 65 keeps 13,171 lines in labels only Replay names, not
+      compared with the story's. Yardstick on 118 games: worlds
+      identical; the walk places 140,584 more ids over the games worked
+      on, every count up but game 49's -1 (a choice id; its say lines
+      the same). The reader is general, so it also places more in games
+      no item works on; their gains are not counted. Game 52's walk
+      takes 47 s, was 3 s. Game 3 extracted in full: 64,442 items,
+      `extract`, `validate`, `assemble` and `check --steps 3000` exit 0;
+      its 1,076 lines over movies registered in Python are dropped with
+      their pictures, now a fault of item 16f. Work stopped, for sexual
+      content with school-age characters or a school setting with ages
+      not clearly adult, on games 6, 46, 48, 59, 60, 66 to 69, 72 and
+      84. Subagent: 29 unit tests and 9 browser walks new; 16 of 28 unit
+      tests fail with HEAD's flow.py, parser.py and values.py; `--half
+      browser` 1134 passed. Orchestrator: diff read, name scan clean;
+      `--half rest` 4155 passed; the walk files and marker test 143
+      passed; `tools/test_build_wheel.py` 10 passed; `npm run check`
+      clean, `npm test` 3022 passed.
 - [ ] Corpus pass faults (item 16f).
 - [ ] Fixtures and docs (item 17).
 - [ ] Phase-closer (Phase 68): full suites through `npm run

@@ -8578,13 +8578,17 @@ The orchestrator's choices, within those decisions:
      about 96,000 lines over eight games for the ways and 47,500 in one game
      for the event objects. Tests: a synthetic project per form with a browser
      walk.
-16f. Corpus pass faults (leads of item 16): quoted image names inside a `scene
-     X:` or `show X:` ATL block counted as say lines (about 19,800 false
-     unreached lines); items the converter writes that nothing reaches
-     (`kinetic check` exit 3 in games 31 and 76, matching their `unreachable`
-     validate warnings); and `kinetic check` refusing to open a route's visit
-     at a pause item ("folder's player does not support starting at an item"
-     with a current player). Tests: a regression test per fault.
+16f. Corpus pass faults (leads of items 16 and 16e): a movie registered in
+     Python (`renpy.image(name, Movie(...))`, in a loop) reaching the image
+     shipper, which cannot decode it, so the item goes, its line included
+     (1,076 lines of game 3); quoted image names inside a `scene X:` or
+     `show X:` ATL block counted as say lines (about 19,800 false unreached
+     lines); items the converter writes that nothing reaches (`kinetic check`
+     exit 3 in games 31 and 76, matching their `unreachable` validate
+     warnings); and `kinetic check` refusing to open a route's visit at a
+     pause item ("folder's player does not support starting at an item" with
+     a current player). No picture or movie the converter cannot ship may
+     take its line with it. Tests: a regression test per fault.
 17. Fixtures and docs. `fixtures/renpy_demo` or a new demo gains a small
     free-roam layer converted in the golden; CREATE.md ("Converting a Ren'Py
     project": free-roam games, the hints file, reading the coverage),

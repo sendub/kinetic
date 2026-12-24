@@ -452,7 +452,9 @@ Ren'Py runs the story in and what Ren'Py draws:
   gives `n`, in order. Any other label that Python builds without
   naming it is not followed, and is reported. A label a main menu's
   `Start("label")` button starts the story at is walked after the story
-  when the story does not reach it.
+  when the story does not reach it, and so is each label the game hands
+  its own code to jump to (an event object's `label=`, a room's, a data
+  file's).
 - **Menus.** A menu of two or more plain choices becomes a decision,
   whether its choices' blocks hold the lines in place or set variables
   and `jump` (or `call`, or `return`) elsewhere. Each choice's path up

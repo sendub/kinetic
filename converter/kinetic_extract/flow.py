@@ -161,6 +161,7 @@ WalkLines, the coverage report's facts (kinetic_extract.coverage).
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -170,6 +171,7 @@ import re
 
 from . import conditions
 from .computed_names import ComputedNames
+from .handed_labels import Handed, Turns
 from .parser import (CALL_SCREEN, Event, FileParse, FlowStep, Report,
                      ScreenTimer, call_arguments, code_literals, say_key,
                      spaced_action)
@@ -251,6 +253,10 @@ class _Op:
     # to it: once none is left Ren'Py goes on past its statement, its
     # fall-through (docs/plan.md Phase 68 item 16b; _fall_throughs).
     falls_through: bool = False
+    # The calls a shown screen's buttons make that are not read at the
+    # screen (`Call ("x")`, parser.spaced_action), read after the story
+    # (docs/plan.md Phase 68 item 16e; screen_calls).
+    calls: list[FlowStep] = field(default_factory=list)
 
 
 class _Cont:
@@ -396,6 +402,7 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
             step.alternatives
         kind = step.kind
         target = step.target
+        calls: list[FlowStep] = []
         waits = parses[f][1].timer_waits.get(step.source) \
             if kind == "screen" else None
         if waits is not None:
@@ -408,6 +415,8 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
             # screen the story comes back to is no story a reader meets.
             written = _screen_actions(screens, step.target or "")
             actions = [a for a in written if not spaced_action(a)]
+            calls = [a for a in written if a.kind == "call"
+                     and spaced_action(a)]
             actions += _bound_actions(blocks, step, written, bound)
             taken = parses[f][1].timeouts_taken.get(step.source)
             if taken is not None:
@@ -428,7 +437,8 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
                        menu=step.menu if kind == "fork" else None,
                        pick=step.pick if kind == "fork" else None,
                        heads=list(step.heads) if kind == "fork" else [],
-                       bare=step.bare, screen=len(ops) in screen_forks))
+                       bare=step.bare, screen=len(ops) in screen_forks,
+                       calls=calls))
 
     def add_event(event: Event, f: int) -> None:
         if event.kind == "set" or event.kind == "assign":
@@ -2202,6 +2212,47 @@ def other_starts(parses: list[tuple[str, FileParse]], labels: dict[str, int]
                     and name not in parsed.gallery_labels:
                 out.setdefault(name, source)
     return list(out.items())
+
+
+def screen_calls(ops: list[_Op], labels: dict[str, int]
+                 ) -> list[tuple[int, FlowStep]]:
+    """The scenes the buttons of the screens the scripts show call that
+    the walk does not read at the screen (_Op.calls; docs/plan.md Phase
+    68 item 16e), each with its screen's op, in script order: a call
+    comes back to the screen, so such a scene is a visit from a room or a
+    map, not a pick between two ways on, which is a choice's (hubs)."""
+    return [(n, step) for n, op in enumerate(ops) for step in op.calls
+            if step.target in labels and not entry_label(step.target or "")]
+
+
+def called_after(ops: list[_Op], labels: dict[str, int],
+                 reached: bytearray) -> Iterator[str]:
+    """Each label screen_calls reads after the story, ``reached`` the ops
+    read, which grows as each is taken."""
+    left = screen_calls(ops, labels)
+    while (step := next((s for n, s in left if reached[n]
+                         and not reached[labels[s.target or ""]]), None)):
+        yield step.target or ""
+
+
+def handed_starts(parses: list[tuple[str, FileParse]], labels: dict[str, int]
+                  ) -> list[Handed]:
+    """The labels the game hands its own Python, which jumps to them
+    (kinetic_extract.handed_labels; docs/plan.md Phase 68 item 16e), in
+    the script's order: not one Ren'Py runs itself, nor a gallery's copy
+    of a scene, nor one a free-roam world read into its layout, nor one
+    only a computed jump of label flow makes that a string of the scripts
+    names, which is that jump's candidate."""
+    if not parses:
+        return []
+    shown: set[str] = set().union(*(p.hub_labels | p.world_labels
+                                    for _r, p in parses))
+    literals: set[str] = set().union(*(p.literals for _r, p in parses))
+    return [one for one in parses[0][1].handed.labels
+            if one.label in labels and not entry_label(one.label)
+            and one.label.split(".")[0] not in parses[0][1].gallery_labels
+            and one.label not in shown
+            and (one.in_code or one.label not in literals)]
 
 
 _STRING_RE = re.compile(r"""\w?(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')""")
@@ -5518,9 +5569,17 @@ def follow_labels(parses: list[tuple[str, FileParse]],
         tied[d] = {labels[x] for x in _tied_names(
             ops[d].statement, ops[d].scope, assigned, functions)
             if x in labels} | set(made[d])
+    # A label only the game's own code jumps to (handed_starts) is no
+    # target of a computed jump nothing ties it to: it is read after the
+    # story, when what registers it has been.
+    given = handed_starts(parses, labels) if start_label is None else []
+    code_only = {labels[one.label] for one in given if not one.in_flow}
     owners: dict[int, list[int]] = {}   # label op -> its sites; [] all
-    for n in eligible:
+    for n in list(eligible):
         sites = [d for d in dynamic_ops if n in tied[d] or n in own_of[d]]
+        if not sites and n in code_only:
+            eligible.remove(n)
+            continue
         if not sites:
             rel, line = _line(ops[n].source)
             near = [(abs(_line(ops[d].source)[1] - line), d)
@@ -5548,6 +5607,41 @@ def follow_labels(parses: list[tuple[str, FileParse]],
     # The other labels a screen starts the story at, each read after the
     # story when nothing before it reached it (other_starts).
     starts = other_starts(parses, labels) if start_label is None else []
+    # And the scenes a shown screen's buttons call that the walk does not
+    # read at the screen (_Op.calls).
+    calling = screen_calls(ops, labels)
+    # The lines of dialogue, a bit set per op, for tells.
+    talk = int.from_bytes(bytes(
+        op.event is not None and op.event.kind == "dialogue"
+        for op in ops), "big")
+
+    def after_story(seen: Callable[[int], bool], given: list[Handed]
+                    ) -> Iterator[tuple[str, str, bool]]:
+        """The labels to start at after the story, each with its source
+        and whether the game's code is handed it (one of ``given``), in
+        the order they are read, ``seen`` saying whether an op has
+        been."""
+        for name, source in starts:
+            yield name, source, False
+        turns = Turns(parses[0][1].handed, given)
+        opened: set[str] = set()
+
+        def read(name: str) -> bool:
+            return name in labels and seen(labels[name])
+
+        while start_label is None:
+            one = turns.next(read)
+            if one is None:
+                call = next((step for n, step in calling if seen(n)
+                             and step.target not in opened), None)
+                if call is not None and call.target is not None:
+                    opened.add(call.target)
+                    yield call.target, call.source, True
+                    continue
+                one = turns.next(read, rest=True)
+            if one is None:
+                return
+            yield one.label, one.source, True
 
     def tells(name: str, seen: bytearray
               ) -> tuple[bytearray, list[int]] | None:
@@ -5561,11 +5655,8 @@ def follow_labels(parses: list[tuple[str, FileParse]],
         after = bytearray(seen)
         sites = run([(at, frozenset(), -1)], cands, ipdom, after,
                     False)["sites"]
-        for n, op in enumerate(ops):
-            if after[n] and not seen[n] and op.event is not None \
-                    and op.event.kind == "dialogue":
-                return after, sites
-        return None
+        new = int.from_bytes(after, "big") & ~int.from_bytes(seen, "big")
+        return (after, sites) if new & talk else None
 
     # A label whose sites the walk never reaches goes to whichever site
     # it reaches first, until that settles.
@@ -5575,7 +5666,11 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                                              back_jumps))
         trial = bytearray(exit_)
         reached = set(run(entries, cands, ipdom, trial, False)["sites"])
-        for name, _source in starts:
+        # A label a computed jump of label flow may make is that jump's
+        # share, not read after the story, until this settles.
+        for name, _source, _given in after_story(
+                lambda n: bool(trial[n]),
+                [one for one in given if not one.in_flow]):
             told = tells(name, trial)
             if told is not None:
                 trial = told[0]
@@ -5593,10 +5688,13 @@ def follow_labels(parses: list[tuple[str, FileParse]],
     also = run([(labels[name], frozenset(), -1)
                 for name in also_labels or []], cands, ipdom, visited, True)
     begun: list[dict[str, Any]] = []
+    handed_on: list[dict[str, Any]] = []
     others: list[dict[str, Any]] = []
-    for name, source in starts:
+    for name, source, is_given in after_story(
+            lambda n: bool(visited[n]), given):
         if tells(name, visited) is not None:
-            begun.append({"label": name, "source": source})
+            (handed_on if is_given else begun).append(
+                {"label": name, "source": source})
             others.append(run([(labels[name], frozenset(), -1)], cands,
                               ipdom, visited, True))
     # Each label's dialogue lines, up to the next label of its file.
@@ -5769,6 +5867,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
         "entryLabelsUnreached": entries_unreached,
         "alsoLabels": list(also_labels or []),
         "startWays": begun,
+        "handedLabels": handed_on,
         "appendedUnreached": appended,
     }
     names = [u["label"] for u in unreached]
@@ -5794,6 +5893,11 @@ def follow_labels(parses: list[tuple[str, FileParse]],
         summary.append("walk: a screen also starts the story at "
                        + ", ".join(b["label"] for b in begun)
                        + ": walked after the story")
+    if handed_on:
+        summary.append(f"walk: {len(handed_on)} label"
+                       f"{'s' if len(handed_on) != 1 else ''} handed to the "
+                       "game's code, which jumps to them, walked after the "
+                       "story")
     if include_unreached:
         summary.append(
             f"walk: --include-unreached appended {len(appended)} labels "
@@ -5878,14 +5982,17 @@ class Resets:
         for n, nexts in enumerate(self.succ):
             for m in nexts:
                 self.preds[m].append(n)
-        self.from_start = self._closure(
-            [] if self.start is None else [self.start], self.succ)
+        roots = [] if self.start is None else [self.start]
         if start_label is None and self.start is not None:
-            for name, _source in other_starts(parses, labels):
-                if not self.from_start[labels[name]]:
-                    more = self._closure([labels[name]], self.succ)
-                    self.from_start = bytearray(
-                        a | b for a, b in zip(self.from_start, more))
+            roots += [labels[name] for name, _source
+                      in other_starts(parses, labels)]
+            roots += [labels[one.label]
+                      for one in handed_starts(parses, labels)]
+        self.from_start = self._closure(roots, self.succ)
+        if start_label is None and self.start is not None:
+            for name in called_after(ops, labels, self.from_start):
+                roots.append(labels[name])
+                self.from_start[:] = self._closure(roots, self.succ)
 
     @staticmethod
     def _closure(roots: list[int], edges: list[list[int]]) -> bytearray:
