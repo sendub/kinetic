@@ -4090,8 +4090,7 @@ the scene between storylines, when there is one), the join's sounds on
 it; the choice closes onto that line, the ledger's `joinItem`, and the
 join's decision hangs off it. That decision then acts as it does
 anywhere: a following decision takes the route of the reader's earlier
-pick with no choice shown (Play all routes off) or plays every route
-(on), and a menu shows its choice. A chain whose arms jump, which
+pick with no choice shown, and a menu shows its choice. A chain whose arms jump, which
 straight after any other decision's join stays linear, becomes a
 decision here. A way of the join's decision that `return`s, jumps on to
 another menu or `if`, or reaches another statement that stops it before
@@ -4546,8 +4545,8 @@ then the output folder.
     maps it (`entry.follows`: the two menus' sources, `epN:` included,
     either of them an `if` chain the walk made a decision of,
     and which choices of the question stand for which of the decision;
-    without `choices`, the same order): with Play all routes off it
-    shows no choice and plays the route of the earlier pick. A question
+    without `choices`, the same order): it shows no choice and plays
+    the route of the earlier pick. A question
     the file does not map stays a decision, as does one whose mapping
     names no menu or choice the walk laid out (reported).
   - A build converted alone asks its entry questionnaire as a decision
@@ -8206,7 +8205,7 @@ item moves on by itself: `moveOn` 0 with no transition, or its `with`'s
 seconds with one, as Ren'Py's `with` waits only for the transition (`show
 bg room with dissolve`, then the menu, is `moveOn` 0.5). In the player,
 reading on to it enters a following decision's route, or passes on to its
-`continueAt`, with no key (Play all routes off), and shows any other
+`continueAt`, with no key, and shows any other
 decision's choice at once (docs/content-format.md, "Branches"):
 
 ```renpy

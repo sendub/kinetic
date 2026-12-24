@@ -11,7 +11,8 @@
 // Restoring against a manifest the save was not made with drops what no
 // longer exists, piece by piece: an unknown item leaves the seen set, a
 // stack frame, last pick or played/completed route of an unknown decision or
-// route is dropped, and so is an open choice of an unknown decision. A
+// route is dropped, and so is an open choice of an unknown decision, and
+// each piece of what Play all routes was following (./following). A
 // `lastShown` that is gone falls back to the furthest seen item. A save in
 // which nothing resolves at all is no save. A completed route whose current
 // end the reader has not reached, such as one extended since, converts
@@ -26,6 +27,7 @@ import type {
   MachineContext,
   MachinePlace,
 } from "../machine/types";
+import { mapFollowing } from "./following";
 import type {
   PersistedState,
   SavedContext,
@@ -140,6 +142,16 @@ export function createContextCodec(
         decisions[context.choice] === undefined
           ? {}
           : { choice: decisions[context.choice].id }),
+        ...(context.following === undefined
+          ? {}
+          : {
+              following: mapFollowing(context.following, {
+                item: (index) => (index < 0 ? null : itemId(index)),
+                decision: (decision) => decisions[decision]?.id,
+                route: (decision, route) =>
+                  route < 0 ? null : decisions[decision]?.routes[route]?.id,
+              }),
+            }),
       };
     },
 
@@ -182,6 +194,21 @@ export function createContextCodec(
         decisionById.get(saved.choice) === undefined
           ? {}
           : { choice: decisionById.get(saved.choice) }),
+        ...(saved.following === undefined
+          ? {}
+          : {
+              following: mapFollowing(saved.following, {
+                item: (id) => (id === null ? -1 : itemById.get(id)),
+                decision: (id) => decisionById.get(id),
+                route: (id, route) => {
+                  const decision = decisionById.get(id);
+                  if (decision === undefined) return undefined;
+                  if (route === null) return -1;
+                  const index = routeIndex(decision, route);
+                  return index < 0 ? undefined : index;
+                },
+              }),
+            }),
       };
     },
   };

@@ -1746,8 +1746,9 @@ and items always use ids, never array positions.
   decision; the decisions a path names inside it are not followed in
   their own right.
 
-  With `Play all routes` off, a following decision that fires while the
-  reader's outcome is known shows no choice screen. The outcome is
+  A following decision that fires while the reader's outcome is known
+  shows no choice screen, whatever `Play all routes` is (since 1.24.0;
+  before, only with it off). The outcome is
   resolved from the outside in from the reader's last picks (the
   timeline's LAST PICK, below): the last pick at the followed decision;
   where paths refine the route picked there, the last pick at the
@@ -1761,11 +1762,10 @@ and items always use ids, never array positions.
   unseen. With no pick known at a level the outcome needs (the reader
   came by a bookmark or a jump), it shows its choice screen as an
   ordinary decision. A nested decision whose every route goes to the
-  same route of this one needs no pick there: that route decides. With `Play all routes` on it is an ordinary
-  decision, except that play-all plays the route matching the pick last,
-  in the continuing route's usual last place (the continuing route's
-  end then re-offers the choice while a route is unplayed this pass, as
-  a `"continue"` route's does). Its routes are routes like any other:
+  same route of this one needs no pick there: that route decides. With
+  `Play all routes` on, its other routes are read as the reading goes
+  back for the followed decision's other routes ("Whole routes", below).
+  Its routes are routes like any other:
   seen marks, the return row, `u`, the end card and a reload treat them
   as any decision's, and a route's `result` acts at its end as ever. A
   player older than 1.15.0 ignores both fields and shows an ordinary
@@ -2254,6 +2254,60 @@ docs/plan.md Phase 13):
   announced by the render layer: entering a route flashes a "Route:
   <label>" pill — manual pick or auto-pick alike — led by "Back to try
   another route" when a manual pick jumped back in time.
+- Whole routes (since 1.24.0): with `Play all routes` on, a decision
+  some later one tests, by `follows` or by a path in `when`, is FOLLOWED
+  to its last effect, so a reader keeps to one route of it to the end and
+  then reads the next. A decision no later one tests plays as above, to
+  the item, and so does a decision whose `follows` cannot be read. The
+  words are those of `kinetic routes` (CREATE.md): a decision's REACH
+  runs from its first route to the last item a test of it holds, and its
+  PARTS are the spans that differ by the route picked there. The rules:
+  - A followed choice shows its screen and counts down as any does. The
+    route picked reads on through its join, whatever its `result` says
+    of offering the choice again, and each later decision that tests it
+    takes the route the pick gives, or passes, with no choice screen.
+  - At the end of the reach, with a route unplayed this pass, the choice
+    screen comes back as any re-offer does and counts down to the next.
+    A route that ends the story or returns goes back from its own end.
+  - Every route after the first is read by its parts: its own span, then
+    a jump to one item before the next part, that part, and so on. The
+    item before a part leads into it; there is none where it is on screen
+    already. What lies between was read this pass and is passed. A scene
+    two routes end in is read after the first of them only.
+  - After the last part of the last route the story goes on past the
+    reach, with that route's pick in force. The picks at other choices
+    stay as they are.
+  - Reaches may nest or overlap. Each choice goes back at its own end,
+    and where several end together the one met last goes back first.
+  - A part that needs a pick at two choices is read once with each
+    pairing that has content of its own, not in every combination: with
+    the route of whichever of the two goes back later. One that no
+    route's reading comes to with the picks in force is read by a DETOUR:
+    a jump to it with the picks it needs put in force, which go back to
+    what they were at its end.
+  - A route of a test that no route of the followed choice comes to is
+    read by a detour too, straight after the route the test took first.
+  - A choice met on the way that no later decision tests plays all its
+    routes there, before the route round it goes on. One met again on
+    the way back takes its last pick without asking.
+  - A route going back (`returnTo`) to a followed choice offers that
+    choice again when the reader picked it. Taken by the countdown, it
+    offers the next route of its own decision instead, and the followed
+    route goes on.
+  - What a route led on to beyond its choice's reach, and no later route
+    came to, is read at the end from there. Nothing any pick leads to is
+    left out.
+  - The reader's own pick of a route read already this pass reads all of
+    it again, passing nothing. So does every route where the machine
+    setting `skipReadGoingBack` is off: going back then reads on from the
+    choice in full, to the end of its reach.
+  - The wheel goes back and forward across the last 100 jumps the way the
+    reading came. A jump of the reader's own (`e`, `u`, a bookmark, the
+    branch map) starts from the routes open where it lands.
+  - A save holds what is being followed, by ids. One without it, from an
+    earlier version or made with the setting off, goes on by its last
+    picks and follows whole routes from the next choice met. An older
+    player ignores the field. Turning `Play all routes` off drops it.
 - Decisions fire only on a forward settle of `after`: a wheel step or
   a bookmark jump onto `after` fires nothing. Walking back to `after`
   and pressing forward again re-opens the overlay.

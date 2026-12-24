@@ -14,8 +14,9 @@ import { DEFAULT_SETTINGS } from "./types";
 // fires with no choice screen and takes the route whose `when` names the
 // reader's last pick at the decision it follows (else its `when`-less
 // route), or passes on to `continueAt` when no route takes that pick; with
-// no pick known it is an ordinary choice. With Play all routes on it is an
-// ordinary decision whose matching route plays last.
+// no pick known it is an ordinary choice. With Play all routes on it takes
+// that route the same way, and the choice it follows goes back to its other
+// routes past it (docs/plan.md Phase 69 item 2; wholeroutes.test.ts).
 
 const OFF: MachineSettings = { ...DEFAULT_SETTINGS, playAllRoutes: false };
 const ALL: MachineSettings = { ...DEFAULT_SETTINGS, playAllRoutes: true };
@@ -385,63 +386,58 @@ describe("Play all routes off: the matching route is entered with no choice scre
   });
 });
 
-describe("Play all routes on: an ordinary decision, its matching route last", () => {
-  /** The routes play-all picks at d2, in order, reading to the end. */
-  function picksAtD2(m: M): number[] {
-    const picks: number[] = [];
+describe("Play all routes on: the matching route is entered with no choice screen", () => {
+  /** The items read from here to the end, and the decisions asked on the way. */
+  function readToEnd(m: M, last: number): { read: number[]; asked: string[] } {
+    const read: number[] = [];
+    const asked: string[] = [];
     m.subscribe((s) => {
-      if (s.choice?.decisionId === "d2" && s.choice.autoPick?.picked === false)
-        picks.push(s.choice.autoPick.routeIdx);
+      if (s.choice?.autoPick?.picked === false) asked.push(s.choice.decisionId);
+      else if (s.choice === undefined && read[read.length - 1] !== s.cursor)
+        read.push(s.cursor);
     });
-    for (let press = 0; press < 60 && m.getState().cursor !== 13; press += 1)
+    for (let press = 0; press < 60 && m.getState().cursor !== last; press += 1)
       m.advance(); // Space takes each auto-pick at once
-    return picks;
+    return { read, asked };
   }
 
-  it("the matching route plays last, in place of the continuing route", () => {
+  it("turned on past d1, the pick made there is the one in force", () => {
     vi.useFakeTimers();
     const m = machine();
     toMid(m, B); // picked B with play-all off
     m.setSettings(ALL);
-    // Shortest first (X, then Z, the continuing route, no longer held
-    // last), then Y, the route taking B; Z's end re-offers the choice.
-    expect(picksAtD2(m)).toEqual([0, 2, 1]);
-    expect(m.getState().cursor).toBe(13);
-    expect(m.exportContext().visited).toEqual([
-      0, 1, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13,
-    ]);
+    expect(readToEnd(m, 13)).toEqual({ read: [7, 8, JOIN, 13], asked: [] });
     m.destroy();
   });
 
-  it("with the continuing route the match, the order is as for any decision", () => {
+  it("so it is where it takes the continuing route", () => {
     vi.useFakeTimers();
     const m = machine();
     toMid(m, C);
     m.setSettings(ALL);
-    expect(picksAtD2(m)).toEqual([0, 1, 2]);
+    expect(readToEnd(m, 13)).toEqual({
+      read: [9, 10, 11, JOIN, 13],
+      asked: [],
+    });
     m.destroy();
   });
 
-  it("with no pick known, the order is as for any decision", () => {
+  it("with no pick known, it is an ordinary decision, every route in the usual order", () => {
     vi.useFakeTimers();
     const m = machine({ settings: ALL, resumeFrontier: MID + 1 });
-    expect(picksAtD2(m)).toEqual([0, 1, 2]);
+    expect(readToEnd(m, 13)).toEqual({
+      read: [6, 7, 8, 9, 10, 11, JOIN, 13],
+      asked: ["d2", "d2", "d2"],
+    });
     m.destroy();
   });
 
-  it("a pick no route takes: an ordinary decision, every route once", () => {
+  it("a pick no route takes passes it on to continueAt", () => {
     vi.useFakeTimers();
     const m = machine({ items: GAP_ITEMS, branches: [D1, GAP_D2] });
     toMid(m, B);
     m.setSettings(ALL);
-    const picks: number[] = [];
-    m.subscribe((s) => {
-      if (s.choice?.decisionId === "d2" && s.choice.autoPick?.picked === false)
-        picks.push(s.choice.autoPick.routeIdx);
-    });
-    for (let press = 0; press < 60 && m.getState().cursor !== 13; press += 1)
-      m.advance();
-    expect(picks).toEqual([0, 1]);
+    expect(readToEnd(m, 13)).toEqual({ read: [JOIN, 13], asked: [] });
     m.destroy();
   });
 });
@@ -959,20 +955,16 @@ describe("`when` paths through a nested decision", () => {
     m.destroy();
   });
 
-  it("play all routes on: the route matching the resolved outcome plays last", () => {
+  it("play all routes on: the route matching the resolved outcome, with no choice screen", () => {
     vi.useFakeTimers();
     const m = nested();
     toNestMid(m, 0); // the kitchen, with play-all off
     m.setSettings(ALL);
-    const picks: number[] = [];
-    m.subscribe((s) => {
-      if (s.choice?.decisionId === "d2" && s.choice.autoPick?.picked === false)
-        picks.push(s.choice.autoPick.routeIdx);
-    });
-    for (let press = 0; press < 60 && m.getState().cursor !== N_END; press += 1)
-      m.advance();
-    // X, then Z (the continuing route, no longer held last), then Y.
-    expect(picks).toEqual([0, 2, 1]);
+    m.subscribe((s) => expect(s.choice).toBeUndefined());
+    m.advance(); // Y takes the house, then the kitchen
+    expect(m.getState()).toMatchObject({ cursor: 9 });
+    m.advance();
+    expect(m.getState()).toMatchObject({ cursor: N_JOIN });
     m.destroy();
   });
 

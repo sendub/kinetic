@@ -612,9 +612,8 @@ def test_a_decision_that_follows_another(
 1. After A (second/x, continue: joins at j0; after a at first)
 2. After C (second/y, continuing: joins at j0; after c at first)
 
-<!-- choice second follows first: with Play all routes off it shows no \
-choice and plays the route taking the pick at first; after b there: no \
-route, carries on at j0 -->
+<!-- choice second follows first: it shows no choice and plays the route \
+taking the pick at first; after b there: no route, carries on at j0 -->
 
 <!-- choice second: carries on at j0 -->""" in out
     assert ("1. Door A (first/a, continue: joins at m0)\n") in out
@@ -639,7 +638,7 @@ def test_a_decision_following_a_nested_pick(
     assert """1. After the garden (second/x, continue: joins at j0; after a at first)
 2. After the kitchen (second/y, continuing: joins at j0; after b > rooms > k at first)
 
-<!-- choice second follows first: with Play all routes off it shows no choice and plays the route taking the picks at first and, inside its routes, at rooms; after b > rooms > t there: no route, carries on at j0 -->""" in out
+<!-- choice second follows first: it shows no choice and plays the route taking the picks at first and, inside its routes, at rooms; after b > rooms > t there: no route, carries on at j0 -->""" in out
 
 
 def spans_folder(tmp_path: Path) -> Path:

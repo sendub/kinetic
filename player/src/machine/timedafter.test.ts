@@ -8,10 +8,11 @@ import { DEFAULT_SETTINGS } from "./types";
 // picture a decision hangs off `moveOn: 0` where Ren'Py shows what the
 // decision leads to over it with no wait (an `if` on an earlier pick's
 // first line, a menu). Reading on to it settles the decision at once: a
-// following decision enters its route, or passes, with no key; with Play
-// all routes on, or for an ordinary decision, the choice screen shows at
-// once. No landing stops on it: the wheel back from the route's first
-// line, a bookmark or a resume on it go to the stop before.
+// following decision enters its route, or passes, with no key, Play all
+// routes on or off (docs/plan.md Phase 69 item 2); an ordinary decision's
+// choice screen shows at once. No landing stops on it: the wheel back from
+// the route's first line, a bookmark or a resume on it go to the stop
+// before.
 
 const OFF: MachineSettings = { ...DEFAULT_SETTINGS, playAllRoutes: false };
 const ALL: MachineSettings = { ...DEFAULT_SETTINGS, playAllRoutes: true };
@@ -190,7 +191,7 @@ describe("reading on over a timed after item", () => {
     m.destroy();
   });
 
-  it("shows the choice screen at once with Play all routes on", () => {
+  it("enters the matching route with Play all routes on too", () => {
     // Every route of d1 played this pass, door A the last pick: on mid.
     const m = machine({
       settings: ALL,
@@ -206,8 +207,8 @@ describe("reading on over a timed after item", () => {
     m.advance();
     expect(at(m)).toBe(PIC);
     vi.advanceTimersByTime(0);
-    expect(m.getState().choice?.decisionId).toBe("d2");
-    expect(at(m)).toBe(PIC);
+    expect(m.getState().choice).toBeUndefined();
+    expect(at(m)).toBe(X1);
     m.destroy();
   });
 

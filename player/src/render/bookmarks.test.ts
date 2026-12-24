@@ -301,6 +301,41 @@ describe("mergeProgress (a bookmark restore never forgets progress, Phase 18)", 
     expect(merged.passRoutes).toEqual([]);
     expect(merged.playedRoutes).toEqual([{ decision: 0, routes: [0, 1, 2] }]);
   });
+
+  it("one taken while whole routes were followed keeps its own last picks (docs/plan.md Phase 69 item 2)", () => {
+    const place = { lastShown: 3, visited: [0, 1, 2, 3], stack: [] };
+    const following = {
+      turn: 1,
+      reading: 1,
+      choices: [{ decision: 0, route: 0, first: 1, since: 1 }],
+      reads: [{ from: 0, to: 3, turn: 1 }],
+      detours: [],
+      exits: [],
+      jumps: [],
+    };
+    const merged = mergeProgress(
+      {
+        ...place,
+        playedRoutes: [],
+        lastPicks: [{ decision: 0, route: 0 }],
+        following,
+      },
+      {
+        ...place,
+        playedRoutes: [],
+        lastPicks: [
+          { decision: 0, route: 1 },
+          { decision: 2, route: 1 },
+        ],
+      },
+    );
+    expect(merged.following).toEqual(following);
+    // The later test reads route 0, as it did when the bookmark was taken.
+    expect(merged.lastPicks).toEqual([
+      { decision: 0, route: 0 },
+      { decision: 2, route: 1 },
+    ]);
+  });
 });
 
 describe("cardPictures (a card's picture: capture, else the still shrunk)", () => {

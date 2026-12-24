@@ -99,6 +99,7 @@
 
 import type { MachineSettings } from "../machine/types";
 import { DEFAULT_SETTINGS } from "../machine/types";
+import { sanitizeFollowing } from "./following";
 import type {
   Bookmark,
   BookmarkSummary,
@@ -513,6 +514,7 @@ export function sanitizeContext(raw: unknown): SavedContext | undefined {
     if (value !== undefined) lastPicks.push(value);
   }
   const legacy = legacyTimeline(source, stack, frame);
+  const following = sanitizeFollowing(source.following);
   function routeSets(raw: unknown): SavedRouteSet[] {
     const out: SavedRouteSet[] = [];
     for (const entry of Array.isArray(raw) ? raw : []) {
@@ -555,6 +557,8 @@ export function sanitizeContext(raw: unknown): SavedContext | undefined {
       : legacy.choice === undefined
         ? {}
         : { choice: legacy.choice }),
+    // What Play all routes is following (docs/plan.md Phase 69 item 2).
+    ...(following === undefined ? {} : { following }),
   };
 }
 

@@ -2490,7 +2490,9 @@ nothing, and until the continuing route is finished, re-openings offer
 routes only. Readers do not have to answer: "Play all routes" is on by
 default, so each choice counts down and the player plays every route,
 shortest first, then `continueAt` (a `"continue"` route's end offers
-the choice again while a route is unplayed); a reader who turns it off
+the choice again while a route is unplayed, unless a later decision
+depends on the choice: then it is offered again after the last one that
+does); a reader who turns it off
 on the Esc screen picks routes themselves. Full semantics
 are in docs/content-format.md § Branches; the validator checks every
 id, reference, and span.
@@ -2613,12 +2615,16 @@ id, then the nested decision's id and its route id, and so on inwards,
 `["house", "rooms", "attic"]`; a route id covers every pick under it,
 so it is not given together with a path below it. The reader's last
 picks resolve a path from the outside in.
-With Play all routes off it shows no choice: the route matching the
+It shows no choice: the route matching the
 reader's last pick there starts at once, as a pick, or, when no route
 takes that pick, the story goes on at `continueAt`, so such a decision
 needs `continuingRoute` and `continueAt`. With no pick known it is an
-ordinary choice, and with Play all routes on it is an ordinary decision
-whose matching route plays last. A player older than 1.15.0 ignores
+ordinary choice. With Play all routes on, the player follows each route
+of the earlier decision to the last item that depends on it before going
+back for the next, so the other routes are read then (since 1.24.0;
+before, such a decision was an ordinary choice whose matching route
+played last; docs/content-format.md, "Branches"). A player older than
+1.15.0 ignores
 both fields and shows an ordinary choice. After the example's
 `cafe-choice`, for instance:
 

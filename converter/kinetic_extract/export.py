@@ -647,8 +647,7 @@ class Writer:
                  f"the picks at {node.follows} and, inside its routes, at "
                  + " and ".join(map(str, nested)))
         what = (f"<!-- choice {node.decision.id} follows {node.follows}: "
-                f"with Play all routes off it shows no choice and plays the "
-                f"route taking {picks}")
+                f"it shows no choice and plays the route taking {picks}")
         if node.passes:
             what += (f"; after {_picks(node.passes)} there: no route, "
                      f"carries on at "

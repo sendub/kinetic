@@ -9,6 +9,7 @@
 // without a ctx, a reset and an import replace it.
 
 import type { MachineSettings } from "../machine/types";
+import { sanitizeFollowing } from "./following";
 import type {
   Bookmark,
   BookmarkSummary,
@@ -31,6 +32,7 @@ function copyContext(context: SavedContext): SavedContext {
       decision: entry.decision,
       routes: [...entry.routes],
     }));
+  const following = sanitizeFollowing(context.following);
   return {
     lastShown: context.lastShown,
     visited: [...context.visited],
@@ -44,6 +46,7 @@ function copyContext(context: SavedContext): SavedContext {
       ? {}
       : { lastPicks: context.lastPicks.map((frame) => ({ ...frame })) }),
     ...(context.choice === undefined ? {} : { choice: context.choice }),
+    ...(following === undefined ? {} : { following }),
   };
 }
 

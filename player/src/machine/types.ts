@@ -1011,9 +1011,19 @@ export interface MachineSettings {
    * machine picks the shortest not-yet-played route — the continuing route
    * last — highlights it briefly and enters it (`ChoiceView.autoPick`).
    * After every route has played once it proceeds to `continueAt`. Inside a
-   * skip burst the countdown is dropped; only the highlight shows.
+   * skip burst the countdown is dropped; only the highlight shows. A
+   * choice some later decision tests is offered again only where it stops
+   * mattering, and the decision testing it asks nothing (docs/plan.md Phase
+   * 69 item 2; docs/content-format.md, "Branches").
    */
   playAllRoutes: boolean;
+  /**
+   * Pass over what this pass has read when Play all routes goes back to a
+   * choice some later decision tests (docs/plan.md Phase 69 item 2);
+   * default true. Off, such a route plays on in full from the choice to the
+   * last item the choice matters at.
+   */
+  skipReadGoingBack: boolean;
   /**
    * The branch map's Spoilers toggle (docs/plan.md Phase 31); default
    * false. While off, the map (`m`) shows placeholders instead of the
@@ -1070,6 +1080,7 @@ export const DEFAULT_SETTINGS: MachineSettings = {
   skipAll: false,
   skipPlaysVideos: false,
   playAllRoutes: true,
+  skipReadGoingBack: true,
   mapSpoilers: false,
   fullscreen: true,
   soundOn: true,
@@ -1162,6 +1173,123 @@ export interface ContextFrame {
   readonly route: number;
 }
 
+/** A pick put in force at a decision; `route` -1 for no pick there. */
+export type PickChange = ContextFrame;
+
+/** Items `from` to `to`, all first read in turn `turn` of this pass. */
+export interface ReadRun {
+  readonly from: number;
+  readonly to: number;
+  readonly turn: number;
+}
+
+/**
+ * A choice Play all routes is following (docs/plan.md Phase 69 item 2;
+ * machine/wholeroutes.ts has the words): the route being read, the turn its
+ * first route began in, and the turn this one did. `done` once reading went
+ * on past its reach; `again` on a route the reader picked again this pass,
+ * which passes nothing.
+ */
+export interface FollowedChoice extends ContextFrame {
+  readonly first: number;
+  readonly since: number;
+  readonly done?: true;
+  readonly again?: true;
+}
+
+/**
+ * Something read out of its turn: a test's route, `entered` once reading is
+ * in it, or with `exit` what follows a route turned back early
+ * (`FollowExit`), the frame then the followed choice's: up to item `exit`,
+ * or with -1 as far as it goes. `picks` is what the decisions it changed go
+ * back to, `at` and `stack` the item and open routes the step to it was
+ * taken from, `reading` the turn read there (`FollowRecord`).
+ */
+export interface FollowDetour extends ContextFrame {
+  readonly since: number;
+  readonly reading: number;
+  readonly entered?: true;
+  readonly exit?: number;
+  readonly picks: readonly PickChange[];
+  readonly at: number;
+  readonly stack: readonly ContextFrame[];
+}
+
+/**
+ * An unread item reading turned back short of, with the routes open there
+ * and the picks that lead to it: read when no route has come to it by the
+ * time nothing else does. The frame is that of the choice gone back to, or
+ * of the detour that ended. With `offer`, a decision with routes left that
+ * it turned back short of offering again, `index` the item it stood at.
+ */
+export interface FollowExit extends ContextFrame {
+  readonly index: number;
+  readonly offer?: number;
+  readonly stack: readonly ContextFrame[];
+  readonly picks: readonly PickChange[];
+}
+
+/**
+ * A step that passed read content or left for another place: from item
+ * `from` to item `to`. `reading`, `picks` and `detours` are those of the
+ * side of it the reader is not on, so crossing it swaps them with the
+ * present ones.
+ */
+export interface FollowJump {
+  readonly from: number;
+  readonly to: number;
+  readonly reading: number;
+  readonly picks: readonly PickChange[];
+  readonly detours: readonly FollowDetour[];
+}
+
+/**
+ * What Play all routes keeps of the routes it follows
+ * (`MachineContext.following`), its size bounded by the decisions met.
+ */
+export interface FollowRecord {
+  /** The last turn begun; each route entered at a followed choice adds one. */
+  readonly turn: number;
+  /** The turn of the route being read: after a detour, the one it left. */
+  readonly reading: number;
+  readonly choices: readonly FollowedChoice[];
+  /** What was read this pass, ascending and apart. */
+  readonly reads: readonly ReadRun[];
+  /** Innermost last. */
+  readonly detours: readonly FollowDetour[];
+  readonly exits: readonly FollowExit[];
+  /** Oldest first; the wheel goes back across them. */
+  readonly jumps: readonly FollowJump[];
+  /** The item the whole story ended on, every route read. */
+  readonly over?: number;
+  /**
+   * The route going back to an earlier choice (`returnTo`) that the reader
+   * picked themselves, or was in as the record began, until the next pick:
+   * its end offers that choice.
+   */
+  readonly asked?: ContextFrame;
+}
+
+/**
+ * Where Play all routes took the reader other than on through the story
+ * (`MachineState.jumped`), on the item it landed on.
+ */
+export interface JumpView {
+  /**
+   * `route`: the next route of a choice gone back to begins here. `part`:
+   * read content of that route was passed. `test`: a test's route no route
+   * of its choices comes to in turn (`decisionId` the test). `on`: back to
+   * where the story goes on.
+   */
+  readonly kind: "route" | "part" | "test" | "on";
+  readonly decisionId: string;
+  readonly routeId: string;
+  /** Which of the decision's routes this is, in the order read, from 1. */
+  readonly nth: number;
+  /** How many routes of it Play all routes reads. */
+  readonly of: number;
+}
+
 /** The routes of one decision, by position (a played or completed set). */
 export interface RouteSet {
   readonly decision: number;
@@ -1227,6 +1355,13 @@ export interface MachineContext {
    * choice.
    */
   choice?: number;
+  /**
+   * The routes Play all routes is following (docs/plan.md Phase 69 item 2),
+   * in a story where a decision tests an earlier one. Absent (an older
+   * save, or the setting off): the last picks are the picks in force, and
+   * following begins at the next choice met.
+   */
+  following?: FollowRecord;
 }
 
 /**
@@ -1387,6 +1522,12 @@ export interface MachineState {
    * with it; Space stops the burst as it stops Tab's.
    */
   readonly readAgain?: true;
+  /**
+   * Present on the first item after Play all routes took the reader
+   * elsewhere in the story by itself (`JumpView`); absent on every other
+   * arrival.
+   */
+  readonly jumped?: JumpView;
 }
 
 /**

@@ -1,7 +1,7 @@
 // Timeline state machine core (docs/plan.md Phases 3-4, 13). Pure TypeScript:
-// no DOM, no imports beyond ./types, ./choicetext, ./texttags, ./sound and
-// ./pathback. Commands in, state out; time enters through an injected
-// Scheduler so tests are deterministic.
+// no DOM, no imports beyond ./types, ./choicetext, ./texttags, ./sound,
+// ./pathback, ./choicereach and ./wholeroutes. Commands in, state out; time
+// enters through an injected Scheduler so tests are deterministic.
 //
 // Seen set (Phase 13): `visited` is the set of item indices that have been
 // SHOWN, and it is the source of truth for "seen". MARKING RULE — an item is
@@ -128,6 +128,22 @@
 // a span read already this pass passes each decision inside it as
 // play-all passes one every route of which has played this pass.
 //
+// Whole routes (docs/content-format.md, "Branches"; docs/plan.md Phase 69
+// item 2): under Play all routes a decision that follows an earlier pick
+// takes that pick's route unshown, as with the setting off, and a choice
+// some later decision tests is FOLLOWED: its route ends join and read on to
+// the last item it matters at (its reach, ./choicereach.ts), and only there,
+// or where the story ends sooner, is it offered again. Every forward step of
+// such a story goes through one loop (`goForward`), which takes the step
+// the story takes, `working` so that nothing shows, looks at where it came
+// (`Landing`), and then shows it, passes it as read this pass (`reads`), or
+// turns aside (`turnAside`): to a test's route nobody else comes to (a
+// detour), back to a choice with routes left, or on from where a route
+// turned back short of something unread (an exit). What it passed is one jump for the reader, landing an item
+// before the new content, and a link for the wheel (`jumps`). A choice no
+// decision tests keeps the flow described above, to the item, and a story
+// without such decisions never enters the loop.
+//
 // Skip mode (tab) paces by pictures (docs/plan.md Phase 18): a `text` item
 // takes ZERO time — the renderer hides the caption while skipping — so one
 // settings.skipDwellMs passes per picture or video still, regardless of
@@ -151,6 +167,7 @@
 // the video's own time bound instead of one dwell; Space aborts it and the
 // burst goes on.
 
+import { choiceReach } from "./choicereach";
 import {
   AUTO_PICK_SHOW_MS,
   choiceCountdownMs,
@@ -178,13 +195,19 @@ import type {
   ChoiceView,
   ContextFrame,
   EndCard,
+  FollowDetour,
+  FollowExit,
+  FollowedChoice,
+  FollowRecord,
   Item,
+  JumpView,
   MachineContext,
   MachinePlace,
   MachineSettings,
   MachineState,
   MachineWords,
   ManifestAudio,
+  PickChange,
   Route,
   RouteResult,
   RouteSet,
@@ -196,6 +219,15 @@ import type {
   VideoItem,
   VideoSegment,
 } from "./types";
+import {
+  createReadRuns,
+  type FollowTables,
+  firstFrom,
+  followTables,
+  NOTHING_FOLLOWED,
+  type PartOf,
+  type TestRoute,
+} from "./wholeroutes";
 
 export interface MachineOptions {
   items: readonly Item[];
@@ -1231,7 +1263,65 @@ function regionEnd(decision: ResolvedDecision): number {
   return end;
 }
 
+/**
+ * How many jumps of whole routes the wheel goes back across; before those
+ * it goes in story order. It bounds a save.
+ */
+const JUMPS_KEPT = 100;
+
 /** The decision the overlay is showing, and whether it offers a return. */
+/** Where one step of the story came to while nothing is shown (`walkOn`). */
+type Landing =
+  | { kind: "item"; index: number; flow: Flow }
+  /** A choice opening: what `openChoice` was asked. */
+  | {
+      kind: "choice";
+      decision: number;
+      via: number;
+      auto: boolean;
+      back: Frame | null;
+      over: number | undefined;
+    }
+  /**
+   * A route that reads on no further, of a decision followed whole: an
+   * ending or returning one, or by its span (`via`, `viaEnd`), or one going
+   * back to an enclosing decision.
+   */
+  | { kind: "stop"; frame: Frame; via: number; returnTo?: number }
+  /** Past the last item. */
+  | { kind: "end" };
+
+/** What a forward step of a story read by whole routes comes to (`walkOn`). */
+type Outcome =
+  | {
+      kind: "item";
+      index: number;
+      flow: Flow;
+      /** Set when it is not the story's own next step. */
+      jump: JumpView | null;
+      /** The first item not read yet: `index`, or the one after it. */
+      ahead: number;
+    }
+  | (Landing & { kind: "choice" })
+  | { kind: "over" };
+
+/** The state a silent step may change (`checkpoint`, `rollback`). */
+interface Checkpoint {
+  undo: number;
+  cursor: number;
+  stack: readonly Frame[];
+  strays: ReadonlySet<string>;
+  passBase: readonly RouteSet[] | null;
+  following: FollowRecord;
+  reads: ReturnType<typeof createReadRuns>;
+  jumpsBehind: number;
+  skipping: boolean;
+  skipArmed: boolean;
+  spanSkip: boolean;
+  spanSkipArm: boolean;
+  skipReported: boolean;
+}
+
 interface PendingChoice {
   decision: number;
   continueOption: boolean;
@@ -2198,6 +2288,11 @@ export function createMachine(options: MachineOptions): Machine {
    * (`passAt`), so walking back and forth again loses nothing.
    */
   let passBase: readonly RouteSet[] | null = null;
+  /**
+   * Where that walk began, in a story read by whole routes: walked back
+   * there, reading goes on as if the reader had not left (`leaveReading`).
+   */
+  let walkedFrom: { index: number; jumps: number } | null = null;
   let settled = false;
   /** Open decision contexts, outermost first — the nesting stack. */
   const stack: Frame[] = [];
@@ -2248,6 +2343,8 @@ export function createMachine(options: MachineOptions): Machine {
   let spanSkip = false;
   /** `skipArmed` was set by `enterSpan`: the burst it starts is the span's. */
   let spanSkipArm = false;
+  /** The route whose span it is: a test read inside may have its own. */
+  let spanSkipBy: Frame | null = null;
   /**
    * The route frame that last led into each shared span (`leadInto`), by
    * `spanKey`: where a span's end walks out to and which routes it opens
@@ -2303,6 +2400,41 @@ export function createMachine(options: MachineOptions): Machine {
    * while the walk's static tables are built, each answer in turn.
    */
   let betweenMode: "dynamic" | "play" | "skip" = "dynamic";
+  /** Whether any decision tests an earlier pick (`whole`). */
+  const hasTests = decisions.some((decision) => decision.follows >= 0);
+  /** `choiceReach` by where the walk asks it, built on first use. */
+  let reachTables: FollowTables | null = null;
+  /** The items a forward step may do more at than go to the next one. */
+  let eventItems: readonly number[] | null = null;
+  /**
+   * What Play all routes keeps of the routes it follows (header, "Whole
+   * routes"). Its `reads` are in `reads`, and of its `jumps` the wheel has
+   * the first `jumpsBehind` behind it.
+   */
+  let following: FollowRecord = NOTHING_FOLLOWED;
+  let reads = createReadRuns([]);
+  let jumpsBehind = 0;
+  /** `MachineState.jumped` now, and for the item about to be shown. */
+  let jumpShown: JumpView | null = null;
+  let jumpNext: JumpView | null = null;
+  /**
+   * Set while `walkOn` takes the story's steps without showing them: an
+   * arrival, a choice or an end is then noted in `landing`, and what the
+   * steps change can be put back (`rollback`): `undo` holds how, and
+   * `picksBefore` the pick each decision changed had.
+   */
+  let working = false;
+  let landing: Landing | null = null;
+  let undo: (() => void)[] = [];
+  let picksBefore = new Map<number, number>();
+  /**
+   * While `working`: whatever was read this pass is passed, in a shared
+   * span another route of its decision led into, or on from where a detour
+   * left.
+   */
+  let passesRead = false;
+  /** While `working`: a detour has ended in this walk. */
+  let asideEnded = false;
   /** The skip mode last reported to `onSkipChange` (off at construction). */
   let skipReported = false;
   const skipListeners = new Set<(on: boolean) => void>();
@@ -2480,7 +2612,7 @@ export function createMachine(options: MachineOptions): Machine {
     const ending =
       nothingFollows() ||
       (endings.has(cursor) &&
-        !(settings.playAllRoutes && cursor !== count - 1));
+        !(settings.playAllRoutes && (cursor !== count - 1 || whole())));
     const endCard =
       choice === null &&
       ending &&
@@ -2506,6 +2638,7 @@ export function createMachine(options: MachineOptions): Machine {
             }),
           }),
       ...(skipping && spanSkip ? { readAgain: true as const } : {}),
+      ...(jumpShown === null ? {} : { jumped: jumpShown }),
     });
   }
 
@@ -2961,8 +3094,11 @@ export function createMachine(options: MachineOptions): Machine {
    * as Space's next read (`continuation`).
    */
   function nothingFollows(): boolean {
+    if (following.over === cursor && pendingChoice === null) return true;
     if (relevantDecision(cursor) >= 0 || atRouteEnd()) return false;
-    return cursor >= count - 1 || routeEnds.has(cursor);
+    if (cursor < count - 1 && !routeEnds.has(cursor)) return false;
+    // Whole routes may go back from here, or on from elsewhere.
+    return working || !whole() || peek().kind === "over";
   }
 
   /**
@@ -3046,6 +3182,7 @@ export function createMachine(options: MachineOptions): Machine {
       seenLog.push(index);
     }
     if (index > highestSeen) highestSeen = index;
+    if (whole()) reads.add(index, following.reading);
   }
 
   /** A new arrival of `kind` (`Machine.arrival`). */
@@ -3053,9 +3190,17 @@ export function createMachine(options: MachineOptions): Machine {
     arrival = Object.freeze({ kind, number: arrival.number + 1 });
   }
 
-  /** Records the route last picked at a decision (header, "Timeline"). */
+  /**
+   * Records the route last picked at a decision (header, "Timeline"); -1
+   * forgets it.
+   */
   function setLastPick(decisionIndex: number, routeIdx: number): void {
-    lastPick.set(decisionIndex, routeIdx);
+    const known = lastPick.get(decisionIndex) ?? -1;
+    if (working && !picksBefore.has(decisionIndex))
+      picksBefore.set(decisionIndex, known);
+    noteUndo(lastPick, decisionIndex);
+    if (routeIdx < 0) lastPick.delete(decisionIndex);
+    else lastPick.set(decisionIndex, routeIdx);
     sound?.invalidate();
     pictures?.invalidate();
   }
@@ -3192,6 +3337,8 @@ export function createMachine(options: MachineOptions): Machine {
 
   /** Puts a recorded played-this-pass record back (docs/plan.md Phase 22). */
   function restorePass(sets: readonly RouteSet[]): void {
+    for (const decision of passPlayed.keys()) notePass(decision);
+    for (const { decision } of sets) notePass(decision);
     passPlayed.clear();
     for (const set of sets) passPlayed.set(set.decision, new Set(set.routes));
     passExport = sets;
@@ -3203,8 +3350,9 @@ export function createMachine(options: MachineOptions): Machine {
 
   /** Marks a route played: cumulatively and in this pass. */
   function markPlayed(decisionIndex: number, routeIdx: number): void {
-    playedOf(decisionIndex).add(routeIdx);
+    addTo(playedOf(decisionIndex), routeIdx);
     let set = passPlayed.get(decisionIndex);
+    if (set === undefined || !set.has(routeIdx)) notePass(decisionIndex);
     if (set === undefined) {
       set = new Set<number>();
       passPlayed.set(decisionIndex, set);
@@ -3238,6 +3386,7 @@ export function createMachine(options: MachineOptions): Machine {
       for (const routeIdx of [...routes]) {
         const anchor = passAnchor(decisionIndex, routeIdx);
         if (anchor < route.startIndex || anchor > route.endIndex) continue;
+        notePass(decisionIndex);
         routes.delete(routeIdx);
         changed = true;
       }
@@ -3277,9 +3426,15 @@ export function createMachine(options: MachineOptions): Machine {
     index: number,
   ): Map<number, Set<number>> {
     const map = new Map<number, Set<number>>();
+    // Of whole routes, what was read before the one being read stays read
+    // (`recordAt`), and the routes of the decisions there with it.
+    const turn = whole() ? recordAt(index).reading : 0;
     for (const set of sets) {
+      const read = reads.turnOf(decisions[set.decision].afterIndex);
       const kept = set.routes.filter(
-        (routeIdx) => passAnchor(set.decision, routeIdx) < index,
+        (routeIdx) =>
+          passAnchor(set.decision, routeIdx) < index ||
+          (read >= 0 && read < turn),
       );
       if (kept.length > 0) map.set(set.decision, new Set(kept));
     }
@@ -3294,6 +3449,7 @@ export function createMachine(options: MachineOptions): Machine {
   function noteCameFrom(index: number): void {
     if (index === cursor || joinsTo(index).length < 2) return;
     if (cameFrom.get(index) === cursor) return;
+    noteUndo(cameFrom, index);
     cameFrom.set(index, cursor);
     sound?.invalidate();
     pictures?.invalidate();
@@ -3323,9 +3479,21 @@ export function createMachine(options: MachineOptions): Machine {
     kind: TransitionKind,
     arrives: ArrivalKind,
   ): void {
+    if (working) {
+      noteCameFrom(index);
+      moveTo(index);
+      landing = {
+        kind: "item",
+        index,
+        flow: arrives === "skip" ? arrives : "read",
+      };
+      return;
+    }
     const keepsChain = index === cursor + 1 && chainHeadAt !== null;
     if (arrives === "read" || arrives === "skip") noteCameFrom(index);
     cursor = index;
+    jumpShown = jumpNext;
+    jumpNext = null;
     transition = kind;
     arrive(arrives);
     chainHeadAt = chainHeadMarkFor(index, keepsChain);
@@ -3335,6 +3503,11 @@ export function createMachine(options: MachineOptions): Machine {
     if (arrives !== "jump") noteStrays(index);
     noteBetweenAt(index); // a landing outside a between span leaves it
     passBase = null;
+    if (whole()) readOn();
+    // Skip reveals nothing: a burst ends on the last item before what it
+    // would, and at the end of the items, as `skipTick` has it.
+    if (arrives === "skip" && whole())
+      skipping &&= index < count - 1 && !skipWouldReveal();
     if (skipArmed && pendingChoice === null) {
       skipArmed = false;
       skipping = skipCanStart();
@@ -4351,6 +4524,15 @@ export function createMachine(options: MachineOptions): Machine {
     return routeSets(map);
   }
 
+  /** A walk begins, unless one is on: the record it goes by is kept. */
+  function leaveReading(): void {
+    if (passBase !== null) return;
+    passBase = passNow();
+    walkedFrom = whole()
+      ? { index: anchorOf(currentScreen()), jumps: jumpsBehind }
+      : null;
+  }
+
   /**
    * The wheel and `e`: show a screen of the walk (header, "Timeline"). Skip
    * mode ends, a burst or one armed on the choice left; an item arrives
@@ -4365,9 +4547,18 @@ export function createMachine(options: MachineOptions): Machine {
     // The span walked into keeps the route that led in; a route walked into
     // leads into its spans from now on (`noteLeads`).
     noteLeads();
-    if (passBase === null) passBase = passNow();
+    leaveReading();
     const anchor = anchorOf(screen);
-    restorePass(passAt(anchor));
+    if (
+      arrives === "walk" &&
+      screen.kind === "item" &&
+      walkedFrom?.index === screen.index &&
+      walkedFrom.jumps === jumpsBehind &&
+      passBase !== null
+    ) {
+      restorePass(passBase);
+      passBase = null;
+    } else restorePass(passAt(anchor));
     if (screen.kind === "choice" && goesBackTo(screen))
       leftByGoingBack(screen.decision, anchor);
     stack.length = 0;
@@ -4381,6 +4572,7 @@ export function createMachine(options: MachineOptions): Machine {
     noteLeads();
     noteBetweenAt(anchor, arrives === "walk");
     cursor = drawnOf(screen);
+    jumpShown = null;
     transition = "nav";
     arrive(arrives);
     chainHeadAt = chainHeadMarkFor(cursor, false);
@@ -4498,6 +4690,10 @@ export function createMachine(options: MachineOptions): Machine {
    */
   function moveForward(): void {
     if (count === 0 || destroyed) return;
+    if (whole()) {
+      goForward("read");
+      return;
+    }
     if (fireDecision("read")) return;
     if (atRouteEnd()) {
       handleRouteEnd("read");
@@ -4631,6 +4827,10 @@ export function createMachine(options: MachineOptions): Machine {
       emit();
       return;
     }
+    if (whole()) {
+      goForward("skip");
+      return;
+    }
     if (fireDecision("skip")) return;
     if (atRouteEnd()) {
       handleRouteEnd("skip");
@@ -4684,6 +4884,10 @@ export function createMachine(options: MachineOptions): Machine {
    */
   function skipWouldReveal(): boolean {
     if (settings.skipAll) return false;
+    if (whole()) {
+      const next = peek();
+      return next.kind === "item" && !visited.has(next.index);
+    }
     const fires = relevantDecision(cursor);
     if (fires >= 0) {
       // A following decision opens no choice: its step shows its target.
@@ -4726,16 +4930,14 @@ export function createMachine(options: MachineOptions): Machine {
   /**
    * Whether an end that joins at `decision`'s `continueAt` in story order
    * joins now (`endJoins`, `spanJoins`): always with play-all off; under
-   * play-all, from the continuing route (`continuing`, else -1) when it is
-   * the one play-all plays last, and from any once no route of the
-   * decision is left unplayed this pass.
+   * play-all, from the continuing route (`continuing`, else -1), which it
+   * plays last, from any route of a decision read by whole routes, and from
+   * any once no route of the decision is left unplayed this pass.
    */
   function passJoins(decision: ResolvedDecision, continuing: number): boolean {
-    if (!settings.playAllRoutes) return true;
-    // Play-all's last route joins; so does the continuing route wherever it
-    // is that last one, as for every decision but a following one whose
-    // matching route plays last in its place (`lastAutoRoute`).
-    if (continuing >= 0 && lastAutoRoute(decision) === continuing) return true;
+    if (!settings.playAllRoutes || isWhole(decision)) return true;
+    // Play-all's last route joins.
+    if (continuing >= 0) return true;
     return nextAutoRoute(decision) < 0;
   }
 
@@ -4758,6 +4960,1543 @@ export function createMachine(options: MachineOptions): Machine {
         ? frame.route
         : -1;
     return passJoins(decision, continuing);
+  }
+
+  /**
+   * Whether the story is read by whole routes (header, "Whole routes"):
+   * Play all routes is on and some decision tests an earlier pick.
+   */
+  function whole(): boolean {
+    return hasTests && settings.playAllRoutes;
+  }
+
+  /** `choiceReach` by where the walk asks it. */
+  function reachOf(): FollowTables {
+    reachTables ??= followTables(
+      choiceReach(decisions),
+      regionEnds,
+      (decision, route) => decisions[decision].routes[route].filler !== true,
+    );
+    return reachTables;
+  }
+
+  /**
+   * Whether `decision` is read by whole routes: a choice some decision
+   * tests, or a test whose answer is known. The ends of its routes read on
+   * whatever routes are left. Any other decision plays as in a story
+   * without tests.
+   */
+  function isWhole(decision: ResolvedDecision): boolean {
+    if (!whole()) return false;
+    return decision.follows >= 0
+      ? isAnswered(decision)
+      : reachOf().reachEnd(decision.index) >= 0;
+  }
+
+  /** Whether `decision` is a test whose answer is known. */
+  function isAnswered(decision: ResolvedDecision): boolean {
+    return (
+      whole() && decision.follows >= 0 && followedRoute(decision) !== undefined
+    );
+  }
+
+  /**
+   * The route a decision firing takes without asking, -1 where it is passed
+   * on, undefined where it asks: a test by the pick it follows, or the
+   * route a detour goes to; and by whole routes a decision met again behind
+   * the route being read, by the pick in force there.
+   */
+  function pickInForce(decision: ResolvedDecision): number | undefined {
+    const aside = topDetour();
+    if (aside?.decision === decision.index && aside.entered !== true)
+      return aside.route;
+    const taken = followedRoute(decision);
+    if (taken !== undefined || !whole()) return taken;
+    if (!readBefore(decision.afterIndex)) return undefined;
+    const pick = lastPick.get(decision.index);
+    // One a route went back from asks for its next, as it does today.
+    const route = pick === undefined ? undefined : decision.routes[pick];
+    return route?.returnTo !== undefined &&
+      reads.turnOf(route.endIndex) >= 0 &&
+      nextAutoRoute(decision) >= 0
+      ? undefined
+      : pick;
+  }
+
+  function topDetour(): FollowDetour | null {
+    const { detours } = following;
+    return detours[detours.length - 1] ?? null;
+  }
+
+  /**
+   * The choices being followed whose reach is not behind. With `scoped`,
+   * only those met since the detour being read began: the others wait for
+   * its end.
+   */
+  function followedChoices(scoped: boolean): readonly FollowedChoice[] {
+    const from = scoped ? (topDetour()?.since ?? -1) : -1;
+    return following.choices.filter(
+      (choice) => choice.done !== true && choice.first > from,
+    );
+  }
+
+  /** The record of choice `decision` while it is followed, or null. */
+  function followedNow(decision: number): FollowedChoice | null {
+    return (
+      following.choices.find(
+        (choice) => choice.decision === decision && choice.done !== true,
+      ) ?? null
+    );
+  }
+
+  /**
+   * Whether item `index` was read this pass in another route than the one
+   * being read: one before it, or one of a detour or choice since.
+   */
+  function readBefore(index: number): boolean {
+    const turn = reads.turnOf(index);
+    return turn >= 0 && (turn !== following.reading || passesRead);
+  }
+
+  /** Whether the reader came to `decision` this pass. */
+  function metThisPass(decision: number): boolean {
+    return (
+      passPlayed.has(decision) ||
+      reads.turnOf(decisions[decision].afterIndex) >= 0
+    );
+  }
+
+  /** Puts a record in force, its `reads` and `jumps` with it. */
+  function keep(record: FollowRecord): void {
+    following = record;
+    reads = createReadRuns(record.reads);
+    jumpsBehind = record.jumps.length;
+  }
+
+  /**
+   * The record as reading on from item `index` has it (as `passAt` has the
+   * played-this-pass record): the choices from there on are not made, what
+   * was read from there on is unread but for what a route before the one
+   * being read did, and the jumps past the wheel are not made. With `landed`
+   * a jump came there: all that lies after it is unread, whatever read it.
+   */
+  function recordAt(index: number, landed = false): FollowRecord {
+    const from = topDetour()?.since ?? -1;
+    // The turn read at the item: that of the last route picked before it.
+    let turn = Math.max(from, reads.turnOf(index), 0);
+    for (const { decision, first, since } of following.choices)
+      if (first > from && decisions[decision].afterIndex < index)
+        turn = Math.max(turn, since);
+    const made = following.choices.filter(
+      ({ decision, first }) =>
+        first <= from || first < turn || decisions[decision].afterIndex < index,
+    );
+    const dropped = made.length < following.choices.length;
+    const choices = made.map((choice): FollowedChoice => {
+      const { done: _done, ...open } = choice;
+      return choice.since >= turn &&
+        index <= reachOf().reachEnd(choice.decision)
+        ? open
+        : choice;
+    });
+    const { over, ...rest } = following;
+    const reading = dropped ? turn : following.reading;
+    const record: FollowRecord = {
+      ...rest,
+      reading,
+      choices,
+      jumps: following.jumps.slice(0, jumpsBehind),
+      ...(over === undefined || over !== index ? {} : { over }),
+    };
+    const kept = createReadRuns(reads.list());
+    kept.cut(index + 1, count, landed ? 0 : reading);
+    return { ...record, reads: kept.list() };
+  }
+
+  /** The record for a save (`MachinePlace`); empty where nothing is read whole. */
+  function exportFollowing(): { following?: FollowRecord } {
+    if (!whole()) return {};
+    return {
+      following:
+        passBase === null
+          ? {
+              ...following,
+              reads: reads.list(),
+              jumps: following.jumps.slice(0, jumpsBehind),
+            }
+          : recordAt(anchorOf(currentScreen())),
+    };
+  }
+
+  /**
+   * The route now open that goes back to an earlier choice, for a record
+   * begun inside it: no countdown is known to have taken it, so it counts
+   * as the reader's (`FollowRecord.asked`).
+   */
+  function askedHere(): { asked?: ContextFrame } {
+    const frame = stack[stack.length - 1];
+    return frame !== undefined &&
+      decisions[frame.decision].routes[frame.route].returnTo !== undefined
+      ? { asked: { decision: frame.decision, route: frame.route } }
+      : {};
+  }
+
+  /**
+   * Puts a saved record back, each piece only as this manifest has it. An
+   * item new since inside a run of read ones is not read.
+   */
+  function restoreFollowing(saved: FollowRecord | undefined): void {
+    keep(NOTHING_FOLLOWED);
+    jumpShown = null;
+    if (!whole()) return;
+    if (saved === undefined) {
+      following = { ...following, ...askedHere() };
+      return;
+    }
+    const item = (index: number) => asIndex(index, -1) >= 0 && index < count;
+    const route = (frame: ContextFrame, none = false) =>
+      asIndex(frame?.decision, -1) >= 0 &&
+      decisions[frame.decision] !== undefined &&
+      ((none && frame.route === -1) ||
+        (asIndex(frame.route, -1) >= 0 &&
+          decisions[frame.decision].routes[frame.route] !== undefined));
+    const all = (frames: readonly ContextFrame[], none = false) =>
+      frames.every((frame) => route(frame, none));
+    const detour = (at: FollowDetour) =>
+      route(at) && item(at.at) && all(at.stack) && all(at.picks, true);
+    const { over, asked } = saved;
+    const detours = saved.detours.filter(detour);
+    keep({
+      turn: saved.turn,
+      reading: saved.reading,
+      choices: saved.choices.filter(
+        (choice) => route(choice) && reachOf().reachEnd(choice.decision) >= 0,
+      ),
+      reads: [],
+      detours,
+      exits: saved.exits.filter(
+        (exit) =>
+          route(exit) &&
+          item(exit.index) &&
+          all(exit.stack) &&
+          all(exit.picks) &&
+          (exit.offer === undefined || decisions[exit.offer] !== undefined),
+      ),
+      jumps: saved.jumps.filter(
+        (jump) =>
+          item(jump.from) &&
+          item(jump.to) &&
+          all(jump.picks, true) &&
+          jump.detours.every(detour),
+      ),
+      ...(over === undefined || !item(over) ? {} : { over }),
+      ...(asked === undefined || !route(asked) ? {} : { asked }),
+    });
+    for (const { from, to, turn } of saved.reads)
+      for (let index = Math.max(0, from); index <= to && index < count; ) {
+        if (visited.has(index)) reads.add(index, turn);
+        index += 1;
+      }
+  }
+
+  /**
+   * Whether an end with nothing left to go back to is only where a detour
+   * came to or was taken from, or something is still left to read elsewhere:
+   * the pass does not start afresh there (`afreshAtEnding`).
+   */
+  function stopsAside(): boolean {
+    return (
+      working && (asideEnded || topDetour() !== null || firstExit() !== null)
+    );
+  }
+
+  /** Notes how to put back `map`'s entry at `key`, while `working`. */
+  function noteUndo<K, V>(map: Map<K, V>, key: K): void {
+    if (!working) return;
+    const known = map.get(key);
+    undo.push(() => {
+      if (known === undefined) map.delete(key);
+      else map.set(key, known);
+    });
+  }
+
+  /** Notes how to put back what `decision` played this pass, as `noteUndo`. */
+  function notePass(decision: number): void {
+    if (!working) return;
+    const known = passPlayed.get(decision);
+    const before = known === undefined ? undefined : new Set(known);
+    const exported = passExport;
+    undo.push(() => {
+      if (before === undefined) passPlayed.delete(decision);
+      else passPlayed.set(decision, before);
+      passExport = exported;
+    });
+  }
+
+  /** Adds to a set of routes, noting how to take it back while `working`. */
+  function addTo(set: Set<number>, value: number): void {
+    if (set.has(value)) return;
+    set.add(value);
+    if (working) undo.push(() => set.delete(value));
+  }
+
+  function checkpoint(): Checkpoint {
+    return {
+      undo: undo.length,
+      cursor,
+      stack: [...stack],
+      strays: new Set(strays),
+      passBase,
+      following,
+      reads,
+      jumpsBehind,
+      skipping,
+      skipArmed,
+      spanSkip,
+      spanSkipArm,
+      skipReported,
+    };
+  }
+
+  /** Puts the state back as it was at `mark`, taken in this `walkOn`. */
+  function rollback(mark: Checkpoint): void {
+    while (undo.length > mark.undo) undo.pop()?.();
+    cursor = mark.cursor;
+    openStack(mark.stack);
+    strays = new Set(mark.strays);
+    ({ passBase, following, reads, jumpsBehind } = mark);
+    ({ skipping, skipArmed, spanSkip, spanSkipArm, skipReported } = mark);
+    sound?.invalidate();
+    pictures?.invalidate();
+  }
+
+  function openStack(frames: readonly ContextFrame[]): void {
+    stack.length = 0;
+    for (const { decision, route } of frames) stack.push({ decision, route });
+  }
+
+  /** The cursor to item `index`, the open routes its own, nothing shown. */
+  function moveTo(index: number): void {
+    cursor = index;
+    noteStrays(index);
+    noteBetweenAt(index);
+  }
+
+  function putPicks(picks: readonly PickChange[]): void {
+    for (const { decision, route } of picks) setLastPick(decision, route);
+  }
+
+  /**
+   * The routes open at item `index` with the last picks in force: a shared
+   * span on the way is entered by a route picked last, whatever led in
+   * before.
+   */
+  function openAround(index: number): Frame[] {
+    let at = index;
+    for (let depth = 0; depth <= 2 * decisions.length; depth += 1) {
+      const holder = holderAt[at] ?? null;
+      if (holder === null) break;
+      if ("ref" in holder) {
+        const key = spanKey(holder.ref);
+        const led = enteredBy.get(key);
+        if (led !== undefined && lastPick.get(led.decision) !== led.route) {
+          noteUndo(enteredBy, key);
+          enteredBy.delete(key);
+        }
+        at = decisions[holder.ref.decision].afterIndex;
+      } else at = decisions[holder.frame.decision].afterIndex;
+    }
+    return framesAround(index, true);
+  }
+
+  /** The next item at or after `index` a step may do more at than go on. */
+  function nextEvent(index: number): number {
+    if (eventItems === null) {
+      const found = new Set<number>([count - 1]);
+      for (const decision of decisions) {
+        found.add(decision.afterIndex);
+        for (const { startIndex, endIndex } of [
+          ...decision.routes,
+          ...decision.shared,
+        ]) {
+          found.add(endIndex);
+          if (startIndex > 0) found.add(startIndex - 1);
+        }
+      }
+      eventItems = [...found].sort((a, b) => a - b);
+    }
+    let low = 0;
+    for (let high = eventItems.length - 1; low < high; ) {
+      const middle = (low + high) >> 1;
+      if (eventItems[middle] < index) low = middle + 1;
+      else high = middle;
+    }
+    return eventItems[low];
+  }
+
+  /** The story's own next step from the item under the cursor. */
+  function storyStep(flow: Flow): Landing {
+    landing = null;
+    if (!fireDecision(flow)) {
+      if (atRouteEnd()) handleRouteEnd(flow);
+      else if (nothingFollows()) landing = { kind: "end" };
+      else showItem(cursor + 1, flowTransition(flow), flow);
+    }
+    // Every one of them lands.
+    return landing ?? { kind: "end" };
+  }
+
+  /**
+   * The forward step of a story read by whole routes, with nothing shown
+   * (header, "Whole routes"): from the item under the cursor, or by `first`,
+   * through whatever is passed, to the item to show, the choice to open or
+   * the end of the story. It leaves the cursor and the open routes there.
+   *
+   * A step that passed read content stops one item before what is new, so
+   * the reader sees what leads up to it, unless it goes on from past a
+   * choice's reach or back to where it had been.
+   */
+  function walkOn(flow: Flow, first?: () => void): Outcome {
+    const shown = cursor;
+    // Whether read items were passed since the last place worth showing.
+    let passed = false;
+    passesRead = false;
+    let jump: JumpView | null = null;
+    const item = (index: number, ahead = index): Outcome => ({
+      kind: "item",
+      index,
+      flow,
+      jump,
+      ahead,
+    });
+    /** Shows where a detour begins; null where that is on show already. */
+    const turnAside = (
+      aside: Aside | FollowExit,
+      to: Landing,
+    ): Outcome | null => {
+      passed = false;
+      if (!("index" in aside)) {
+        jump = goAside(aside);
+        const { routes } = decisions[aside.decision];
+        return cursor === shown
+          ? null
+          : item(cursor, routes[aside.route].startIndex);
+      }
+      jump = takeExit(aside, to.kind === "item" ? to.index : -1);
+      if (aside.offer === undefined) return item(aside.index);
+      return goBack(aside.offer, shown);
+    };
+    let start = first;
+    // Finite whatever the manifest: each turn reads or passes something.
+    const most = 1000 + 64 * (nextEventCount() + 1);
+    for (let turns = 0; turns < most; turns += 1) {
+      const mark = checkpoint();
+      const from = cursor;
+      const tests = testsAround(from);
+      let to: Landing;
+      if (start === undefined) to = storyStep(flow);
+      else {
+        landing = null;
+        start();
+        to = landing ?? { kind: "end" };
+        start = undefined;
+      }
+      if (to.kind === "item") flow = to.flow;
+
+      const aside = asideFrom(tests, from, to);
+      if (aside !== null) {
+        rollback(mark);
+        const next = turnAside(aside, to);
+        if (next !== null) return next;
+        continue;
+      }
+
+      let left: Aside | FollowExit | null = null;
+      let ahead = false;
+      for (const choice of pastReach(to)) {
+        if (nextAutoRoute(decisions[choice.decision]) >= 0) {
+          // What was read already is looked through first, for the exit.
+          ahead = to.kind === "item" && reads.turnOf(to.index) >= 0;
+          if (ahead) break;
+          noteExit(choice, to, from);
+          return goBack(choice.decision, shown);
+        }
+        left = leftOf(choice);
+        if (left !== null) break;
+        closeReach(choice);
+        if (passed) jump ??= onView(choice);
+        passed = false;
+      }
+      // Not in the middle of a route: it is read out first.
+      const inside =
+        to.kind === "item" &&
+        to.index === from + 1 &&
+        stack.length > 0 &&
+        stack.length === mark.stack.length;
+      if (!ahead && !inside) left ??= exitBehind(to);
+      if (left !== null) {
+        rollback(mark);
+        const next = turnAside(left, to);
+        if (next !== null) return next;
+        continue;
+      }
+
+      if (to.kind === "stop") {
+        const closing = closesNext();
+        if (closing >= 0) {
+          rollback(mark);
+          start = () => {
+            openStack(framesAround(decisions[closing].afterIndex));
+            closeIfPureAndComplete(decisions[closing], flow, true);
+          };
+          continue;
+        }
+        const again = againAfter(to, from, shown);
+        if (again?.kind === "choice") {
+          left = exitBehind(again);
+          if (left === null) return again;
+          rollback(mark);
+          const next = turnAside(left, again);
+          if (next !== null) return next;
+          continue;
+        }
+      }
+      const detour = topDetour();
+      if (
+        detour !== null &&
+        (to.kind === "stop" ||
+          to.kind === "end" ||
+          followedChoices(true).length === 0) &&
+        leavesDetour(detour, to)
+      ) {
+        noteExit(detour, to, from);
+        endDetour(detour);
+        asideEnded = true;
+        passesRead = true;
+        disarmSpan();
+        jump = onView(detour);
+        passed = false;
+        continue;
+      }
+      if (to.kind === "stop" || to.kind === "end") {
+        // Nothing here goes on. What a route now closed was to read is read
+        // first, then the story goes on from where a reading left it.
+        for (const choice of followedChoices(false)) {
+          left = leftOf(choice);
+          if (left !== null) break;
+        }
+        left ??= firstExit();
+        if (left !== null) {
+          rollback(mark);
+          const next = turnAside(left, to);
+          if (next !== null) return next;
+          continue;
+        }
+        if (passed) {
+          rollback(mark);
+          return item(cursor);
+        }
+        return { kind: "over" };
+      }
+
+      if (to.kind === "choice") {
+        if (
+          passed &&
+          to.via === -1 &&
+          from === decisions[to.decision].afterIndex
+        ) {
+          rollback(mark);
+          return item(cursor);
+        }
+        return to;
+      }
+      const { reading } = following;
+      // With the setting off, or in a route the reader picked again, only
+      // what a detour read out of its turn is.
+      const inFull =
+        !settings.skipReadGoingBack || latestChoice()?.again === true;
+      const passes = (turn: number): boolean =>
+        passesRead || ahead || (inFull ? turn > reading : turn !== reading);
+      const readIn = reads.turnOf(to.index);
+      if (readIn < 0 || !passes(readIn)) {
+        if (!passed) return item(to.index);
+        rollback(mark);
+        return item(cursor, to.index);
+      }
+      // Read before this route: on to the next item anything happens at.
+      cursor = Math.min(nextEvent(to.index), reads.readTo(to.index, passes));
+      if (spanSkipArm) passesRead = true;
+      skipArmed = mark.skipArmed;
+      spanSkipArm = false;
+      passed = true;
+      jump ??= partView();
+    }
+    return { kind: "over" };
+  }
+
+  function nextEventCount(): number {
+    nextEvent(0);
+    return eventItems?.length ?? 0;
+  }
+
+  /** A test's route to read out of its turn, with the picks it needs. */
+  interface Aside {
+    readonly decision: number;
+    readonly route: number;
+    readonly picks: readonly PickChange[];
+    /** The choice whose part it is; -1 for no choice's. */
+    readonly choice: number;
+  }
+
+  /** The decisions whose routes or spans hold item `index`, inner first. */
+  function holdersOf(index: number): number[] {
+    const found: number[] = [];
+    let at = index;
+    for (let depth = 0; depth <= 2 * decisions.length; depth += 1) {
+      const holder = holderAt[at] ?? null;
+      if (holder === null) break;
+      const decision =
+        "frame" in holder ? holder.frame.decision : holder.ref.decision;
+      found.push(decision);
+      at = decisions[decision].afterIndex;
+    }
+    return found;
+  }
+
+  /** Those of them a route of theirs holds it in, not a shared span. */
+  function routesOver(index: number): number[] {
+    return holdersOf(index).filter((at) =>
+      decisions[at].routes.some(
+        (route) => index >= route.startIndex && index <= route.endIndex,
+      ),
+    );
+  }
+
+  /**
+   * The answered tests item `index` is in, innermost first: the one firing
+   * there, and those whose routes or spans hold it.
+   */
+  function testsAround(index: number): number[] {
+    const found: number[] = [];
+    const fires = relevantDecision(index);
+    if (fires >= 0) found.push(fires);
+    for (const at of holdersOf(index)) if (at !== fires) found.push(at);
+    return found.filter((at) => isAnswered(decisions[at]));
+  }
+
+  /**
+   * The test's route to turn aside to as the story steps from item `from`
+   * to `to`: one of a test being left (`tests`, those around `from`) that
+   * no route of any choice comes to, or one the step leaves behind that is
+   * a part of a route read already and that no reading still to come has.
+   */
+  function asideFrom(
+    tests: readonly number[],
+    from: number,
+    to: Landing,
+  ): Aside | null {
+    const leaves = (test: number): boolean => {
+      const { afterIndex } = decisions[test];
+      const end = regionEnds[test];
+      if (to.kind === "item") return to.index <= afterIndex || to.index > end;
+      if (to.kind !== "choice") return true;
+      const at = decisions[to.decision].afterIndex;
+      return at <= afterIndex || at > end;
+    };
+    let last = from;
+    for (const test of tests) {
+      if (!leaves(test)) continue;
+      last = Math.max(last, regionEnds[test]);
+      const { routes } = decisions[test];
+      for (let route = 0; route < routes.length; route += 1) {
+        if (routes[route].filler === true || isPassPlayed(test, route))
+          continue;
+        if (reachOf().readWith(test, route).length === 0)
+          return { decision: test, route, picks: [], choice: -1 };
+      }
+    }
+    if (to.kind === "item") last = to.index - 1;
+    if (to.kind === "end") last = count;
+    if (to.kind === "choice") {
+      if (decisions[to.decision].afterIndex === from) return null;
+      last = regionEnds[to.decision];
+    }
+    const near = reachOf().choicesIn(from, last);
+    if (near.size === 0) return null;
+    for (const { decision } of following.choices) {
+      if (!near.has(decision)) continue;
+      const found = partLeft(reachOf().partsOf(decision), from, last, -1);
+      if (found !== null) return found;
+    }
+    return null;
+  }
+
+  /**
+   * The first of `parts` (ascending by `regionEnd`) whose test ends from
+   * item `from` to item `last` and that is to be read now: its test was met
+   * this pass, a choice's route it is a part of was read, and no route
+   * still to be read has it. `closing` is a choice with none left, or -1.
+   */
+  function partLeft(
+    parts: readonly TestRoute[],
+    from: number,
+    last: number,
+    closing: number,
+  ): Aside | null {
+    for (let at = firstFrom(parts, from); at < parts.length; at += 1) {
+      const { decision, route, regionEnd } = parts[at];
+      if (regionEnd > last) break;
+      if (decisions[decision].routes[route].filler === true) continue;
+      if (isPassPlayed(decision, route) || !metThisPass(decision)) continue;
+      const uses = reachOf().readWith(decision, route);
+      if (uses.some((use) => stillToCome(use, closing))) continue;
+      const use = uses.find((use) => isPassPlayed(use.choice, use.route));
+      if (use === undefined) continue;
+      const picks = use.needs.map(({ decision: at, routes }) => {
+        const now = lastPick.get(at) ?? -1;
+        const read = routes.find((route) => wasRead(at, route));
+        return {
+          decision: at,
+          route: routes.includes(now) ? now : (read ?? routes[0]),
+        };
+      });
+      const { choice } = use;
+      return {
+        decision,
+        route,
+        picks: [{ decision: choice, route: use.route }, ...picks],
+        choice,
+      };
+    }
+    return null;
+  }
+
+  /** Whether a route was read this pass, its decision since entered afresh too. */
+  function wasRead(decision: number, route: number): boolean {
+    const { startIndex } = decisions[decision].routes[route];
+    return isPassPlayed(decision, route) || reads.turnOf(startIndex) >= 0;
+  }
+
+  /**
+   * Whether a reading still to come may bring the picks of `use`: one of
+   * them is still to be made, and none is out of reach.
+   */
+  function stillToCome(use: PartOf, closing: number): boolean {
+    let later = false;
+    const picks = [{ decision: use.choice, routes: [use.route] }, ...use.needs];
+    for (const { decision, routes } of picks) {
+      if (routes.some((route) => wasRead(decision, route))) continue;
+      if (!routes.some((route) => comesLater(decision, route, closing)))
+        return false;
+      later = true;
+    }
+    return later;
+  }
+
+  /** Whether route `route` of `at`, not read yet, may be this pass. */
+  function comesLater(at: number, route: number, closing: number): boolean {
+    const decision = decisions[at];
+    if (decision.routes[route].filler === true) return false;
+    if (metThisPass(at))
+      return followedNow(at) !== null || (!isWhole(decision) && at !== closing);
+    return followedChoices(false).some((choice) => choice.decision !== closing);
+  }
+
+  /** What is left to read of a choice whose every route was. */
+  function leftOf({ decision }: FollowedChoice): Aside | null {
+    return partLeft(reachOf().partsOf(decision), 0, count, decision);
+  }
+
+  /**
+   * Begins a detour to `aside` from the item under the cursor: the picks
+   * it needs in force, the cursor on its test's `after` item.
+   */
+  function goAside(aside: Aside): JumpView {
+    const before = new Map<number, number>();
+    const put = (decision: number, route: number): void => {
+      if (!before.has(decision))
+        before.set(decision, lastPick.get(decision) ?? -1);
+      setLastPick(decision, route);
+    };
+    const at = cursor;
+    const left = openFrames();
+    for (const { decision, route } of aside.picks) put(decision, route);
+    const { afterIndex } = decisions[aside.decision];
+    const frames = openAround(afterIndex);
+    for (const { decision, route } of frames) put(decision, route);
+    before.set(aside.decision, lastPick.get(aside.decision) ?? -1);
+    openStack(frames);
+    const turn = following.turn + 1;
+    following = {
+      ...following,
+      turn,
+      reading: turn,
+      detours: [
+        ...following.detours,
+        {
+          decision: aside.decision,
+          route: aside.route,
+          since: turn,
+          reading: following.reading,
+          picks: [...before].map(([decision, route]) => ({ decision, route })),
+          at,
+          stack: left,
+        },
+      ],
+    };
+    moveTo(afterIndex);
+    const use = aside.picks[0];
+    return use === undefined ? jumpView("test", aside) : jumpView("part", use);
+  }
+
+  /** Ends the innermost detour: back at the step it was taken from. */
+  function endDetour(detour: FollowDetour): void {
+    const { reading } = detour;
+    const detours = following.detours.slice(0, -1);
+    following = { ...following, reading, detours };
+    putPicks(detour.picks);
+    openStack(detour.stack);
+    noteLeads();
+    moveTo(detour.at);
+  }
+
+  /** The picks the detours changed put back, for a jump out of them. */
+  function endDetours(): void {
+    for (const { picks } of [...following.detours].reverse()) putPicks(picks);
+    const reading = following.detours[0]?.reading ?? following.reading;
+    following = { ...following, reading, detours: [] };
+  }
+
+  /** The decisions open or around where a step lands, and what led to them. */
+  function ledHere(to: Landing): Set<number> {
+    const around = new Set(openFrames().map((frame) => frame.decision));
+    if (to.kind === "item")
+      for (const at of holdersOf(to.index)) around.add(at);
+    for (const open of [...around])
+      for (const at of ledThrough(open)) around.add(at);
+    return around;
+  }
+
+  /** The decisions a reading came through to `decision`, inner first. */
+  function ledThrough(decision: number): number[] {
+    const found: number[] = [];
+    let at = ledFrom(decisions[decision]);
+    for (let depth = 0; at >= 0 && depth <= 2 * decisions.length; depth += 1) {
+      found.push(at);
+      at = ledFrom(decisions[at]);
+    }
+    return found;
+  }
+
+  /**
+   * Whether going back to `choice` would leave `decision` for good, as far
+   * as is known: it was come to through the choice or a test of it, or in
+   * another route of a decision than the one the choice is in.
+   */
+  function leftBy(decision: number, choice: number): boolean {
+    const tests = reachOf().testsOf(choice);
+    const { afterIndex } = decisions[choice];
+    return ledThrough(decision).some((at) => {
+      if (at === choice || tests.includes(at)) return true;
+      const holds = decisions[at].routes.findIndex(
+        (route) =>
+          afterIndex >= route.startIndex && afterIndex <= route.endIndex,
+      );
+      return holds >= 0 && holds !== lastPick.get(at);
+    });
+  }
+
+  /**
+   * The followed choices the step to `to` goes past the reach of, the one
+   * ending first first, of two ending together the one made last. A decision
+   * offered again goes past those in its routes that end there, and past
+   * any whose last test is behind; one with a route left that holds a test
+   * keeps the choice in reach, wherever its other routes stand.
+   */
+  function pastReach(to: Landing): FollowedChoice[] {
+    if (to.kind === "stop") return [];
+    const { reachEnd, testsOf } = reachOf();
+    /**
+     * Whether a decision around has routes yet to be offered that no other
+     * route of `choice` may come to (it stands in the one being read, or in
+     * a test's), or one that holds a test of it.
+     */
+    const ahead = (choice: number, offered = -1): boolean => {
+      const within = (index: number, route: ResolvedRoute) =>
+        index >= route.startIndex && index <= route.endIndex;
+      const around = ledHere(to);
+      if (offered >= 0) around.add(offered);
+      const end = reachEnd(choice);
+      return [...around].some((at) => {
+        const decision = decisions[at];
+        if (isWhole(decision)) return false;
+        const { afterIndex } = decision;
+        const begun = decision.routes[lastPick.get(at) ?? -1]?.startIndex ?? 0;
+        // In a route past the reach, offered since the reach was in it.
+        if (
+          offered < 0 &&
+          begun > end &&
+          afterIndex <= end &&
+          afterIndex > decisions[choice].afterIndex
+        )
+          return true;
+        if (nextAutoRoute(decision) < 0) return false;
+        if (leftBy(at, choice)) return true;
+        return decision.routes.some(
+          (route, routeIdx) =>
+            !isPassPlayed(at, routeIdx) &&
+            testsOf(choice).some((test) =>
+              within(decisions[test].afterIndex, route),
+            ),
+        );
+      });
+    };
+    // Where a choice past its reach still waits on one of those, so does any
+    // made before it: reading goes on in the later one's route.
+    let waits = -1;
+    if (to.kind === "item")
+      for (const { decision, first } of followedChoices(true))
+        if (first > waits && to.index > reachEnd(decision) && ahead(decision))
+          waits = first;
+    return followedChoices(true)
+      .filter(({ decision, first }) => {
+        const end = reachEnd(decision);
+        if (to.kind === "end") return true;
+        if (to.kind === "item") return to.index > end && first > waits;
+        const { afterIndex } = decisions[to.decision];
+        if (end > regionEnds[to.decision]) return false;
+        if (afterIndex < decisions[decision].afterIndex) return true;
+        return to.via !== -1 && !ahead(decision, to.decision);
+      })
+      .sort(
+        (a, b) =>
+          reachEnd(a.decision) - reachEnd(b.decision) || b.first - a.first,
+      );
+  }
+
+  /** Notes that reading went past a choice's reach with no route left. */
+  function closeReach(closed: FollowedChoice): void {
+    const choices = following.choices.map((choice) =>
+      choice === closed ? { ...choice, done: true as const } : choice,
+    );
+    following = { ...following, choices };
+  }
+
+  /**
+   * Whether pure choice `at`, its routes all read, closes onto an item of
+   * the route holding it that is not read yet.
+   */
+  function closesUnread(at: number): boolean {
+    const decision = decisions[at];
+    return (
+      decision.continuingRoute < 0 &&
+      closesInside(decision) &&
+      nextAutoRoute(decision) < 0 &&
+      reads.turnOf(regionEnd(decision) + 1) < 0
+    );
+  }
+
+  /**
+   * The pure choice to close where a route that reads on no further ends
+   * (`closesUnread`), -1 for none: the first on the way out through what led
+   * there, unless one before it has a route left.
+   */
+  function closesNext(): number {
+    const top = stack[stack.length - 1]?.decision;
+    if (top === undefined) return -1;
+    for (const at of [top, ...ledThrough(top)]) {
+      if (isWhole(decisions[at])) continue;
+      if (nextAutoRoute(decisions[at]) >= 0) return -1;
+      if (closesUnread(at)) return at;
+    }
+    return -1;
+  }
+
+  /** Whether the step to `to` ends a detour, back to where it left. */
+  function leavesDetour(detour: FollowDetour, to: Landing): boolean {
+    if (to.kind === "stop" || to.kind === "end") return true;
+    // One around that is not done: read content on the way ends there.
+    const held = to.kind === "item" ? routesOver(to.index) : [];
+    const asks = (since: number): boolean =>
+      [...ledHere(to)].some(
+        (at) =>
+          !held.includes(at) &&
+          !isWhole(decisions[at]) &&
+          (nextAutoRoute(decisions[at]) >= 0 || closesUnread(at)) &&
+          reads.turnOf(decisions[at].afterIndex) >= since,
+      );
+    if (detour.exit !== undefined) {
+      if (to.kind === "choice") {
+        const { afterIndex } = decisions[to.decision];
+        return to.via !== -1 && reads.turnOf(afterIndex) < detour.since;
+      }
+      const { index } = to;
+      if (asks(0)) return false;
+      return (
+        readBefore(index) ||
+        (detour.exit >= 0 && index >= detour.exit) ||
+        following.exits.some(
+          (exit) =>
+            exitLeft(exit) &&
+            index >=
+              (exit.offer === undefined
+                ? exit.index
+                : regionEnds[exit.offer] + 1),
+        )
+      );
+    }
+    const open =
+      to.kind === "choice"
+        ? framesAround(decisions[to.decision].afterIndex)
+        : stack;
+    return (
+      detour.entered === true &&
+      !open.some(
+        (frame) =>
+          frame.decision === detour.decision && frame.route === detour.route,
+      ) &&
+      !asks(detour.since)
+    );
+  }
+
+  /**
+   * Notes what the step from item `from` to `to` would go on to, where that
+   * is not read (`FollowExit`), as `turned` turns the reading back.
+   */
+  function noteExit(turned: ContextFrame, to: Landing, from: number): void {
+    const { decision } = turned;
+    const route = lastPick.get(decision) ?? turned.route;
+    let exit = null;
+    if (to.kind === "item" && reads.turnOf(to.index) < 0)
+      exit = { index: to.index };
+    if (to.kind === "choice" && nextAutoRoute(decisions[to.decision]) >= 0)
+      exit = { index: from, offer: to.decision };
+    if (exit === null) return;
+    const { index, offer } = exit as { index: number; offer?: number };
+    const known = following.exits.some((other) =>
+      offer === undefined
+        ? other.offer === undefined && other.index === index
+        : other.offer === offer,
+    );
+    if (known) return;
+    const frames = openFrames();
+    following = {
+      ...following,
+      exits: [
+        ...following.exits,
+        {
+          decision,
+          route,
+          ...exit,
+          stack: frames,
+          picks: [...frames, { decision, route }],
+        },
+      ],
+    };
+  }
+
+  /** Whether an exit still leads to something no reading has come to. */
+  function exitLeft({ index, offer }: FollowExit): boolean {
+    return offer === undefined
+      ? reads.turnOf(index) < 0
+      : nextAutoRoute(decisions[offer]) >= 0;
+  }
+
+  /** The first exit left, or null. */
+  function firstExit(): FollowExit | null {
+    return following.exits
+      .filter(exitLeft)
+      .reduce<FollowExit | null>(
+        (best, exit) =>
+          best === null || exit.index < best.index ? exit : best,
+        null,
+      );
+  }
+
+  /**
+   * The first exit left that the step to item `to`, or to `to` offered
+   * again, leaves behind for good, or null: nothing being followed has a
+   * route left, and no decision around one that may yet come to it, which
+   * none does where the exit stands in a route of its own already read.
+   */
+  function exitBehind(to: Landing): FollowExit | null {
+    if (topDetour() !== null) return null;
+    const exit = firstExit();
+    if (exit === null) return null;
+    const { index } = exit;
+    let around: number[];
+    if (to.kind === "item") {
+      if (index >= to.index || followedChoices(false).length > 0) return null;
+      around = holdersOf(to.index);
+    } else {
+      if (to.kind !== "choice" || to.via === -1) return null;
+      const { afterIndex } = decisions[to.decision];
+      if (index <= afterIndex || index > regionEnds[to.decision]) return null;
+      around = [to.decision, ...holdersOf(afterIndex)];
+      for (const { decision } of followedChoices(false)) around.push(decision);
+    }
+    const open = around.some((at) => {
+      const decision = decisions[at];
+      if (decision.afterIndex >= index || nextAutoRoute(decision) < 0)
+        return false;
+      if (isAnswered(decision)) return false;
+      return !decision.routes.some(
+        (route, routeIdx) =>
+          index >= route.startIndex &&
+          index <= route.endIndex &&
+          isPassPlayed(at, routeIdx),
+      );
+    });
+    return open ? null : exit;
+  }
+
+  /**
+   * Goes on from `exit`, as a detour from the item under the cursor, whose
+   * own step goes to item `until` (-1 for none).
+   */
+  function takeExit(exit: FollowExit, until: number): JumpView {
+    const at = cursor;
+    const left = openFrames();
+    const picks = exit.picks.map(({ decision }) => ({
+      decision,
+      route: lastPick.get(decision) ?? -1,
+    }));
+    putPicks(exit.picks);
+    openStack(exit.stack);
+    noteLeads();
+    const turn = following.turn + 1;
+    const { decision, route } = exit;
+    following = {
+      ...following,
+      turn,
+      reading: turn,
+      exits: following.exits.filter((other) => other !== exit),
+      detours: [
+        ...following.detours,
+        {
+          decision,
+          route,
+          since: turn,
+          reading: following.reading,
+          entered: true,
+          exit: until,
+          picks,
+          at,
+          stack: left,
+        },
+      ],
+    };
+    moveTo(exit.index);
+    return jumpView("on", exit);
+  }
+
+  /** The step into a shared span is not taken, so its burst is not either. */
+  function disarmSpan(): void {
+    if (spanSkipArm) skipArmed = false;
+    spanSkipArm = false;
+  }
+
+  /**
+   * Back to `decision`, whose routes are not all read, from item `shown`:
+   * its choice screen as a route going back offers it (`BACK_VIA`), or with
+   * `via` as the end of its own route does.
+   */
+  function goBack(decision: number, shown: number, via = BACK_VIA): Outcome {
+    disarmSpan();
+    const { afterIndex } = decisions[decision];
+    const route = lastPick.get(decision);
+    const frames = openAround(afterIndex);
+    putPicks(frames);
+    openStack(frames);
+    return {
+      kind: "choice",
+      decision,
+      via,
+      auto: true,
+      back: route === undefined ? null : { decision, route },
+      over: via === BACK_VIA ? shown : undefined,
+    };
+  }
+
+  /**
+   * Where a route that reads on no further (`stop`) goes back to, or null
+   * where no choice is left to: the decision it is a route of; the one it
+   * says it goes back to; the choices the tests around it read, the latest
+   * made first; then whichever other choice was made last, one around it or
+   * one being followed. In a detour, only those met in it.
+   */
+  function againAfter(
+    stop: Landing & { kind: "stop" },
+    from: number,
+    shown: number,
+  ): Outcome | null {
+    const left = (decision: number) => nextAutoRoute(decisions[decision]) >= 0;
+    const detour = topDetour();
+    const around = new Set<number>();
+    for (const { decision } of framesAround(from))
+      for (const at of [decision, ...ledThrough(decision)]) around.add(at);
+    const inside =
+      detour === null
+        ? [...around]
+        : [...around].filter(
+            (at) => reads.turnOf(decisions[at].afterIndex) >= detour.since,
+          );
+    const own =
+      stop.via < decisions[stop.frame.decision].routes.length
+        ? stop.frame.decision
+        : (spanAt[from]?.decision ?? stop.frame.decision);
+    const asked = (decision: number) => !isAnswered(decisions[decision]);
+    const latest = (found: readonly number[]): number =>
+      found
+        .filter(left)
+        .reduce(
+          (best, at) =>
+            best < 0 || decisions[at].afterIndex > decisions[best].afterIndex
+              ? at
+              : best,
+          -1,
+        );
+    /** The followed choice made last of those with a route left, or -1. */
+    const latestMade = (which: (decision: number) => boolean): number =>
+      followedChoices(true)
+        .filter(({ decision }) => left(decision) && which(decision))
+        .reduce((best, at) => (at.first > best.first ? at : best), {
+          decision: -1,
+          first: -1,
+        }).decision;
+    if (inside.includes(own) && asked(own) && left(own)) {
+      // A choice made in the route that ends is followed to its end first.
+      const inner = latestMade((at) => ledThrough(at).includes(own));
+      if (inner >= 0) return goBack(inner, shown);
+      return goBack(
+        own,
+        shown,
+        from === shown && stop.returnTo === undefined ? stop.via : BACK_VIA,
+      );
+    }
+    const { returnTo } = stop;
+    if (
+      returnTo !== undefined &&
+      inside.includes(returnTo) &&
+      asked(returnTo) &&
+      left(returnTo)
+    ) {
+      // One made on the way from there is read out first.
+      const inner = latest(
+        inside.filter((at) => asked(at) && ledThrough(at).includes(returnTo)),
+      );
+      return goBack(inner >= 0 ? inner : returnTo, shown);
+    }
+    for (const test of testsAround(from)) {
+      const roots = reachOf().testedBy(test);
+      const read = latestMade((at) => roots.includes(at));
+      if (read < 0) continue;
+      // One without tests in that choice's route is read out first.
+      const inner = latest(
+        inside.filter((at) => !isWhole(decisions[at]) && leftBy(at, read)),
+      );
+      return goBack(inner >= 0 ? inner : read, shown);
+    }
+    const choices = followedChoices(true).map(({ decision }) => decision);
+    const other = latest([...choices, ...inside.filter(asked)]);
+    return other < 0 ? null : goBack(other, shown);
+  }
+
+  /** What to say of a jump of kind `kind` for a route (`JumpView`). */
+  function jumpView(kind: JumpView["kind"], frame: ContextFrame): JumpView {
+    const { index, id, routes } = decisions[frame.decision];
+    const read = routes.filter((route) => route.filler !== true);
+    const played = read.filter((route) =>
+      isPassPlayed(index, routes.indexOf(route)),
+    );
+    const own = isPassPlayed(index, frame.route) ? 0 : 1;
+    return Object.freeze({
+      kind,
+      decisionId: id,
+      routeId: routes[frame.route].id,
+      nth: played.length + own,
+      of: read.length,
+    });
+  }
+
+  /** The choice whose route is being read: the last a route was picked at. */
+  function latestChoice(): FollowedChoice | null {
+    const { choices } = following;
+    return choices.reduce<FollowedChoice | null>(
+      (best, at) => (best === null || at.since > best.since ? at : best),
+      null,
+    );
+  }
+
+  function partView(): JumpView | null {
+    const choice = latestChoice();
+    return choice === null ? null : jumpView("part", choice);
+  }
+
+  function onView(frame: ContextFrame | null): JumpView | null {
+    return frame === null ? null : jumpView("on", frame);
+  }
+
+  /** What `goForward` would come to from here; it changes nothing. */
+  function peek(): Outcome {
+    const mark = beginWalk();
+    const next = walkOn("read");
+    rollback(mark);
+    endWalk();
+    return next;
+  }
+
+  /**
+   * Starts a walk with nothing shown, from the item or choice on show: one
+   * the wheel walked to is read on from (`recordAt`).
+   */
+  function beginWalk(): Checkpoint {
+    const mark = checkpoint();
+    if (passBase !== null) {
+      keep(recordAt(anchorOf(currentScreen())));
+      passBase = null;
+    }
+    working = true;
+    picksBefore = new Map();
+    return mark;
+  }
+
+  function endWalk(): void {
+    working = false;
+    passesRead = false;
+    asideEnded = false;
+    undo = [];
+  }
+
+  /**
+   * Leaves the item under the cursor in a story read by whole routes
+   * (`walkOn`), and shows where that comes to. `first` is the step to take
+   * in place of the story's own.
+   */
+  function goForward(flow: Flow, first?: () => void): void {
+    const shown = cursor;
+    const mark = beginWalk();
+    const { reading, detours } = following;
+    const next = walkOn(flow, first);
+    if (
+      flow === "skip" &&
+      !settings.skipAll &&
+      next.kind === "item" &&
+      !visited.has(next.index)
+    ) {
+      rollback(mark); // skip never reveals
+      endWalk();
+      exitSkip();
+      emit();
+      return;
+    }
+    endWalk();
+    if (next.kind === "over") {
+      rollbackPlace(mark);
+      following = { ...following, over: cursor };
+      settled = true;
+      if (skipping) {
+        skipping = false;
+        beginItem();
+      }
+      emit();
+      return;
+    }
+    if (next.kind === "choice") {
+      const { decision, via, auto, back, over } = next;
+      cursor = over ?? cursor;
+      openChoice(decision, via, auto, back, over);
+      return;
+    }
+    if (next.jump === null) cursor = shown;
+    else {
+      const picks: PickChange[] = [];
+      for (const [decision, route] of picksBefore)
+        if ((lastPick.get(decision) ?? -1) !== route)
+          picks.push({ decision, route });
+      // The test to be answered from there takes another route on each side.
+      const test = relevantDecision(next.index);
+      if (
+        test >= 0 &&
+        decisions[test].follows >= 0 &&
+        !picks.some(({ decision }) => decision === test)
+      )
+        picks.push({ decision: test, route: lastPick.get(test) ?? -1 });
+      const link = { from: shown, to: next.index, reading, picks, detours };
+      following = {
+        ...following,
+        jumps: [...following.jumps, link].slice(-JUMPS_KEPT),
+      };
+      jumpsBehind = following.jumps.length;
+      jumpNext = next.jump;
+    }
+    showItem(next.index, flowTransition(next.flow), next.flow);
+  }
+
+  /** The screen on show again, where the story is over. */
+  function rollbackPlace(mark: Checkpoint): void {
+    openStack(mark.stack);
+    moveTo(mark.cursor);
+  }
+
+  /**
+   * An item was shown by reading, a jump or a restore: the story is not
+   * over, an exit there has been taken, and with no choice being followed
+   * and none around the item, what was read before matters no more.
+   */
+  function readOn(): void {
+    const { over, ...rest } = following;
+    if (over !== undefined) following = rest;
+    if (following.exits.length > 0) {
+      const exits = following.exits.filter(exitLeft);
+      if (exits.length < following.exits.length)
+        following = { ...following, exits };
+    }
+    if (
+      stack.length > 0 ||
+      following.detours.length > 0 ||
+      following.exits.length > 0 ||
+      following.choices.some((choice) => choice.done !== true)
+    )
+      return;
+    if (following.choices.length > 0) following = { ...following, choices: [] };
+    reads = createReadRuns([]);
+    reads.add(cursor, following.reading);
+  }
+
+  /**
+   * Route `routeIdx` of `decision` is entered from its choice screen: a
+   * followed choice's begins a turn. One played already this pass is the
+   * reader's own pick, and plays again in full, to the choice's last effect.
+   */
+  function followFrom(decision: ResolvedDecision, routeIdx: number): void {
+    if (!whole()) return;
+    const { afterIndex, index } = decision;
+    if (passBase !== null) keep(recordAt(anchorOf(itemScreen(cursor))));
+    const { asked: _, ...before } = following;
+    following = before;
+    const { startIndex, endIndex } = decision.routes[routeIdx];
+    const again = isPassPlayed(index, routeIdx);
+    if (again) {
+      reads.cut(startIndex, endIndex);
+      const choices = following.choices.filter(({ decision: at }) => {
+        const { afterIndex: inside } = decisions[at];
+        return inside < startIndex || inside > endIndex;
+      });
+      following = { ...following, choices };
+    }
+    const jumps = following.jumps.filter((jump) => jump.to <= afterIndex);
+    following = { ...following, jumps };
+    jumpsBehind = jumps.length;
+    if (reachOf().reachEnd(index) < 0) return;
+    const known = followedNow(index) !== null;
+    beginRoute(index, routeIdx, again);
+    if (known)
+      jumpNext = jumpView("route", { decision: index, route: routeIdx });
+  }
+
+  /** A route of followed choice `decision` begins to be read. */
+  function beginRoute(decision: number, route: number, again = false): void {
+    const known = followedNow(decision);
+    const turn = following.turn + 1;
+    following = {
+      ...following,
+      turn,
+      reading: turn,
+      choices: [
+        ...following.choices.filter((choice) => choice.decision !== decision),
+        {
+          decision,
+          route,
+          first: known?.first ?? turn,
+          since: turn,
+          ...(again ? { again } : {}),
+        },
+      ],
+    };
+  }
+
+  /**
+   * A jump lands in the routes now open, with the record `kept` of what is
+   * before the landing: each followed choice around it is read from there.
+   */
+  function landIn(kept: FollowRecord): void {
+    keep({
+      ...kept,
+      jumps: [],
+      choices: kept.choices.filter((choice) => choice.done !== true),
+      ...askedHere(),
+    });
+    for (const { decision, route } of stack) {
+      if (reachOf().reachEnd(decision) < 0) continue;
+      if (followedNow(decision)?.route !== route) beginRoute(decision, route);
+    }
+  }
+
+  /**
+   * "Return to main route" at a followed choice: no more of its routes are
+   * read, and the story goes on from where one of them left it, else from
+   * where the choice's routes join.
+   */
+  function leaveFollowed(decision: ResolvedDecision): void {
+    const known = followedNow(decision.index);
+    if (known !== null) closeReach(known);
+    goForward("read", () => {
+      const exit = following.exits.find(
+        (exit) =>
+          exit.decision === decision.index &&
+          exit.offer === undefined &&
+          exitLeft(exit),
+      );
+      if (exit === undefined) {
+        join(decision, "read");
+        return;
+      }
+      putPicks(exit.picks);
+      openStack(exit.stack);
+      showItem(exit.index, "advance", "read");
+    });
+  }
+
+  /**
+   * The wheel's step across a jump reading made, or null where it made none
+   * here: back from the item it landed on to the one it left, and forward
+   * again, the picks and detours those of the side come to.
+   */
+  function jumpStep(here: Screen, direction: -1 | 1): Screen | null {
+    if (here.kind !== "item" || !whole()) return null;
+    const at = direction < 0 ? jumpsBehind - 1 : jumpsBehind;
+    const jump = following.jumps[at];
+    if (jump === undefined) return null;
+    if ((direction < 0 ? jump.to : jump.from) !== here.index) return null;
+    const crossed = {
+      from: jump.from,
+      to: jump.to,
+      reading: following.reading,
+      picks: jump.picks.map(({ decision }) => ({
+        decision,
+        route: lastPick.get(decision) ?? -1,
+      })),
+      detours: following.detours,
+    };
+    // A route read out of turn that is left has the routes it went back from
+    // as the lead into their spans again (`noteLeads`, as `showScreen` does).
+    const left = following.detours.find(
+      ({ since }) => !jump.detours.some((detour) => detour.since === since),
+    );
+    leaveReading();
+    if (left !== undefined) openStack(left.stack);
+    putPicks(jump.picks);
+    following = {
+      ...following,
+      reading: jump.reading,
+      detours: jump.detours,
+      jumps: following.jumps.map((other, n) => (n === at ? crossed : other)),
+    };
+    jumpsBehind += direction;
+    const screen = itemScreen(direction < 0 ? jump.from : jump.to);
+    if (!timedScreen(screen)) return screen;
+    return direction < 0 ? seenBehind(screen) : seenAhead(screen);
   }
 
   /** Leave skip mode; the current item restarts under its normal hold. */
@@ -4808,9 +6547,7 @@ export function createMachine(options: MachineOptions): Machine {
    * The route `playAllRoutes` picks next: the shortest route not yet
    * played THIS PASS (fewest items, manifest order on a tie), with the
    * continuing route held last so the alternates each get their play before
-   * the story leaves the decision (docs/plan.md Phase 18) — or, at a
-   * following decision, the route matching the pick at the decision it
-   * follows (`lastAutoRoute`, docs/content-format.md, "Branches"). -1 when every
+   * the story leaves the decision (docs/plan.md Phase 18). -1 when every
    * route has played this pass — which is also the all-played rule's test
    * (`closeIfPureAndComplete`). Never the return row, and never a filler
    * route going back to an enclosing decision (`returnTo` with `filler`,
@@ -4839,7 +6576,7 @@ export function createMachine(options: MachineOptions): Machine {
         back = index;
     });
     if (back >= 0) return back;
-    const last = lastAutoRoute(decision);
+    const last = decision.continuingRoute;
     let best = -1;
     decision.routes.forEach((route, index) => {
       if (index === last || isPassPlayed(decision.index, index)) return;
@@ -4860,25 +6597,14 @@ export function createMachine(options: MachineOptions): Machine {
   }
 
   /**
-   * The route play-all holds for last at a decision: the continuing route,
-   * or — a following decision with the pick at the decision it follows
-   * known and taken by a route — that matching route (docs/content-format.md,
-   * "Branches"). -1 for a pure choice.
-   */
-  function lastAutoRoute(decision: ResolvedDecision): number {
-    const taken = followedRoute(decision);
-    return taken !== undefined && taken >= 0 ? taken : decision.continuingRoute;
-  }
-
-  /**
    * What a following decision takes (docs/content-format.md, "Branches"),
    * resolved from the outside in: the reader's last pick at the decision it
    * follows, and where `when` paths refine that route, the last pick at the
    * nested decision they name, and so on. The route taking the outcome, -1
    * where no route takes it (the decision passes on to `continueAt`), or
    * undefined when it follows none or no pick is known at a level needed.
-   * The one resolver: the forward settle, play-all's last route, the
-   * wheel's walk, `u` and the end card all read it.
+   * The one resolver: the forward settle, the wheel's walk, `u` and the end
+   * card all read it.
    */
   function followedRoute(decision: ResolvedDecision): number | undefined {
     if (decision.follows < 0) return undefined;
@@ -4897,14 +6623,12 @@ export function createMachine(options: MachineOptions): Machine {
   }
 
   /**
-   * Where a following decision's firing goes with Play all routes off: its
-   * matching route's first item, or `continueAt` where it passes; -1 where
-   * it shows its choice screen (play-all on, no pick known, or no
-   * `follows`). The forward settle takes it (`fireDecision`); skip's
-   * reveal check and `u`'s continuation read it.
+   * Where a following decision's firing goes: its matching route's first
+   * item, or `continueAt` where it passes; -1 where it shows its choice
+   * screen (no pick known, or no `follows`). Skip's reveal check and `u`'s
+   * continuation read it.
    */
   function followTarget(decision: ResolvedDecision): number {
-    if (settings.playAllRoutes) return -1;
     const taken = followedRoute(decision);
     if (taken === undefined) return -1;
     return taken >= 0 ? decision.routes[taken].startIndex : decision.continueAt;
@@ -4932,7 +6656,10 @@ export function createMachine(options: MachineOptions): Machine {
     routeIdx: number,
     arrives: ArrivalKind,
   ): void {
-    forgetPassInside(decision.routes[routeIdx]);
+    // One passed again as part of a whole route is no fresh reading.
+    if (!working) followFrom(decision, routeIdx);
+    if (!working || reads.turnOf(decision.routes[routeIdx].startIndex) < 0)
+      forgetPassInside(decision.routes[routeIdx]);
     markPlayed(decision.index, routeIdx);
     setLastPick(decision.index, routeIdx);
     stack.push({ decision: decision.index, route: routeIdx });
@@ -5025,6 +6752,18 @@ export function createMachine(options: MachineOptions): Machine {
   ): void {
     const resumeSkip = skipping;
     closeFramesFor(decisionIndex);
+    if (working) {
+      landing = {
+        kind: "choice",
+        decision: decisionIndex,
+        via,
+        auto,
+        back,
+        over,
+      };
+      return;
+    }
+    jumpShown = null;
     const decision = decisions[decisionIndex];
     // A re-offer reached from a nested end past the end `via` names stands
     // over that nested end, as the walk's screen there does (`forwardOf`).
@@ -5092,15 +6831,16 @@ export function createMachine(options: MachineOptions): Machine {
    * pauses (ending any skip burst — docs/plan.md Phase 16), with
    * `playAllRoutes` counting down to its next route in play order, or —
    * every route played — play-all resolves it at once. A following
-   * decision with play-all off and the pick it follows known shows no
-   * choice (`takeFollowed`).
+   * decision with the pick it follows known shows no choice
+   * (`takeFollowed`).
    */
   function fireDecision(flow: Flow): boolean {
     const index = relevantDecision(cursor);
     if (index < 0) return false;
     const decision = decisions[index];
-    if (followTarget(decision) >= 0) {
-      takeFollowed(decision, flow);
+    const taken = pickInForce(decision);
+    if (taken !== undefined) {
+      takeFollowed(decision, taken, flow);
       return true;
     }
     if (closeIfPureAndComplete(decision, flow)) return true;
@@ -5114,17 +6854,34 @@ export function createMachine(options: MachineOptions): Machine {
   }
 
   /**
-   * A following decision firing with play-all off and the pick at the
-   * decision it follows known (docs/content-format.md, "Branches"): the
-   * route taking that pick is entered at once, as a pick — played, last
-   * picked, its frame open — or, no route taking it, the decision passes on
-   * to `continueAt`. No choice shows, so a skip burst carries on.
+   * A decision firing whose answer is known (`pickInForce`), a following
+   * one in the main (docs/content-format.md, "Branches"): route `taken` is
+   * entered at once, as a pick (played, last picked, its frame open), or,
+   * -1, the decision passes on to `continueAt`. No choice shows, so a skip
+   * burst carries on. Whole routes come here again with another pick, so
+   * one passed forgets the route an earlier pick took.
    */
-  function takeFollowed(decision: ResolvedDecision, flow: Flow): void {
+  function takeFollowed(
+    decision: ResolvedDecision,
+    taken: number,
+    flow: Flow,
+  ): void {
     closeFramesFor(decision.index);
-    const taken = followedRoute(decision) ?? -1;
-    if (taken >= 0) enterRoute(decision, taken, flow);
-    else join(decision, flow);
+    const aside = topDetour();
+    if (aside?.decision === decision.index && aside.entered !== true)
+      following = {
+        ...following,
+        detours: [
+          ...following.detours.slice(0, -1),
+          { ...aside, entered: true },
+        ],
+      };
+    if (taken >= 0) {
+      enterRoute(decision, taken, flow);
+      return;
+    }
+    if (whole()) setLastPick(decision.index, -1);
+    join(decision, flow);
   }
 
   /**
@@ -5152,13 +6909,17 @@ export function createMachine(options: MachineOptions): Machine {
    * runs to the end of its enclosing route ends that route instead: the
    * enclosing decision's route-end handling runs (re-offer, join or close),
    * never a fall-through into the parent's next route. Returns true when the
-   * decision closed, so the caller neither pauses nor re-offers.
+   * decision closed, so the caller neither pauses nor re-offers. At the end
+   * of a route (`ended`) of a decision followed whole it closes whatever is
+   * left to play (`isWhole`).
    */
   function closeIfPureAndComplete(
     decision: ResolvedDecision,
     flow: Flow,
+    ended = false,
   ): boolean {
-    if (decision.continuingRoute >= 0 || nextAutoRoute(decision) >= 0)
+    if (decision.continuingRoute >= 0) return false;
+    if (nextAutoRoute(decision) >= 0 && !(ended && isWhole(decision)))
       return false;
     closeFramesFor(decision.index);
     const next = regionEnd(decision) + 1;
@@ -5172,6 +6933,10 @@ export function createMachine(options: MachineOptions): Machine {
       return true;
     }
     if (next >= count) {
+      if (working) {
+        landing = { kind: "end" };
+        return true;
+      }
       settled = true;
       skipping = false;
       emit();
@@ -5527,8 +7292,10 @@ export function createMachine(options: MachineOptions): Machine {
    * the URL start) treats the record alike (docs/plan.md Phase 63 item 8c).
    */
   function enterRoutesAround(index: number): void {
+    if (whole()) endDetours();
     restorePass(routeSets(passBefore(passBase ?? passNow(), index)));
     passBase = null;
+    const kept = whole() ? recordAt(index, true) : null;
     noteLeads(); // before the choice goes: one over a span's end notes none
     cancelAutoPick();
     skipping = false;
@@ -5540,6 +7307,7 @@ export function createMachine(options: MachineOptions): Machine {
       setLastPick(frame.decision, frame.route);
       stack.push(frame);
     }
+    if (kept !== null) landIn(kept);
     noteStrays(index); // each route around it entered
     noteLeads();
     noteBetweenAt(index);
@@ -5609,6 +7377,10 @@ export function createMachine(options: MachineOptions): Machine {
     let start = -1;
     if (pendingChoice !== null) {
       decision = pendingChoice.decision;
+    } else if (whole()) {
+      const next = peek();
+      if (next.kind === "choice") decision = next.decision;
+      if (next.kind === "item") start = next.ahead;
     } else if (relevantDecision(cursor) >= 0) {
       decision = relevantDecision(cursor);
       // A following decision showing no choice steps on by itself.
@@ -5762,23 +7534,36 @@ export function createMachine(options: MachineOptions): Machine {
     // Skipped from here: the reader is in the span from no route now, and
     // the walk goes past it from every route's end, as reading on does.
     if (then !== undefined) noteBetweenIn(then, null);
-    completedOf(decision.index).add(frame.route);
+    addTo(completedOf(decision.index), frame.route);
     const back = decision.routes[frame.route].returnTo;
     if (back !== undefined) {
-      returnToChoice(back, frame);
+      if (isWhole(decision) && working)
+        landing = { kind: "stop", frame, via: frame.route, returnTo: back };
+      else returnToChoice(back, frame);
       return;
     }
-    if (closeIfPureAndComplete(decision, flow)) return;
+    if (closeIfPureAndComplete(decision, flow, true)) return;
     stack.pop();
     if (endJoins(decision, frame.route)) {
       join(decision, flow);
       return;
     }
+    if (isWhole(decision) && working) {
+      landing = { kind: "stop", frame, via: frame.route };
+      return;
+    }
     // The same pause as `fireDecision`: a skip burst stops at this re-offer
     // too (docs/plan.md Phase 16); only `playAllRoutes` answers it itself.
     if (settings.playAllRoutes) {
-      if (afreshAtEnding(decision, afterRouteEnd(decision.index, frame.route)))
+      if (
+        afreshAtEnding(decision, afterRouteEnd(decision.index, frame.route))
+      ) {
+        if (stopsAside()) {
+          landing = { kind: "stop", frame, via: frame.route };
+          return;
+        }
         restorePass(passAt(decision.afterIndex));
+      }
       if (nextAutoRoute(decision) >= 0)
         openChoice(decision.index, frame.route, true);
       else autoResolve(decision, flow);
@@ -5839,9 +7624,27 @@ export function createMachine(options: MachineOptions): Machine {
     const content =
       settings.playAllRoutes &&
       decisions[frame.decision].routes[frame.route].filler !== true;
+    // One read by whole routes is not asked in the middle of its route
+    // unless the reader picked the route going back to it, nor is one a
+    // detour began after: the decision that went back offers its next route
+    // itself.
+    const { asked } = following;
+    const own =
+      asked?.decision === frame.decision && asked.route === frame.route;
+    const detour = topDetour();
+    if (
+      working &&
+      ((isWhole(decisions[outer]) && !own) ||
+        (detour !== null &&
+          reads.turnOf(decisions[outer].afterIndex) < detour.since))
+    ) {
+      landing = { kind: "stop", frame, via: frame.route };
+      return;
+    }
     if (content)
       for (const left of wayIn(frame.decision, outer))
-        unplayThisPass(left.decision, left.route);
+        if (!isAnswered(decisions[left.decision]))
+          unplayThisPass(left.decision, left.route);
     closeInside(outer);
     const decision = decisions[outer];
     if (settings.playAllRoutes && nextAutoRoute(decision) < 0) {
@@ -5893,7 +7696,9 @@ export function createMachine(options: MachineOptions): Machine {
    */
   function unplayThisPass(decisionIndex: number, routeIdx: number): void {
     const set = passPlayed.get(decisionIndex);
-    if (set === undefined || !set.delete(routeIdx)) return;
+    if (set === undefined || !set.has(routeIdx)) return;
+    notePass(decisionIndex);
+    set.delete(routeIdx);
     if (set.size === 0) passPlayed.delete(decisionIndex);
     passExport = null;
     if (hasBetween) {
@@ -5926,10 +7731,12 @@ export function createMachine(options: MachineOptions): Machine {
       !skipping &&
       settings.playAllRoutes &&
       !spanOf(then).between &&
-      readThisPass(then, frame)
+      readThisPass(then, frame) &&
+      (settings.skipReadGoingBack || !readBefore(spanOf(then).startIndex))
     ) {
       skipArmed = true; // `showItem` starts it, or not, on the span's first item
       spanSkipArm = true;
+      spanSkipBy = frame;
     }
     showItem(spanOf(then).startIndex, flowTransition(flow), flow);
   }
@@ -5967,16 +7774,21 @@ export function createMachine(options: MachineOptions): Machine {
       enterSpan(frame, onward, flow);
       return;
     }
-    completedOf(frame.decision).add(frame.route);
+    addTo(completedOf(frame.decision), frame.route);
     stack.pop();
     const decision = decisions[then.decision];
     let next = flow;
-    if (skipping && spanSkip) {
+    if (
+      skipping &&
+      spanSkip &&
+      spanSkipBy?.decision === frame.decision &&
+      spanSkipBy.route === frame.route
+    ) {
       skipping = false;
       skipReported = false; // quiet: the burst's end is the span's
       next = "read";
     }
-    spanSkip = false;
+    if (!skipping) spanSkip = false;
     const back = spanReturn(frame, then);
     if (back !== null) {
       // The routes holding the decision offered again are open again: from
@@ -5985,19 +7797,31 @@ export function createMachine(options: MachineOptions): Machine {
       const around = framesAround(back.decision.afterIndex);
       const from = around.findIndex((f) => encloses(then.decision, f.decision));
       for (const open of around.slice(Math.max(0, from))) stack.push(open);
-      if (back.close) closeIfPureAndComplete(back.decision, next);
+      if (back.close) closeIfPureAndComplete(back.decision, next, true);
       else openChoice(back.decision.index, -1, true, frame, cursor);
       return;
     }
-    if (closeIfPureAndComplete(decision, next)) return;
-    if (spanJoins(decision, then, frame)) {
+    // A span read between a choice's routes offers it again while one is
+    // left, a choice followed whole included.
+    const again = spanOf(then).between && nextAutoRoute(decision) >= 0;
+    if (closeIfPureAndComplete(decision, next, !again)) return;
+    if (spanJoins(decision, then, frame) && !(again && whole())) {
       join(decision, next);
       return;
     }
     const via = decision.routes.length + then.span;
+    if (isWhole(decision) && !again && working) {
+      landing = { kind: "stop", frame, via };
+      return;
+    }
     if (settings.playAllRoutes) {
-      if (afreshAtEnding(decision, afterSpanEnd(then)))
+      if (afreshAtEnding(decision, afterSpanEnd(then))) {
+        if (stopsAside()) {
+          landing = { kind: "stop", frame, via };
+          return;
+        }
         restorePass(passAt(decision.afterIndex));
+      }
       if (nextAutoRoute(decision) >= 0)
         openChoice(decision.index, via, true, frame);
       else autoResolve(decision, next);
@@ -6032,7 +7856,8 @@ export function createMachine(options: MachineOptions): Machine {
       depth += 1
     ) {
       const decision = decisions[at];
-      if (nextAutoRoute(decision) >= 0) return { decision, close: false };
+      if (nextAutoRoute(decision) >= 0 && !isWhole(decision))
+        return { decision, close: false };
       if (decision.continuingRoute < 0 && closesInside(decision))
         return { decision, close: true };
       at = ledFrom(decision);
@@ -6048,6 +7873,7 @@ export function createMachine(options: MachineOptions): Machine {
   function noteBetweenIn(ref: SpanRef, frame: Frame | null): void {
     const key = spanKey(ref);
     const known = betweenIn.get(key)?.frame;
+    noteUndo(betweenIn, key);
     if (frame === null) {
       if (known === undefined) return;
       betweenIn.delete(key);
@@ -6122,6 +7948,7 @@ export function createMachine(options: MachineOptions): Machine {
     const known = enteredBy.get(key);
     if (known?.decision === frame.decision && known.route === frame.route)
       return;
+    noteUndo(enteredBy, key);
     enteredBy.set(key, { decision: frame.decision, route: frame.route });
     sound?.invalidate();
     pictures?.invalidate();
@@ -6194,7 +8021,9 @@ export function createMachine(options: MachineOptions): Machine {
    */
   function stepWalk(direction: -1 | 1): void {
     const here = currentScreen();
-    const target = direction < 0 ? seenBehind(here) : seenAhead(here);
+    const target =
+      jumpStep(here, direction) ??
+      (direction < 0 ? seenBehind(here) : seenAhead(here));
     if (target === null || !screenSeen(target)) {
       if (skipping) {
         exitSkip();
@@ -6334,6 +8163,7 @@ export function createMachine(options: MachineOptions): Machine {
     // are closed).
     strays.clear();
     if (context.choice === undefined) noteStrays(cursor);
+    restoreFollowing(context.following);
     // The landing item is shown, so it counts as seen.
     markShown(cursor);
   }
@@ -6405,13 +8235,29 @@ export function createMachine(options: MachineOptions): Machine {
     const decisionIndex = asIndex(context.choice, -1);
     if (decisionIndex < 0 || decisionIndex >= decisions.length) return;
     const decision = decisions[decisionIndex];
+    // A save of a player that asked at every test (before 1.24.0): the
+    // answer is known, so reading goes on from under its screen.
+    if (isAnswered(decision)) {
+      stack.length = 0;
+      for (const frame of framesAround(cursor)) stack.push(frame);
+      return;
+    }
     // A re-offer by a route going back stands at that route's last item
-    // (`returnToChoice`), whatever of the decision's ends lies there too.
+    // (`returnToChoice`), whatever of the decision's ends lies there too,
+    // and so does one of a choice followed whole, wherever its reach ended.
     const step = stepOf(itemScreen(cursor));
+    const away =
+      whole() &&
+      cursor !== decision.afterIndex &&
+      (spanAt[cursor] ?? null) === null &&
+      ![...decision.routes, ...decision.shared].some(
+        (span) => span.endIndex === cursor,
+      );
     const back =
-      step?.kind === "choice" &&
-      step.decision === decisionIndex &&
-      goesBackTo(step);
+      away ||
+      (step?.kind === "choice" &&
+        step.decision === decisionIndex &&
+        goesBackTo(step));
     const via = back
       ? BACK_VIA
       : cursor === decision.afterIndex
@@ -6540,6 +8386,7 @@ export function createMachine(options: MachineOptions): Machine {
       // The open choice however it opened, a walked-to one included: a
       // reload shows it again as a live choice (`reopenChoice`).
       ...(pendingChoice === null ? {} : { choice: pendingChoice.decision }),
+      ...exportFollowing(),
     });
   }
 
@@ -6666,7 +8513,8 @@ export function createMachine(options: MachineOptions): Machine {
         cancelTimer();
         // A timed item is no place to stop: the press goes on from it.
         if (timedAt[cursor]) moveForward();
-        else if (!fireDecision("read")) emit();
+        else if (whole() && relevantDecision(cursor) >= 0) goForward("read");
+        else if (whole() || !fireDecision("read")) emit();
         if (wasAuto) reportAuto(false);
         return;
       }
@@ -6771,6 +8619,11 @@ export function createMachine(options: MachineOptions): Machine {
       if (timedAt[highestSeen]) end = seenBehind(end) ?? end;
       if (pendingChoice === null && end.kind === "item" && end.index === cursor)
         return;
+      if (whole()) {
+        endDetours();
+        following = { ...following, jumps: [] };
+        jumpsBehind = 0;
+      }
       showScreen(end, "jump");
     },
 
@@ -6778,6 +8631,11 @@ export function createMachine(options: MachineOptions): Machine {
       if (destroyed || count === 0) return;
       const decision = decisions[decisionIndex];
       if (decision === undefined || !reachedDecisions()[decision.index]) return;
+      if (whole()) {
+        endDetours();
+        following = { ...following, jumps: [] };
+        jumpsBehind = 0;
+      }
       showScreen(
         {
           kind: "choice",
@@ -6843,7 +8701,12 @@ export function createMachine(options: MachineOptions): Machine {
       // has been shown.)
       skipping = false; // manual navigation ends skip mode
       const target = clamp(index, 0, Math.max(0, highestSeen));
-      showItem(landingAt(target), "nav", "jump"); // a timed item's stop
+      const stop = landingAt(target); // a timed item's stop
+      if (whole()) {
+        endDetours();
+        keep({ ...recordAt(stop, true), jumps: [] });
+      }
+      showItem(stop, "nav", "jump");
     },
 
     choose(routeIdx, source) {
@@ -6861,6 +8724,11 @@ export function createMachine(options: MachineOptions): Machine {
       // Phase 16); skip armed on the choice (Tab, Phase 43) starts on the
       // route's first item (`showItem`).
       enterRoute(decision, routeIdx, source === "map" ? "jump" : "read");
+      if (whole() && decision.routes[routeIdx].returnTo !== undefined)
+        following = {
+          ...following,
+          asked: { decision: decision.index, route: routeIdx },
+        };
       settleArm();
     },
 
@@ -6874,7 +8742,8 @@ export function createMachine(options: MachineOptions): Machine {
       leaveChoice();
       // Joining the aftermath replays none of the continuing route's items,
       // so the route is not marked played by this.
-      join(decision, "read");
+      if (whole()) leaveFollowed(decision);
+      else join(decision, "read");
       settleArm();
     },
 
@@ -6904,6 +8773,16 @@ export function createMachine(options: MachineOptions): Machine {
       const wasPlayAll = settings.playAllRoutes;
       settings = { ...next }; // caller keeps owning its object
       if (settings.playAllRoutes !== wasPlayAll) {
+        // No route is being followed in the other mode, nor is one that
+        // began in it.
+        if (hasTests) {
+          endDetours();
+          keep(NOTHING_FOLLOWED);
+          if (whole() && count > 0) {
+            following = { ...following, ...askedHere() };
+            reads.add(cursor, 0);
+          }
+        }
         // The walk's steps off an ending route follow the setting
         // (`endingJoin`), and so do its tables.
         joinsInto = null;

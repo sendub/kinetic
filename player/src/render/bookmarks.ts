@@ -106,7 +106,9 @@ export function bookmarkRestoreTarget(record: Bookmark): BookmarkRestore {
  * pick, re-offer or close) continues as of the bookmark (docs/plan.md
  * Phase 22). The last picks are the reader's current ones, the bookmark's
  * filling only decisions picked at nowhere since (docs/plan.md Phase 27):
- * the wheel keeps following the path last taken.
+ * the wheel keeps following the path last taken. A bookmark taken while
+ * Play all routes followed whole routes keeps its own: the later decisions
+ * on its way test them.
  */
 export function mergeProgress(
   bookmark: MachineContext,
@@ -129,6 +131,9 @@ export function mergeProgress(
         routes: [...routes].sort((x, y) => x - y),
       }));
   };
+  const picks = [bookmark.lastPicks ?? [], current.lastPicks ?? []];
+  const [first, rest] =
+    bookmark.following === undefined ? picks.reverse() : picks;
   return {
     ...bookmark,
     visited: [...new Set([...bookmark.visited, ...current.visited])].sort(
@@ -144,13 +149,10 @@ export function mergeProgress(
     // routes it had played — so continuing from it plays on as it did then.
     passRoutes: bookmark.passRoutes ?? bookmark.playedRoutes,
     lastPicks: [
-      ...(bookmark.lastPicks ?? []).filter(
-        (pick) =>
-          !(current.lastPicks ?? []).some(
-            (newer) => newer.decision === pick.decision,
-          ),
+      ...rest.filter(
+        (pick) => !first.some((kept) => kept.decision === pick.decision),
       ),
-      ...(current.lastPicks ?? []),
+      ...first,
     ].sort((a, b) => a.decision - b.decision),
   };
 }

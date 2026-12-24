@@ -32,9 +32,8 @@
 // over the hall; the wheel back from that line lands on the line before
 // the picture, and forward again on the route's line; a bookmark taken
 // there names it and a reload resumes there; with Play all routes on, the
-// same Space shows the choice screen at once. An ordinary decision off
-// the picture shows its choice screen at once, which then waits for a
-// pick.
+// same Space enters that route too. An ordinary decision off the picture
+// shows its choice screen at once, which then waits for a pick.
 
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -837,7 +836,7 @@ async function toMid(page, cdp, digit, text) {
  * A following decision off the timed picture: one Space on the line
  * before it enters the route, the line over the hall; the wheel back
  * lands on the line before the picture; a bookmark and a reload keep the
- * route's line; with Play all routes on, the choice shows at once.
+ * route's line; with Play all routes on, the same Space enters it too.
  */
 async function afterPicture({ check, open }) {
   const { page, cdp } = await openAfter(open, "follows", true);
@@ -898,27 +897,20 @@ async function afterPicture({ check, open }) {
 
   const { after, closed } = await setPlayAll(page, cdp, true);
   const backAgain = await wheelUntil(page, cdp, true, ON_ITEM, "a-mid", 3);
-  const again = await page.evaluate(() => performance.now());
+  await page.evaluate(INSTALL_BRANCH_LOG);
   await pressSpace(cdp);
-  const opened = await until(page, CHOICE_OPEN, 2000);
-  const openedAt = await page.evaluate(() => performance.now());
-  const choiceOver = await page.evaluate(ON_ITEM, "a-pic");
+  const onY1 = await until(page, ON_ITEM, 2000, "a-y1");
+  await sleep(400); // a choice screen would have shown by now
+  const onLog = await readBranchLog(page);
   check(
-    "play all routes on: the same Space shows the decision's choice screen at once, over the timed picture",
+    "play all routes on: the same Space enters the route of the earlier pick too, no choice screen",
     after.playPressed === "true" &&
       closed &&
       backAgain &&
-      opened &&
-      choiceOver &&
-      openedAt - again < 1500,
-    {
-      after,
-      closed,
-      backAgain,
-      opened,
-      choiceOver,
-      ms: Math.round(openedAt - again),
-    },
+      onY1 &&
+      !(await page.evaluate(CHOICE_OPEN)) &&
+      onLog.every((entry) => entry.endsWith("|choice-shut")),
+    { after, closed, backAgain, onY1, onLog },
   );
 }
 

@@ -19,6 +19,16 @@ something more of an author.
 
 ## 1.24.0-dev
 
+- **Play all routes follows whole routes.** Where later scenes depend on
+  a choice, the reading now keeps to the route it took: each of those
+  scenes goes by that pick without asking, to the last one, and only then
+  does the choice come back for its next route. That route is read by
+  what is different in it: its own part, then a jump to just before each
+  later part that differs. Before, every such scene was a choice of its
+  own that played all its routes one after another. A choice nothing
+  later depends on plays as it did, and with Play all routes off nothing
+  changes. Saves go on where they were and follow whole routes from the
+  next choice. docs/player.md, "Play all routes".
 - **`kinetic routes` says how far each choice reaches.** For every
   choice it prints the last item a later test of it holds, the decisions
   that test it, how many parts of the story differ on each of its routes,

@@ -42,6 +42,7 @@
 // progress" replace it.
 
 import type { MachineSettings } from "../machine/types";
+import type { SavedFollowing } from "./following";
 
 /** An open route frame, by decision id and route id. */
 export interface SavedFrame {
@@ -82,6 +83,13 @@ export interface SavedContext {
   /** Absent in older saves: derived from their history, else none known. */
   readonly lastPicks?: readonly SavedFrame[];
   readonly choice?: string;
+  /**
+   * What Play all routes is following (docs/plan.md Phase 69 item 2);
+   * absent in older saves, which begin following at the next choice met,
+   * and in a story no decision of which tests an earlier pick. An older
+   * player ignores it.
+   */
+  readonly following?: SavedFollowing;
 }
 
 /**

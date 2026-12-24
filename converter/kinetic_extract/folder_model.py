@@ -1213,7 +1213,8 @@ def shown_by_play_all(items: list[Any], decisions: list[Decision]
     route's end, where a manual reading stops, re-offers the choice
     here), so an item it never shows no reading reaches; bookmarks and
     `u` jump rather than read. player/src/machine/reach.test.ts holds
-    this port to the machine.
+    this port to the machine. A story with a `follows` is read there by
+    whole routes (since 1.24.0), in another order, to the same items.
 
     The walk ends: entering a route marks it played this pass, and that
     record shrinks only where a route is entered again (`forget_inside`)

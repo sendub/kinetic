@@ -8750,6 +8750,13 @@ The orchestrator's choices, told to the user or within those decisions:
    played kept, and says so (an agent's request: a joined build stopped
    after about 54,000 steps). Tests: scenarios with a killed page; the
    trace of a walk with overlapping choices.
+2d. Nothing lost on the way back. In generated stories a whole reading
+   under Play all routes now and then ends with items unread, or with no
+   end card, after random wheel moves, a reload, Play all routes switched
+   off and on, or several routes going back with words of their own (1 in
+   1,000 stories or fewer without such routes, up to 15 in 1,000 with
+   them; most of it older than this phase). Find each cause and mend it.
+   Tests: the generated walks with each of those moves, none lost.
 3. A line for every route on the branch map. Each route of a choice is a
    line of its own colour from the choice to its last effect, side by
    side through shared content and apart where a part differs; later
@@ -8792,6 +8799,9 @@ The orchestrator's choices, told to the user or within those decisions:
    routes meet (a question, as now), and of a set in a replay-only block
    (ignored); the count of questions before and after on two
    conversions' scripts.
+   In one conversion 31 tests stand in the story before the choice they
+   follow, so they still ask: find why, and lay them after it, or where
+   the game too tests before it asks, take the default value's arm.
 5b. Values set by a test's own arms, counters and dictionaries. A value
    every arm of a chain sets is no question; one each arm sets
    differently follows that chain, and so its choice. A counter set or

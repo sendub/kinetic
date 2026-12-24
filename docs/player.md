@@ -282,7 +282,8 @@ Any other counts as a route like the rest (below).
 Some content depends on an earlier choice: a game can mark a decision
 as following an earlier one, each of its routes belonging to picks
 there, or to picks at a choice inside one of its routes (the house, then
-the attic). With Play all routes off, such a decision asks nothing: the
+the attic). Such a decision asks nothing (before 1.24.0, only with Play
+all routes off): the
 route that goes with what you picked earlier starts at once, named by
 its "Route: <label>" pill, or, when nothing goes with that pick, the
 story simply reads on. If the player does not know an earlier pick it
@@ -290,9 +291,9 @@ needs (you came in by a bookmark), it shows its choice as any decision
 does.
 Walking back past it and reading on takes the same route again, or the
 one for a new earlier pick. Its other routes stay reachable from its
-choice screen with the mouse wheel, from the branch map and with `u`.
-With Play all routes on it is an ordinary choice, and the route for
-your earlier pick plays last.
+choice screen with the mouse wheel, from the branch map and with `u`,
+and Play all routes reads them as it goes back for the other routes of
+the earlier choice (Play all routes, below).
 
 A game converted from Ren'Py can carry the converter's own words, in
 the game's language rather than the player's. A decision the game makes
@@ -406,6 +407,32 @@ text, but no decision waits for an answer. The auto-forward speed also
 times the countdown. Turn it off on the Esc screen to choose every route
 yourself; that choice is saved, and Reset progress turns it back on.
 
+**Whole routes** (since 1.24.0). When later parts of the story depend on
+a choice, Play all routes follows each of its routes to the last place
+the choice matters before going back for the next, so you read one way
+through the story whole, then the other:
+
+- The route it takes reads on past the point where the routes meet. Each
+  later decision that depends on the choice takes the way that goes with
+  it, and is never asked again.
+- After the last place the choice matters, its screen comes back with the
+  routes you have read ticked, and counts down to the next one.
+- That route is then read by what is different in it: its own part, then
+  a jump to just before the next place that differs, and so on. What you
+  have read already is passed. After the last route the story goes on.
+- Something that depends on two choices is read once with each pair of
+  picks that has something of its own to show, not in every combination.
+  When it needs another pick than the one you are following, that pick is
+  used for that part only.
+- A choice nothing later depends on plays all its routes where it stands,
+  as it always has.
+
+The wheel goes back over a jump the way you came, and forward again. Pick
+a route you have read already and it reads in full. You can turn Play all
+routes on or off part way: turned on, it follows whole routes from the
+next choice you meet, as it does in a story you began in an earlier
+version.
+
 A route that goes back to an earlier choice and has words of its own
 (since 1.19.0; before, Play all routes never picked one) is taken first
 at its choice, before that choice's other routes. Going back leaves the
@@ -413,7 +440,10 @@ route you came in by unplayed in this run through the earlier choice,
 so the countdown comes back to it, and the inner choice then plays its
 other routes: a confirmation's "Choose again", then the door again to
 "Go on". Each such route is taken once in a run through the earlier
-choice, so the reading never goes round for ever. A filler one (only
+choice, so the reading never goes round for ever. Where the earlier
+choice is one later parts depend on (Whole routes, above), the countdown
+stays at the inner choice for its other routes, and the earlier one comes
+back at the end of its route as ever (since 1.24.0). A filler one (only
 its choice's words) is never taken. With Play all routes off, picking
 "Go on" at such a confirmation goes on as before: the route going back
 is not a route left to play there.

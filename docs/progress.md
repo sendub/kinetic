@@ -15038,9 +15038,35 @@ truthful: an unchecked box means nothing was accepted.
       tests may retry twice; diff scanned, nothing met. Lead: the end
       card and `u` check each unseen item against every decision (item
       16).
-- [ ] Play all routes follows whole routes (item 2).
+- [x] Play all routes follows whole routes (item 2). In a story where a
+      decision follows another, every step on goes through one loop in
+      `machine.ts` with its records in `machine/wholeroutes.ts`, saved by
+      ids (`storage/following.ts`); a story without one plays as it did.
+      `MachineState.jumped` and `MachineSettings.skipReadGoingBack` wait
+      for item 2b. Decisions taken: going back shows the choice's screen,
+      as a choice offered again does; a pairing is read with the route of
+      whichever choice goes back later; a test's route that no route
+      comes to is read straight after the test's first; of choices ending
+      together the one met last goes back first; a choice met again on
+      the way back takes its last pick unasked; a followed choice a
+      `returnTo` leads to is asked again only where the reader picked
+      that route; an older save follows from the next choice met. Tests:
+      `wholeroutes.test.ts` 54 (4,000 generated stories: every item read,
+      none twice but lead-ins), `following.test.ts`; 54 fail with the
+      change backed out; play off, and stories without tests, matched
+      the old machine over 804,000 random actions; `follows` and `timed`
+      scenarios changed to the new order. `perf` and `perf:save` within
+      budget. Orchestrator: `npm test` 3152, `npm run check`, the
+      scenario files `follows timed playall shared resume` 420/420 on
+      both engines; two finished conversions walked whole in the
+      machine: 80,641 items, 4 missing over both, each a filler route
+      going back, none read more than twice, 596 of 627 and 31 of 31
+      tests no longer asked; diff scanned, nothing met. Leads: rare lost
+      items after the wheel, a reload or a switch part way (item 2d);
+      31 tests stand before the choice they follow (item 5).
 - [ ] What the reader sees of it (item 2b).
 - [ ] `kinetic check` walks it (item 2c).
+- [ ] Nothing lost on the way back (item 2d).
 - [ ] A line for every route on the branch map (item 3).
 - [ ] Too many routes at once (item 3b).
 - [ ] Skip shows each picture whole (item 4).

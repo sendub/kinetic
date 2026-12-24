@@ -14,10 +14,16 @@
 //   of the day: no choice, no route pill.
 // - unknown: opened at the hall from the URL (no pick known at `doors`),
 //   Space there shows the decision's choice screen.
-// - playall: door B picked with Play all routes off, then turned on: at
-//   the hall the choice counts down, and play-all takes A's route, then
-//   C's (the continuing route, no longer held last), then B's, the match,
-//   last; its end joins the rest of the day with no choice.
+// - turnedOn: door B picked with Play all routes off, then turned on: at
+//   the hall Space enters B's route with no choice screen, and its end
+//   joins the rest of the day.
+// - playall: the whole story with Play all routes on (docs/plan.md Phase
+//   69 item 2): each door is read whole, its hall route with it, before
+//   the four doors come back for the next; after the first, what lies
+//   between the two is passed but for the line before the hall's route.
+//   The hall's choice never shows. The wheel goes back over a jump the
+//   way the reading came and forward again, and a reload between a jump
+//   and the end of its part goes on with the rest.
 //
 // A second folder (docs/plan.md Phase 61 item 11) follows a pick made at a
 // nested decision: `where` offers the garden or the house (the continuing
@@ -30,10 +36,8 @@
 //   the hall's Space enters "After the kitchen" with no choice screen and
 //   its route pill shows; a reload inside the route resumes there and
 //   reading on joins the rest of the day.
-// - nestedPlayall: the house then the kitchen picked with Play all routes
-//   off, then turned on: at the hall play-all takes the garden's route,
-//   then the attic's (the continuing route, no longer held last), then
-//   the kitchen's, the match, last.
+// - nestedPlayall: the whole story with Play all routes on: the garden to
+//   its hall route, then the house, whose rooms are each read to theirs.
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -54,7 +58,7 @@ import {
 } from "./harness.mjs";
 
 export const title =
-  "a decision that follows an earlier one: no choice screen with play all routes off, the match played last under play all";
+  "a decision that follows an earlier one: no choice screen, and each route of the earlier one read whole under play all";
 
 // Story logic, which the engine does not change: Chrome only
 // (docs/plan.md Phase 62 item 6).
@@ -387,59 +391,86 @@ async function unknown({ check, open }) {
   );
 }
 
-async function playall({ check, open }) {
-  const folder = buildFolder("playall");
-  const { page, cdp } = await open("playall", {
+/**
+ * What the page's item trace holds: item ids, and `<decision>` for a
+ * choice, which one offered again shows over its own item.
+ */
+const READ_WALK = () =>
+  (window.__kineticTrace ?? []).map((record) =>
+    record.kind === "item"
+      ? record.itemId
+      : record.kind === "choice"
+        ? `<${record.decisionId}>`
+        : "the end",
+  );
+
+/** Reads on with Space, which also takes a choice's pick, until `last` shows. */
+async function readWalk(page, cdp, last) {
+  for (let press = 0; press < 60; press += 1) {
+    const { length } = await page.evaluate(READ_WALK);
+    await pressSpace(cdp);
+    await waitFor(page, (n) => window.__kineticTrace.length > n, length, 2000);
+    const walk = await page.evaluate(READ_WALK);
+    if (walk.slice(length).includes(last)) return walk.join(" ");
+  }
+  return (await page.evaluate(READ_WALK)).join(" ");
+}
+
+async function turnedOn({ check, open }) {
+  const folder = buildFolder("turnedon");
+  const { page, cdp } = await open("turnedon", {
     closeHelp: true,
     manualChoices: true,
     folder,
   });
   const picked = await pickDoor(page, cdp, "2", TEXT.b1);
   const { after, closed } = await setPlayAll(page, cdp, true);
-  const turnedOn = after.playPressed === "true" && closed;
-  /** The row play-all will take on the open choice, by label. */
-  const nextRow = async () => {
-    const opened = await waitFor(page, CHOICE_OPEN);
-    await sleep(150);
-    const choice = await page.evaluate(READ_CHOICE);
-    return opened
-      ? (choice.rows?.find((row) => row.next)?.label ?? null)
-      : null;
-  };
-  const order = [];
-  await pressSpace(cdp); // the hall: the choice counts down
-  order.push(await nextRow());
-  const onX1 = await spaceOnto(page, cdp, TEXT.x1); // Space takes it now
-  await pressSpace(cdp); // off x-1: the re-offer
-  order.push(await nextRow());
-  const onZ1 = await spaceOnto(page, cdp, TEXT.z1);
-  const onZ2 = await spaceOnto(page, cdp, TEXT.z2);
-  const onZ3 = await spaceOnto(page, cdp, TEXT.z3);
-  await pressSpace(cdp); // off the continuing route: the re-offer
-  order.push(await nextRow());
-  const onY1 = await spaceOnto(page, cdp, TEXT.y1);
+  const on = after.playPressed === "true" && closed;
+  const entry = await spaceFromHall(page, cdp, TEXT.y1);
   const onY2 = await spaceOnto(page, cdp, TEXT.y2);
   const joined = await spaceFromHall(page, cdp, TEXT.day);
   check(
-    "play all routes on: an ordinary choice, its matching route last: After door A, After door C (the continuing route), then After door B, whose end joins the rest of the day",
+    "play all routes turned on past the choice: Space at the hall enters After door B with no choice screen, its route pill shows, and its end joins the rest of the day",
     picked &&
-      turnedOn &&
-      order.join("|") === "After door A|After door C|After door B" &&
-      onX1 &&
-      onZ1 &&
-      onZ2 &&
-      onZ3 &&
-      onY1 &&
+      on &&
+      entry.arrived &&
+      entry.noChoice &&
+      entry.pills.includes("Route: After door B") &&
       onY2 &&
       joined.arrived &&
       joined.noChoice,
-    {
-      picked,
-      turnedOn,
-      order,
-      steps: { onX1, onZ1, onZ2, onZ3, onY1, onY2 },
-      joined,
-    },
+    { picked, on, entry, onY2, joined },
+  );
+}
+
+async function playall({ check, open }) {
+  const folder = buildFolder("playall");
+  const { page, cdp } = await open("playall", {
+    closeHelp: true,
+    folder,
+    trace: true,
+  });
+  const first = await readWalk(page, cdp, "y-1");
+  check(
+    "play all routes on: door A is read whole, its hall route with it and no choice there, before the doors come back; then door B, the hall's line, and what follows it",
+    first === "lead decide <doors> a-1 hall x-1 decide <doors> b-1 hall y-1",
+    { walk: first },
+  );
+
+  const back = await wheelUntil(page, cdp, true, ON_TEXT, TEXT.b1, 5);
+  const forward = await wheelUntil(page, cdp, false, ON_TEXT, TEXT.y1, 5);
+  await sleep(400); // every change is saved as it happens
+  await page.reload();
+  const resumed = await waitFor(page, ON_TEXT, TEXT.y1, 5000);
+  const rest = await readWalk(page, cdp, "the end");
+  check(
+    "the wheel goes back to door B and forward again, and a reload in its hall route goes on with the rest of it, then doors C and D, each to the end of what depends on it, then the rest of the day",
+    back &&
+      forward &&
+      resumed &&
+      rest ===
+        "y-1 y-2 decide <doors> c-1 hall z-1 z-2 z-3 decide <doors> d-1 day night the end",
+    { back, forward, resumed, walk: rest },
   );
 }
 
@@ -507,45 +538,25 @@ async function nestedPlayall({ check, open }) {
   const folder = buildFolder("nestedplayall", nestedManifest());
   const { page, cdp } = await open("nestedplayall", {
     closeHelp: true,
-    manualChoices: true,
     folder,
+    trace: true,
   });
-  const picked = await pickHouseKitchen(page, cdp);
-  const { after, closed } = await setPlayAll(page, cdp, true);
-  const turnedOn = after.playPressed === "true" && closed;
-  const nextRow = async () => {
-    const opened = await waitFor(page, CHOICE_OPEN);
-    await sleep(150);
-    const choice = await page.evaluate(READ_CHOICE);
-    return opened
-      ? (choice.rows?.find((row) => row.next)?.label ?? null)
-      : null;
-  };
-  const order = [];
-  await pressSpace(cdp); // the hall: the choice counts down
-  order.push(await nextRow());
-  const onX1 = await spaceOnto(page, cdp, NEST.x1);
-  await pressSpace(cdp); // off x-1: the re-offer
-  order.push(await nextRow());
-  const onZ1 = await spaceOnto(page, cdp, NEST.z1);
-  await pressSpace(cdp); // off the continuing route: the re-offer
-  order.push(await nextRow());
-  const onY1 = await spaceOnto(page, cdp, NEST.y1);
-  const joined = await spaceFromHall(page, cdp, NEST.day);
+  const walk = await readWalk(page, cdp, "the end");
   check(
-    "play all routes on: the route the nested pick matches plays last: After the garden, After the attic (the continuing route), then After the kitchen, whose end joins the rest of the day",
-    picked &&
-      turnedOn &&
-      order.join("|") ===
-        "After the garden|After the attic|After the kitchen" &&
-      onX1 &&
-      onZ1 &&
-      onY1 &&
-      joined.arrived &&
-      joined.noChoice,
-    { picked, turnedOn, order, steps: { onX1, onZ1, onY1 }, joined },
+    "play all routes on: the garden to its hall route, then the house, each of its rooms to that room's hall route, then the rest of the day, no choice at the hall",
+    walk ===
+      "lead decide <where> g-1 hall x-1 decide <where> h-1 <rooms> k-1 h-2 hall y-1 h-1 <rooms> t-1 hall z-1 day the end",
+    { walk },
   );
 }
 
 // Independent parts (each opens its own browser and folder).
-export const parts = [matched, passed, unknown, playall, nested, nestedPlayall];
+export const parts = [
+  matched,
+  passed,
+  unknown,
+  turnedOn,
+  playall,
+  nested,
+  nestedPlayall,
+];
