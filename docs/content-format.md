@@ -2711,6 +2711,18 @@ content:
   exit honors both, the max of the requirements. Outside a chain the
   field has no effect beyond the media gate. The floor is per video
   item, not per file: items sharing one file may set different floors.
+- A picture goes in once it has decoded (since 1.24.0; a layered one
+  since 1.19.0), however the reader came to it: Space, auto-forward, the
+  wheel, a jump. Until then the picture before it stays on screen with
+  its own line, so nothing black shows between the two; then the next
+  goes in with its line, its transition, motion, frames or video starting
+  then. The next three media items are decoded ahead, so at an ordinary
+  pace a picture goes in with the key press. The item's sounds, holds and
+  `moveOn` clock start with the step, not with the picture, and a step
+  made meanwhile goes on to the next item at once. The screen waits 1 s
+  at most, steps made meanwhile included (2 s for a layered picture);
+  then the picture goes in as it is. The first picture after the game
+  opens has none before it and draws at once.
 - Skip mode paces by pictures: each media item shows for a fixed
   player dwell, and a `text` item takes zero time with its line
   hidden. Every line is still stepped onto and marked seen, so skip

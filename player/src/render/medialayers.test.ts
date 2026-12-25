@@ -9,9 +9,14 @@ import type {
 } from "../machine/types";
 import { cardPictures, stackStill } from "./bookmarks";
 import { captureVisualThumbnail } from "./capture";
+import { DECODED } from "./decoded.testkit";
 import { type LayeredPicture, layerBox, stackItem } from "./layers";
 import { pictureResolver } from "./pictures";
-import { createVisualLayer, upcomingVisualFiles } from "./visual";
+import {
+  createVisualLayer,
+  PICTURE_WAIT_MS,
+  upcomingVisualFiles,
+} from "./visual";
 
 // Layers on video and animation items (docs/plan.md Phase 65 item 2;
 // docs/content-format.md, "Layered pictures"): the layers drawn over the
@@ -136,6 +141,10 @@ class El {
     );
   }
 
+  fire(type: string): void {
+    for (const fn of this.listeners.get(type) ?? []) fn();
+  }
+
   listenerCount(): number {
     return [...this.listeners.values()].reduce((n, fns) => n + fns.length, 0);
   }
@@ -210,7 +219,11 @@ interface Decoding {
  * A visual layer on the fake page. Every picture waits for its decode to
  * be settled by the test (`settleAll`), unless `cached` names its file.
  */
-function harness(items: Item[], cached: readonly string[] = []) {
+function harness(
+  items: Item[],
+  cached: readonly string[] = [],
+  loaded: readonly string[] = [],
+) {
   const decodes: Decoding[] = [];
   const videos: VideoEl[] = [];
   const doc = {
@@ -234,13 +247,9 @@ function harness(items: Item[], cached: readonly string[] = []) {
           el.complete = true;
           el.naturalWidth = 10;
         };
-        el.decode = () =>
-          new Promise<void>((resolve, reject) => {
-            if (cached.includes(el.src)) {
-              whole();
-              resolve();
-              return;
-            }
+        el.decode = () => {
+          if (cached.includes(el.src)) return DECODED;
+          return new Promise<void>((resolve, reject) => {
             decodes.push({
               img: el,
               resolve: () => {
@@ -253,12 +262,13 @@ function harness(items: Item[], cached: readonly string[] = []) {
               },
             });
           });
+        };
         let src = "";
         Object.defineProperty(el, "src", {
           get: () => src,
           set: (value: string) => {
             src = value;
-            if (cached.includes(value)) whole();
+            if (cached.includes(value) || loaded.includes(value)) whole();
           },
         });
       }
@@ -276,8 +286,11 @@ function harness(items: Item[], cached: readonly string[] = []) {
     items,
   } as unknown as Manifest;
   let told = 0;
+  let ended = 0;
   const layer = createVisualLayer(stage as unknown as HTMLElement, manifest, {
-    onVideoEnded() {},
+    onVideoEnded() {
+      ended += 1;
+    },
     onStackDrawn() {
       told += 1;
     },
@@ -350,6 +363,7 @@ function harness(items: Item[], cached: readonly string[] = []) {
     decodes,
     settleAll,
     told: () => told,
+    ended: () => ended,
   };
 }
 
@@ -489,10 +503,10 @@ describe("a video with layers", () => {
   });
 
   it("a plain picture after it takes its place: the stack and its video gone, the video released", async () => {
-    const { show, byId, drawn, settleAll, videos } = harness([
-      clip(),
-      { id: "plain", type: "image", file: "plain.jpg" },
-    ]);
+    const { show, byId, drawn, settleAll, videos } = harness(
+      [clip(), { id: "plain", type: "image", file: "plain.jpg" }],
+      ["plain.jpg"],
+    );
     show(0);
     await settleAll();
     const video = videos[0];
@@ -792,13 +806,14 @@ describe("a video that plays on (continues)", () => {
     expect(video.loads).toBe(0);
   });
 
-  it("without continues the same file starts again from its start", () => {
-    const { show, videos } = harness([
+  it("without continues the same file starts again from its start", async () => {
+    const { show, videos, settleAll } = harness([
       plain("clip-1"),
       line("l-1"),
       plain("clip-2", { startSeconds: 0 }),
     ]);
     show(0);
+    await settleAll();
     show(1);
     runOn(videos[0]);
     show(2);
@@ -1511,5 +1526,202 @@ describe("a skip draws a picture whole or not yet", () => {
     show(1, { ...skip, skipping: false });
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(drawn()).toEqual(["pier.jpg", "wave.1.png"]);
+  });
+});
+
+// --- reading on (docs/plan.md Phase 69 item 4c) ---------------------------
+
+describe("a picture not decoded yet never goes in over the one before", () => {
+  const picture = (id: string, fields: Partial<Item> = {}): Item =>
+    ({ id, type: "image", file: `${id}.jpg`, ...fields }) as Item;
+  const dissolve = { transition: { kind: "dissolve", seconds: 1 } } as const;
+
+  it.each([
+    ["Space", {}],
+    ["the wheel", { kind: "walk", transition: "nav" }],
+    ["a jump", { kind: "jump", transition: "nav" }],
+  ] as const)(
+    "%s: the picture before stays, with its line, until the next has decoded",
+    async (_by, how) => {
+      const { layer, show, drawn, settleAll, told } = harness([
+        picture("yard"),
+        picture("pier"),
+      ]);
+      show(0);
+      await settleAll();
+      show(1, how);
+      expect(drawn()).toEqual(["yard.jpg"]);
+      expect(layer.stackPending()).toBe(true);
+      expect(layer.currentVisual()).toBeNull(); // no thumbnail of the yard
+      await settleAll();
+      expect(drawn()).toEqual(["pier.jpg"]);
+      expect(layer.stackPending()).toBe(false);
+      expect(told()).toBe(1);
+    },
+  );
+
+  it("one decoded ahead, and the first of all, go in at once", async () => {
+    const { layer, show, drawn, settleAll, told } = harness([
+      picture("yard"),
+      picture("pier"),
+    ]);
+    show(0);
+    expect(drawn()).toEqual(["yard.jpg"]);
+    layer.preloadUpcoming(0);
+    await settleAll();
+    show(1);
+    expect(drawn()).toEqual(["pier.jpg"]);
+    expect(told()).toBe(0);
+  });
+
+  it("its dissolve starts as it goes in, whole", async () => {
+    const { show, byId, settleAll, stage } = harness([
+      picture("yard"),
+      picture("pier", dissolve),
+    ]);
+    show(0);
+    await settleAll();
+    const yard = byId("visual-image");
+    show(1);
+    expect(stage.children).toEqual([yard]);
+    expect(yard?.animations).toEqual([]);
+    await settleAll();
+    expect(byId("visual-outgoing")).toBe(yard);
+    expect(byId("visual-image")?.src).toBe("pier.jpg");
+    expect(byId("visual-image")?.animations).toHaveLength(1);
+  });
+
+  it("Space meanwhile goes on to the next item at once: the one awaited never shows", async () => {
+    const { layer, show, drawn, decodes, settleAll, told } = harness([
+      picture("yard"),
+      picture("pier"),
+      picture("quay"),
+    ]);
+    show(0);
+    await settleAll();
+    show(1);
+    show(2);
+    for (const d of decodes) if (d.img.src === "pier.jpg") d.resolve();
+    await flush();
+    expect(drawn()).toEqual(["yard.jpg"]);
+    expect(layer.stackPending()).toBe(true);
+    await settleAll();
+    expect(drawn()).toEqual(["quay.jpg"]);
+    expect(told()).toBe(1);
+  });
+
+  it("a line read on to meanwhile comes in with the picture under it", async () => {
+    const { layer, show, drawn, settleAll, told } = harness([
+      picture("yard"),
+      picture("pier", dissolve),
+      line("l-1"),
+    ]);
+    show(0);
+    await settleAll();
+    show(1);
+    show(2);
+    expect(drawn()).toEqual(["yard.jpg"]);
+    expect(layer.stackPending()).toBe(true);
+    await settleAll();
+    expect(drawn()).toEqual(["pier.jpg"]);
+    expect(told()).toBe(1);
+  });
+
+  it("a stack given up for it never goes in under its line", async () => {
+    const { show, drawn, decodes, settleAll, told } = harness([
+      picture("yard"),
+      picture("pier", { layers: [ines] } as Partial<Item>),
+      picture("quay"),
+    ]);
+    show(0);
+    await settleAll();
+    show(1);
+    show(2);
+    for (const d of decodes) if (d.img.src !== "quay.jpg") d.resolve();
+    await flush();
+    expect(drawn()).toEqual(["yard.jpg"]);
+    expect(told()).toBe(0);
+    await settleAll();
+    expect(drawn()).toEqual(["quay.jpg"]);
+  });
+
+  it("goes in as it stands after PICTURE_WAIT_MS", async () => {
+    vi.useFakeTimers();
+    try {
+      const { layer, show, drawn, told } = harness([
+        picture("yard"),
+        picture("pier"),
+      ]);
+      show(0);
+      show(1);
+      await vi.advanceTimersByTimeAsync(PICTURE_WAIT_MS - 1);
+      expect(drawn()).toEqual(["yard.jpg"]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(drawn()).toEqual(["pier.jpg"]);
+      expect(layer.stackPending()).toBe(false);
+      expect(told()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("steps made meanwhile do not start the wait again: the screen is never further behind than that", async () => {
+    vi.useFakeTimers();
+    try {
+      const { show, drawn } = harness([
+        picture("yard"),
+        picture("pier"),
+        picture("quay"),
+      ]);
+      show(0);
+      show(1);
+      await vi.advanceTimersByTimeAsync(PICTURE_WAIT_MS - 100);
+      show(2);
+      await vi.advanceTimersByTimeAsync(99);
+      expect(drawn()).toEqual(["yard.jpg"]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(drawn()).toEqual(["quay.jpg"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a video waits for its poster; the end of the one before it meanwhile is not told as its own", async () => {
+    const plain = (id: string): Item =>
+      clip({
+        id,
+        file: `${id}.mp4`,
+        poster: `${id}.jpg`,
+        layers: undefined,
+      });
+    const { show, videos, settleAll, ended, stage } = harness([
+      plain("rain"),
+      plain("snow"),
+    ]);
+    show(0);
+    await settleAll();
+    show(1);
+    expect(stage.children).toEqual([videos[0]]);
+    videos[0].ended = true;
+    videos[0].fire("ended");
+    expect(ended()).toBe(0);
+    await settleAll();
+    expect(videos[1].poster).toBe("snow.jpg");
+    expect(videos[1].plays).toBe(1);
+    expect(videos[0].isConnected).toBe(false);
+  });
+
+  it("a stack whose pictures are only loaded waits for them to decode", async () => {
+    const { show, drawn, settleAll } = harness(
+      [picture("yard"), picture("pier", { layers: [ines] } as Partial<Item>)],
+      [],
+      ["pier.jpg", "ines.png"],
+    );
+    show(0);
+    await settleAll();
+    show(1);
+    expect(drawn()).toEqual(["yard.jpg"]);
+    await settleAll();
+    expect(drawn()).toEqual(["pier.jpg", "ines.png"]);
   });
 });

@@ -64,9 +64,10 @@ simply does not need it:
   decision's routes are not trivially derivable before the reader
   answers, and the presenter still loads whatever it shows, so a wrong
   guess is a wasted warm, never a miss.
-- Schedule: on idle (`requestIdleCallback`, timer fallback) when the
-  machine state arrives settled or skip is dwelling — the idle moment
-  between inputs; one queued task, reading the cursor when it runs.
+- Schedule: on idle (`requestIdleCallback`, timer fallback) after every
+  step (docs/plan.md Phase 69 item 4c; before, only once the item had
+  settled, its reading hold over, which a reader's next press mostly
+  comes before); one queued task, reading the cursor when it runs.
 - Rejected with data: swapping the `<img>` presenter for a canvas fed by
   pre-decoded `ImageBitmap`s would also remove the cold cost, but it is a
   full presenter refactor (fit, capture, chain rules re-derived) and the
@@ -672,10 +673,10 @@ overlap, 34.1-34.9 against 34.1-34.6 ms from item 0 and 33.8-34.7 against
 51.9 ms with sound and 51.7 ms without.
 
 The p50 sits near 25 ms where Phase 12's table shows 3.5-12 ms. The decode
-preload (app.ts `schedulePreload`) runs only on a settled item or during a
+preload (app.ts `schedulePreload`) ran only on a settled item or during a
 skip, and Phase 12's settle press gave it a gap before each move. Now each
-press arrives on an unsettled item, so most measured pictures decode cold.
-This was not investigated further, since every p95 here is under 41 ms.
+press arrives on an unsettled item, so most measured pictures decoded cold.
+Since Phase 69 item 4c the preload runs after every step.
 
 ### With Web Audio (item 20)
 

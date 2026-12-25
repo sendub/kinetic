@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { layersIndexFor } from "../machine/machine";
 import type { ImageItem, Item, Manifest, Motion } from "../machine/types";
 import { captureVisualThumbnail } from "./capture";
+import { DECODED } from "./decoded.testkit";
 import { type LayeredPicture, stackItem } from "./layers";
 import { createVisualLayer } from "./visual";
 
@@ -68,7 +69,7 @@ class El {
   }
 
   decode(): Promise<void> {
-    return Promise.resolve();
+    return DECODED;
   }
 
   append(...els: El[]): void {

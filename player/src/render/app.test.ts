@@ -585,6 +585,10 @@ class DecodingDocument extends FakeDocument {
       });
     return el;
   }
+  /** The files whose decodes are under way. */
+  asked(): string[] {
+    return this.decodes.map((d) => String(d.img.src));
+  }
   /** Settles every decode under way of `file`: loaded, or failed. */
   settle(file: string, ok = true): void {
     const now = this.decodes.filter((d) => d.img.src === file);
@@ -696,7 +700,7 @@ describe("mountShell: a layered picture goes in with its line and id", () => {
     shell.unmount();
   });
 
-  it("moving on to a plain picture first shows it at once, and the wheel back waits for the stack again", async () => {
+  it("moving on to a plain picture gives the stack up for it, and the wheel back waits for the stack again", async () => {
     const { doc, machine, seen, shell } = mountLayered();
     machine.advance();
     machine.advance();
@@ -706,11 +710,13 @@ describe("mountShell: a layered picture goes in with its line and id", () => {
       text: "The last line.",
       file: "last.jpg",
     };
-    expect(seen()).toEqual(last);
     doc.settle("garden.jpg");
     doc.settle("ana.png");
     await pause();
-    expect(seen()).toEqual(last); // the forgotten stack never goes in
+    expect(seen()).toEqual(OPEN); // the forgotten stack never goes in
+    doc.settle("last.jpg");
+    await pause();
+    expect(seen()).toEqual(last);
     machine.wheelBack(); // `wave`, over the stack, built afresh
     expect(seen()).toEqual(last);
     doc.settle("garden.jpg");
@@ -721,6 +727,35 @@ describe("mountShell: a layered picture goes in with its line and id", () => {
       text: "Ana waves.",
       file: "garden.jpg",
     });
+    shell.unmount();
+  });
+
+  it("the next pictures decode ahead as soon as an item shows; one not decoded yet waits with its line", async () => {
+    const doc = new DecodingDocument();
+    const { machine, seen, stage, shell } = mountOver(
+      [
+        picture("open", "The opening line."),
+        picture("quay", "On the quay."),
+        picture("boat", "In the boat."),
+      ],
+      undefined,
+      doc,
+    );
+    await pause();
+    expect(machine.getState().settled).toBe(false);
+    expect(doc.asked()).toContain("quay.jpg");
+    expect(doc.asked()).toContain("boat.jpg");
+    machine.advance();
+    expect(seen()).toEqual(OPEN);
+    expect(stage.getAttribute("aria-busy")).toBe("true");
+    doc.settle("quay.jpg");
+    await pause();
+    expect(seen()).toEqual({
+      dataItem: "quay",
+      text: "On the quay.",
+      file: "quay.jpg",
+    });
+    expect(stage.hasAttribute("aria-busy")).toBe(false);
     shell.unmount();
   });
 });

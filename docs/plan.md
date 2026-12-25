@@ -8799,6 +8799,14 @@ The orchestrator's choices, told to the user or within those decisions:
    before stays until the next is decoded, as in a skip. Tests: a
    scenario on both engines pressing Space quickly through large
    pictures, no frame black.
+4d. What still belongs to the picture before (leads of item 4c). While a
+   layered picture decodes, the end of the video still on screen counts
+   for the item the reader has gone on to, and a bookmark made then takes
+   the picture before as its thumbnail; both are the item before's, as
+   for a plain picture. An animation's later frame not yet decoded is
+   drawn as it is, black in WebKit: the frame before stays until it is.
+   Tests: unit tests of each; `skippictures` on a flip-book of large
+   frames.
 5. A test follows the choice behind it, wherever the value was set. Today
    a choice decides a test only when its own block sets the variable
    before any jump. Follow also a value set in the scene the choice jumps

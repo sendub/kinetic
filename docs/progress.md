@@ -15227,7 +15227,33 @@ truthful: an unchecked box means nothing was accepted.
       convert as before given the names. Orchestrator: the six touched
       test files 147 passed; the old names and the new are in no file and
       no game; diff scanned, nothing met.
-- [ ] Space never flashes black (item 4c).
+- [x] Space never flashes black (item 4c). It did, and at an ordinary
+      pace too: on 16 large pictures WebKit painted black at 14 or 15 of
+      15 plain cuts, and both engines beside videos. An undecoded picture
+      was drawn over the one before, and the next pictures loaded only
+      once an item's whole reading hold was over, which most presses come
+      before. Now they load on idle after every step, and the picture
+      before stays with its line until the next has decoded, its
+      transition, motion or video starting then; a press meanwhile goes
+      on at once. Decisions taken: the wait is 1 s at most, steps made
+      meanwhile included, then the picture goes in as it is; sounds, holds
+      and `moveOn` clocks still start with the step, so traces, seen marks
+      and saves are as before; a decoded picture is drawn with
+      `decoding="sync"`, since WebKit drops large decoded ones; a layered
+      picture waits until decoded, not only loaded; a bookmark made in a
+      wait has no thumbnail. Tests: `skippictures` part `space`; new unit
+      tests in `medialayers`, `visual` and `app`; 15 unit tests and 5 of
+      32 checks fail with the change backed out; one `app` test's
+      expectation changed (the old screen stays under an undecoded plain
+      picture). Subagent: no black frame after at 60 to 700 ms a press; at
+      background priority with JPEG XL one 200 ms black remained, against
+      4.2 s before; ten scenario files on both engines 899 of 900, one
+      partial (WebKit fullscreen, documented); perf p95 29.8 and 16.3 ms.
+      Orchestrator: `npm test` 3378, `npm run check`, `skippictures
+      navigation playall bookmarkmap resume textpauses videosound audio
+      fileend shared continueroute` 861/861 on both engines; diff
+      scanned, nothing met. Leads: item 4d.
+- [ ] What still belongs to the picture before (item 4d).
 - [ ] A test follows the choice behind it, wherever the value was set
       (item 5).
 - [ ] Values set by a test's own arms, counters and dictionaries (item

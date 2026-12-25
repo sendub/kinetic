@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ImageItem, Item, Manifest } from "../machine/types";
 import { cardPictures, type StackStill, stackStill } from "./bookmarks";
 import { captureVisualThumbnail } from "./capture";
+import { DECODED } from "./decoded.testkit";
 import { layerRect } from "./fit";
 import {
   drawStack,
@@ -285,14 +286,9 @@ function stageHarness(items: Item[], cached: readonly string[] = []) {
     createElement(tag: string) {
       const el = new El(tag);
       if (tag === "img") {
-        el.decode = () =>
-          new Promise<void>((resolve, reject) => {
-            if (cached.includes(el.src)) {
-              el.complete = true;
-              el.naturalWidth = 10;
-              resolve();
-              return;
-            }
+        el.decode = () => {
+          if (cached.includes(el.src)) return DECODED;
+          return new Promise<void>((resolve, reject) => {
             decodes.push({
               img: el,
               resolve: () => {
@@ -306,6 +302,7 @@ function stageHarness(items: Item[], cached: readonly string[] = []) {
               },
             });
           });
+        };
         // A cached file is whole as soon as its src is set.
         let src = "";
         Object.defineProperty(el, "src", {
@@ -492,10 +489,10 @@ describe("drawing a layered picture", () => {
   });
 
   it("a plain picture after it takes its place, the stack gone", async () => {
-    const { show, drawn, byId, settleAll } = stageHarness([
-      scene(),
-      { id: "plain", type: "image", file: "plain.jpg" },
-    ]);
+    const { show, drawn, byId, settleAll } = stageHarness(
+      [scene(), { id: "plain", type: "image", file: "plain.jpg" }],
+      ["plain.jpg"],
+    );
     show(0);
     await settleAll();
     show(1);
@@ -592,10 +589,10 @@ describe("holding the screen back while a stack decodes (the one-item frame rule
 
   it("a stack forgotten for another picture is no longer pending and is never told", async () => {
     vi.useFakeTimers();
-    const { layer, show, settleAll, drawnTold } = stageHarness([
-      scene(),
-      { id: "next", type: "image", file: "next.jpg" },
-    ]);
+    const { layer, show, settleAll, drawnTold } = stageHarness(
+      [scene(), { id: "next", type: "image", file: "next.jpg" }],
+      ["next.jpg"],
+    );
     show(0);
     show(1);
     expect(layer.stackPending()).toBe(false);
@@ -643,15 +640,18 @@ describe("a transition into a layered picture", () => {
   });
 
   it("a plain picture dissolving in takes the stack out as its outgoing picture", async () => {
-    const { show, stage, byId, settleAll } = stageHarness([
-      scene(),
-      {
-        id: "plain",
-        type: "image",
-        file: "plain.jpg",
-        transition: { kind: "dissolve", seconds: 1 },
-      },
-    ]);
+    const { show, stage, byId, settleAll } = stageHarness(
+      [
+        scene(),
+        {
+          id: "plain",
+          type: "image",
+          file: "plain.jpg",
+          transition: { kind: "dissolve", seconds: 1 },
+        },
+      ],
+      ["plain.jpg"],
+    );
     show(0);
     await settleAll();
     const old = byId("visual-layers");

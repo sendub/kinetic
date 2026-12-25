@@ -16,6 +16,11 @@
 // skip: `unseen` ("Skip unseen content too"), `seen` (Tab over what was
 // read, after a reload, so nothing is decoded), `armed` (Tab on a choice,
 // then a route).
+//
+// `space` is no skip (Phase 69 item 4c): Space pressed quickly, then the
+// wheel both ways on a fresh page, through a story of its own of such
+// pictures, faster than they decode. No frame is black, no press is lost,
+// and a Space at an ordinary pace waits for nothing.
 
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -35,11 +40,12 @@ import {
   pressTab,
   scenarioRoot,
   sleep,
+  wheel,
 } from "./harness.mjs";
 import { watchScreen } from "./screenwatch.mjs";
 
 export const title =
-  "each picture of a skip is painted whole: nothing black, half drawn or missed, in every kind of skip";
+  "each picture is painted whole, nothing black or half drawn: in every kind of skip, and under Space and the wheel";
 
 // 4K: a decode takes either browser longer than a skip's 25 ms.
 const WIDTH = 3840;
@@ -129,14 +135,25 @@ const tint = (n) => [
   1,
   0,
 ];
-/** A picture filling the stage over the item's own, fading in. */
-const cover = (id) => ({
+/** A picture filling the stage over the item's own. */
+const still = (id) => ({
   file: `media/${id}.png`,
   x: 0,
   y: 0,
   width: 1920,
   height: 1080,
+});
+/** The same, fading in. */
+const cover = (id) => ({
+  ...still(id),
   motion: { tracks: { alpha: alphaIn(1) } },
+});
+const clip = (id, poster) => ({
+  id,
+  type: "video",
+  file: "media/clip.mp4",
+  poster: `media/${poster}.png`,
+  durationSeconds: 3,
 });
 
 const ITEMS = [
@@ -179,13 +196,7 @@ const ITEMS = [
   picture("flip3", { moveOn: 0.1 }),
   picture("base", { file: "media/start.png", layers: [cover("under")] }),
   line("under-1"),
-  {
-    id: "clip",
-    type: "video",
-    file: "media/clip.mp4",
-    poster: "media/poster.png",
-    durationSeconds: 3,
-  },
+  clip("clip", "poster"),
   line("clip-1"),
   picture("noTime", { moveOn: 0 }),
   picture("cut2", { file: "media/cut.png" }),
@@ -260,10 +271,14 @@ function writeFolder(name) {
 
 /** Its manifest; `last`: the story ends at that item, before the choice. */
 function writeManifest(folder, name, last) {
-  const items =
-    last === undefined
-      ? ITEMS
-      : ITEMS.slice(0, ITEMS.findIndex(({ id }) => id === last) + 1);
+  if (last === undefined) writeStory(folder, name, ITEMS, BRANCHES);
+  else {
+    const end = ITEMS.findIndex(({ id }) => id === last) + 1;
+    writeStory(folder, name, ITEMS.slice(0, end));
+  }
+}
+
+function writeStory(folder, name, items, branches) {
   const json = JSON.stringify({
     schemaVersion: 1,
     storyId: `skippictures-${name}`,
@@ -271,7 +286,7 @@ function writeManifest(folder, name, last) {
     width: 1920,
     height: 1080,
     items,
-    ...(last === undefined ? { branches: BRANCHES } : {}),
+    ...(branches === undefined ? {} : { branches }),
   });
   writeFileSync(join(folder, "manifest.json"), json);
   writeFileSync(
@@ -477,4 +492,114 @@ async function spaceAfter(check, page, cdp) {
   );
 }
 
-export const parts = [unseen, seen];
+/** Pictures brought in every way but a skip's, none the story has black. */
+const QUICK = [
+  picture("start", { text: "The boats come in." }),
+  picture("cut"),
+  picture("dissolve", { transition: { kind: "dissolve", seconds: 0.5 } }),
+  picture("fade"),
+  picture("fadeIn", { layers: [still("under")] }),
+  picture("sway", { layers: [still("fromBlack")] }),
+  picture("flip1", { transition: { kind: "dissolve", seconds: 0.5 } }),
+  {
+    id: "flips",
+    type: "animation",
+    frames: ["media/flip2.png", "media/flip2.png"],
+    fps: 4,
+    loopCount: 1,
+  },
+  picture("over", { text: "The tide turns." }),
+  picture("stop"),
+  clip("clip", "poster"),
+  picture("next"),
+  clip("clip2", "route1"),
+  picture("route2"),
+  picture("route3"),
+  picture("after", { text: "The bridge." }),
+];
+
+/**
+ * One Space at an ordinary pace, then one every 120 ms to the last picture;
+ * then the wheel back to the first and on again on a page loaded afresh.
+ */
+async function space({ check, open }) {
+  const folder = writeFolder("space");
+  writeStory(folder, "space", QUICK);
+  const { page, cdp } = await open("space", { folder, closeHelp: true });
+  await page.setViewport(
+    onWebKit ? { width: 1280, height: 720 } : CHROME_SCREEN,
+  );
+  await sleep(500);
+  const walk = async (name, everyMs, steps, step) => {
+    const stop = await watchScreen(page, cdp);
+    await sleep(150);
+    const from = Date.now();
+    const sent = [];
+    for (let i = 0; i < steps; i += 1) {
+      await sleep(Math.max(0, from + i * everyMs - Date.now()));
+      sent.push(step());
+    }
+    await Promise.all(sent);
+    await sleep(1200);
+    const landed = await page.evaluate(ITEM_NOW);
+    const to = Date.now();
+    return { name, landed, runs: runsOf(await stop(), from, to) };
+  };
+  const whole = ({ name, runs }) => {
+    const shown = inWords(runs);
+    const dark = runs.filter((run) => run.name === "dark");
+    check(`${name}: no frame is black`, dark.length === 0, {
+      dark: inWords(dark),
+      shown,
+    });
+  };
+
+  // At an ordinary pace the next picture has decoded ahead, though the
+  // line's own hold is not over: its line goes in with the key press.
+  await pressSpace(cdp);
+  const pressed = await page.evaluate(ITEM_NOW);
+  check("an ordinary Space waits for nothing", pressed === "cut", { pressed });
+
+  const steps = QUICK.length - 1;
+  const forward = await walk("Space", 120, steps - 1, () => pressSpace(cdp));
+  whole(forward);
+  check(
+    "Space: no press is lost, and the last picture stands whole",
+    forward.landed === "after" && forward.runs.at(-1).name === "after",
+    { landed: forward.landed, shown: inWords(forward.runs) },
+  );
+
+  await page.reload();
+  await page.waitForFunction(
+    (now) => document.getElementById("stage")?.dataset.item === now,
+    { timeout: 5000 },
+    "after",
+  );
+  // The opening picture has none before it: the walk starts once it stands.
+  await page.evaluate(() =>
+    Promise.all(
+      [...document.querySelectorAll("#stage img")]
+        .filter((img) => img.getAttribute("src"))
+        .map((img) => img.decode().catch(() => {})),
+    ).then(() => undefined),
+  );
+  await sleep(500);
+  // A browser can swallow a notch; past either end one more does nothing.
+  const notches = steps + 5;
+  const back = await walk("the wheel back", 100, notches, () =>
+    wheel(cdp, true),
+  );
+  whole(back);
+  const on = await walk("the wheel on", 100, notches, () => wheel(cdp, false));
+  whole(on);
+  check(
+    "the wheel reaches each end, its picture whole",
+    back.landed === "start" &&
+      back.runs.at(-1).name === "start" &&
+      on.landed === "after" &&
+      on.runs.at(-1).name === "after",
+    { back: inWords(back.runs), on: inWords(on.runs) },
+  );
+}
+
+export const parts = [unseen, seen, space];

@@ -72,6 +72,14 @@ something more of an author.
   which cannot tell it is black), and one picture shows of several that
   move on by themselves. A skip is as quick as before where the pictures
   load in time. docs/player.md, "Skip".
+- **No black between pictures.** Pressing Space or turning the wheel
+  before a line's reading time was over could show black for a moment
+  before the next picture in the Mac app and Safari, and beside a video in
+  every player. The next pictures now load as soon as an item shows, not
+  once its reading time is over. Read faster than they load, the picture
+  before stays, with its line, until the next is ready; its dissolve or
+  motion starts then, and a press meanwhile goes on to the next item at
+  once. docs/content-format.md, "Timing".
 - **`kinetic routes` says how far each choice reaches.** For every
   choice it prints the last item a later test of it holds, the decisions
   that test it, how many parts of the story differ on each of its routes,

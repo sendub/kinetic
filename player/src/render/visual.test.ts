@@ -13,6 +13,7 @@ import {
   animationStepAt,
   createVisualLayer,
   emptyStateNoticeText,
+  entryPicture,
   frameDissolveMs,
   PASSED_FRAME_SOUND_MS,
   passedSoundFrame,
@@ -605,6 +606,46 @@ function animationHarness(items: Item[]) {
     (layer.currentVisual() as unknown as FakeImage | null)?.src ?? "";
   return { go, shown, layer };
 }
+
+describe("entryPicture (Phase 69 item 4c)", () => {
+  const flips = (fields: Partial<Item> = {}): Item =>
+    item({
+      id: "f-001",
+      type: "animation",
+      frames: ["f0.jpg", "f1.jpg", "f2.jpg"],
+      fps: 4,
+      loopCount: 1,
+      ...fields,
+    });
+  const wave = (fields: Partial<Item> = {}): Item =>
+    item({
+      id: "w-001",
+      type: "video",
+      file: "w.mp4",
+      poster: "w.jpg",
+      durationSeconds: 2,
+      ...fields,
+    });
+
+  it("is the picture a plain item is first painted with", () => {
+    const still = item({ id: "s-001", type: "image", file: "s.jpg" });
+    expect(entryPicture(still, "loop-once", false)).toBe("s.jpg");
+    expect(entryPicture(flips(), "loop-once", false)).toBe("f0.jpg");
+    expect(entryPicture(flips(), "still", false)).toBe("f0.jpg");
+    expect(entryPicture(wave(), "loop-forever", true)).toBe("w.jpg");
+    const said = item({ id: "t-001", type: "text", text: "Rain." });
+    expect(entryPicture(said, "still", true)).toBeNull();
+  });
+
+  it("on the lines after one that holds its last frame, that frame", () => {
+    const held = { holdLastFrame: true } as Partial<Item>;
+    expect(entryPicture(flips(held), "loop-forever", true)).toBe("f2.jpg");
+    expect(entryPicture(flips(held), "loop-once", false)).toBe("f0.jpg");
+    const last = { ...held, lastFrame: "w.last.jpg" } as Partial<Item>;
+    expect(entryPicture(wave(last), "still", true)).toBe("w.last.jpg");
+    expect(entryPicture(wave(last), "loop-once", false)).toBe("w.jpg");
+  });
+});
 
 describe("an animation that holds its last frame (Phase 60 item 7)", () => {
   const frames = ["h.f000.jpg", "h.f001.jpg", "h.f002.jpg"];

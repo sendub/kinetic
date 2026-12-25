@@ -4,7 +4,7 @@
 // other and of the machine's commands.
 
 import { onUiLanguageChange } from "../i18n/catalogue.ts";
-import { isTimed, type Machine } from "../machine/machine";
+import type { Machine } from "../machine/machine";
 import type { Item, JumpView, MachineState, Manifest } from "../machine/types";
 import { boxRun, createBoxLayer, usableBoxes } from "./boxes";
 import { endCardText } from "./endcard";
@@ -652,12 +652,13 @@ export function mountShell({
   }
 
   // Decode preload (docs/plan.md Phase 12, docs/perf.md): warm the next
-  // media files when the machine is idle — the item settled (it waits on
-  // the reader) or skip is dwelling — so a file's fetch + decode never
-  // lands on the navigation frame. One idle task at a time, reading the
-  // cursor WHEN IT RUNS: a fast run of state changes stays one preload, and
-  // requestIdleCallback keeps it off busy frames (a ~0 ms timer where the
-  // host has no idle API).
+  // media files once the page is idle after each step, so a file's fetch +
+  // decode never lands on the navigation frame. It does not wait for the
+  // item to settle: a reader mostly steps on before the item's hold is
+  // over, and would meet every picture not decoded yet (docs/plan.md Phase
+  // 69 item 4c). One idle task at a time, reading the cursor WHEN IT RUNS: a
+  // fast run of state changes stays one preload, and requestIdleCallback
+  // keeps it off busy frames (a ~0 ms timer where the host has no idle API).
   let preloadQueued = false;
   const requestIdle: (fn: () => void) => void =
     typeof globalThis.requestIdleCallback === "function"
@@ -674,12 +675,7 @@ export function mountShell({
       if (state.passed !== true) visuals.preloadSkip(state.cursor);
       return;
     }
-    // A timed item, and the item before one, does not wait for the reader:
-    // the items after it are warmed as it shows (`moveOn`).
-    const timed =
-      isTimed(manifest.items[state.cursor]) ||
-      isTimed(manifest.items[state.cursor + 1]);
-    if (!(state.settled || timed) || preloadQueued) return;
+    if (preloadQueued) return;
     preloadQueued = true;
     requestIdle(() => {
       preloadQueued = false;

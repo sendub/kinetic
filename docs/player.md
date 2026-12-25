@@ -100,6 +100,10 @@ character changing. An animation or a video loops under the lines said
 over it, or plays its loops (a video, its passes) and then holds its
 last picture under them; skipping, rewinding, reloading or jumping onto
 one of those lines shows that last picture.
+Any picture you reach before it has loaded, by pressing Space quickly,
+say, comes in with its line once it has (since 1.24.0): the picture and
+line before stay until then, for a second at most, so no black shows
+between them. Another Space meanwhile goes on to the next line at once.
 A picture can dissolve in over the one before, or fade through black,
 and an animation's frames can dissolve one into the next (under a
 reduced-motion setting they cut) and play a sound as a frame shows

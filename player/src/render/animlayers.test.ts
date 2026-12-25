@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { layersIndexFor } from "../machine/machine";
 import type { ImageItem, Item, Layer, Manifest } from "../machine/types";
 import { stackStill } from "./bookmarks";
+import { DECODED } from "./decoded.testkit";
 import {
   childLayers,
   drawStack,
@@ -128,7 +129,7 @@ class El {
   }
 
   decode(): Promise<void> {
-    return Promise.resolve();
+    return DECODED;
   }
 
   append(...els: El[]): void {
