@@ -123,6 +123,18 @@
 //   keeps the records drained before, `n` from 0 with no gap, and the
 //   summary says it is partial and after which step; the media check
 //   after the stop fails as `check-game: media check: WebKit driver: ...`.
+// - Whole routes (docs/plan.md Phase 69 item 2c) on an invented story of a
+//   shared scene of pictures and two overlapping choices later items test:
+//   the walk lets the player skip what a later route has read already, so
+//   the scene is read once, and the summary counts the times it went back,
+//   the other jumps and the items read again (the lead-ins); an `--until`
+//   between a choice and its last effect does not count the routes still
+//   to come as missed; a `--start-at` inside a route goes back too.
+// - A page whose web process dies (Phase 69 item 2c; WebKit only, through
+//   the test-only KINETIC_TEST_PAGE_DEATH): the walk goes on in a new page,
+//   says so once per death, and its steps, summary and --trace file are
+//   those of a walk with no death; one that dies again with no step gained
+//   ends the walk, exit 1; one that dies on a visit is visited again.
 // - A trace drain that times out (Phase 64 item 6b; WebKit only): a drain
 //   given up on at once but run in the page late is read again, and the
 //   --trace file is that of a walk with no timeout, `n` with no gap.
@@ -196,6 +208,11 @@ export const parts = [
   overflowingLines,
   boxedOverflow,
   exitAfterClose,
+  wholeRoutes,
+  wholeRoutesPart,
+  runsOn(["webkit"], pageDies),
+  runsOn(["webkit"], pageDiesAgain),
+  runsOn(["webkit"], pageDiesOnVisit),
   runsOn(["webkit"], driverTimeoutRetried),
   runsOn(["webkit"], driverTimeoutTwice),
   runsOn(["webkit"], drainTimeoutRetried),
@@ -371,7 +388,7 @@ async function goBackVisits({ check }) {
       JSON.stringify(visited) ===
         JSON.stringify(["blue-ask", "blue-ask", "blue-back", "doors"]) &&
       run.stdout.includes(
-        `\nvisited ${DOOR_IDS.length} of ${DOOR_IDS.length} items\ngo-back routes: 1 visited after the walk\n`,
+        `\nvisited ${DOOR_IDS.length} of ${DOOR_IDS.length} items\n1 item read again\ngo-back routes: 1 visited after the walk\n`,
       ) &&
       !run.stdout.includes("never shown") &&
       run.stdout.trimEnd().endsWith("no console or page errors"),
@@ -437,7 +454,7 @@ async function goBackUnreachable({ check }) {
       endStep(run.stdout) !== null &&
       run.stdout.includes(`\n${BLUE_VISIT}\n`) &&
       run.stdout.includes(
-        `\nvisited ${DOOR_IDS.length - 1} of ${DOOR_IDS.length} items\ngo-back routes: 0 of 1 visited after the walk\n`,
+        `\nvisited ${DOOR_IDS.length - 1} of ${DOOR_IDS.length} items\n1 item read again\ngo-back routes: 0 of 1 visited after the walk\n`,
       ) &&
       failed?.includes('picking row 2 ("Choose again") showed ') === true &&
       run.stdout.includes("\nnever shown: blue-back\n") &&
@@ -1851,5 +1868,323 @@ async function drainTimeoutRetried({ check }) {
       records: { plain: plainWritten.length, late: lateWritten.length },
       late: evidence(late),
     },
+  );
+}
+
+/**
+ * Writes the whole-routes story to `dir`, on a copy of the demo's player
+ * and pictures: a door whose two routes go on into one shared hall of four
+ * pictures, then two overlapping choices (what to pack, which hat), the
+ * first tested at a gate and the second, past it, at an inn.
+ */
+export function buildWholeFolder(dir) {
+  rmSync(dir, { recursive: true, force: true });
+  cpSync(demoDir, dir, { recursive: true });
+  const line = (id) => ({ id, type: "text", text: `Line ${id}.` });
+  const picture = (id, file) => ({ ...line(id), type: "image", file });
+  const route = (id, item, extra = {}) => ({
+    id,
+    label: `Route ${id}`,
+    start: item,
+    end: item,
+    ...extra,
+  });
+  const json = JSON.stringify({
+    schemaVersion: 1,
+    storyId: "kinetic-whole-check",
+    title: "Kinetic whole routes",
+    width: 960,
+    height: 540,
+    items: [
+      line("open"),
+      line("door"),
+      line("door-oak"),
+      line("door-iron"),
+      picture("hall-1", "door-red.jpg"),
+      picture("hall-2", "door-blue.jpg"),
+      picture("hall-3", "door-red.jpg"),
+      picture("hall-4", "door-blue.jpg"),
+      ...WHOLE_REST.map(line),
+    ],
+    branches: [
+      {
+        id: "door",
+        after: "door",
+        prompt: "Which door?",
+        routes: [
+          route("oak", "door-oak", { result: "continue", then: "hall" }),
+          route("iron", "door-iron", { then: "hall" }),
+        ],
+        shared: [
+          { id: "hall", start: "hall-1", end: "hall-4", result: "continue" },
+        ],
+        continuingRoute: "iron",
+        continueAt: "bag",
+      },
+      {
+        id: "bag",
+        after: "bag",
+        prompt: "What do you pack?",
+        routes: [
+          route("map", "bag-map", { result: "continue" }),
+          route("lamp", "bag-lamp"),
+        ],
+        continuingRoute: "lamp",
+        continueAt: "road",
+      },
+      {
+        id: "hat",
+        after: "hat",
+        prompt: "Which hat?",
+        routes: [
+          route("red", "hat-red", { result: "continue" }),
+          route("blue", "hat-blue"),
+        ],
+        continuingRoute: "blue",
+        continueAt: "lane",
+      },
+      {
+        id: "gate",
+        after: "gate",
+        prompt: "At the gate?",
+        follows: "bag",
+        routes: [
+          route("by-map", "gate-map", { result: "continue", when: ["map"] }),
+          route("by-lamp", "gate-lamp", { when: ["lamp"] }),
+        ],
+        continuingRoute: "by-lamp",
+        continueAt: "hill",
+      },
+      {
+        id: "inn",
+        after: "inn",
+        prompt: "At the inn?",
+        follows: "hat",
+        routes: [
+          route("in-red", "inn-red", { result: "continue", when: ["red"] }),
+          route("in-blue", "inn-blue", { when: ["blue"] }),
+        ],
+        continuingRoute: "in-blue",
+        continueAt: "close",
+      },
+    ],
+  });
+  writeFileSync(join(dir, "manifest.json"), json);
+  writeFileSync(
+    join(dir, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+}
+
+const WHOLE_REST = [
+  ...["bag", "bag-map", "bag-lamp", "road"],
+  ...["hat", "hat-red", "hat-blue", "lane"],
+  ...["gate", "gate-map", "gate-lamp", "hill"],
+  ...["inn", "inn-red", "inn-blue", "close", "end"],
+];
+const WHOLE_COUNT = 8 + WHOLE_REST.length;
+
+/** The walk from the bag on, an item with its choice open as `id?`. */
+const WHOLE_WALK = [
+  ...["bag", "bag?", "bag-map", "road", "hat", "hat?", "hat-red", "lane"],
+  ...["gate", "gate-map", "bag?", "bag-lamp", "gate", "gate-lamp", "hill"],
+  ...["inn", "inn-red", "hat?", "hat-blue", "inn", "inn-blue"],
+  ...["close", "end"],
+];
+const wholeSteps = (stdout) =>
+  itemLines(stdout).map(
+    (s) => `${s.id}${s.line.includes(" with the choice ") ? "?" : ""}`,
+  );
+const WHOLE_LINE =
+  "went back for a choice's next route 2 times, jumped to another part of the story 2 times, 2 items read again";
+
+async function wholeRoutes({ check }) {
+  const folder = join(scenarioRoot, "checkgame-whole");
+  buildWholeFolder(folder);
+  const run = await checkGame(folder, ["--steps", "all"]);
+  const steps = wholeSteps(run.stdout);
+  const halls = steps.filter((id) => id.startsWith("hall-"));
+  check(
+    "the player's own skip through a scene read already runs its course: the shared hall's pictures are read once, not again on the second route",
+    ["hall-1", "hall-2", "hall-3"].every(
+      (id) => halls.filter((other) => other === id).length === 1,
+    ) && steps.includes("door-iron"),
+    steps,
+  );
+  check(
+    "--steps all with two overlapping choices reads each route whole, every item visited, and the summary counts the times it went back, the other jumps and the lead-ins read again, exit 0",
+    run.code === 0 &&
+      JSON.stringify(steps.slice(steps.indexOf("bag"))) ===
+        JSON.stringify(WHOLE_WALK) &&
+      run.stdout.includes(
+        `\nvisited ${WHOLE_COUNT} of ${WHOLE_COUNT} items\n${WHOLE_LINE}\n`,
+      ) &&
+      !run.stdout.includes("never shown"),
+    { steps, ...evidence(run) },
+  );
+}
+
+async function wholeRoutesPart({ check }) {
+  const folder = join(scenarioRoot, "checkgame-whole-part");
+  buildWholeFolder(folder);
+  const until = await checkGame(folder, ["--until", "hill"]);
+  check(
+    "an --until past one choice's last effect and before the other's leaves the other's later routes out of the span, exit 0",
+    until.code === 0 &&
+      /\nspan: (\d+) of \1 items shown from open to hill\n/.test(
+        until.stdout,
+      ) &&
+      !until.stdout.includes("not shown in the span"),
+    evidence(until),
+  );
+  const inside = await checkGame(folder, [
+    "--start-at",
+    "bag-map",
+    "--steps",
+    "all",
+  ]);
+  check(
+    "a --start-at inside a followed choice's route goes back for its other route, exit 0",
+    inside.code === 0 &&
+      JSON.stringify(wholeSteps(inside.stdout)) ===
+        JSON.stringify(WHOLE_WALK.slice(2)),
+    { steps: wholeSteps(inside.stdout), ...evidence(inside) },
+  );
+}
+
+/**
+ * What a run printed, less the lines saying a page died and those naming
+ * its memory and trace file; of the media line, the count of files (those
+ * a dead page loaded are checked after the walk).
+ */
+const DIED = /^the page died at step /;
+const withoutDeaths = (stdout) =>
+  lines(stdout)
+    .filter((line) => !DIED.test(line) && !/^(page memory|trace): /.test(line))
+    .map((line) => line.replace(/^(media: \d+ files): .*/, "$1"));
+const readTraceFile = (file) =>
+  lines(readFileSync(file, "utf8")).map((line) => JSON.parse(line));
+
+async function pageDies({ check }) {
+  const dir = join(scenarioRoot, "checkgame-page-dies");
+  rmSync(dir, { recursive: true, force: true });
+  const folder = join(dir, "game");
+  mkdirSync(dir, { recursive: true });
+  buildWholeFolder(folder);
+  const walk = (name, env, args = []) =>
+    checkGame(
+      folder,
+      ["--steps", "all", "--trace", join(dir, `${name}.jsonl`), ...args],
+      { KINETIC_CHECK_GAME_KEEP_STEPS: "3", ...env },
+    );
+  const plain = await walk("plain", {});
+  // Two keys a press: one death on the first route of both choices, one
+  // on the way back for the second.
+  const died = await walk("died", { KINETIC_TEST_PAGE_DEATH: "key:41,63" });
+  const said = lines(died.stdout).filter((line) => DIED.test(line));
+  check(
+    "a page that dies twice on a followed route is opened again each time, said once per death, and the walk is step for step a walk with no death, exit 0",
+    plain.code === 0 &&
+      died.code === 0 &&
+      said.length === 2 &&
+      JSON.stringify(withoutDeaths(died.stdout)) ===
+        JSON.stringify(withoutDeaths(plain.stdout)),
+    { said, plain: evidence(plain), died: evidence(died) },
+  );
+  const plainTrace = readTraceFile(join(dir, "plain.jsonl"));
+  const diedTrace = readTraceFile(join(dir, "died.jsonl"));
+  check(
+    "its --trace file is record for record that of the walk with no death: no gap, no repeat",
+    plainTrace.length > 0 &&
+      JSON.stringify(diedTrace) === JSON.stringify(plainTrace),
+    {
+      plain: plainTrace.length,
+      died: diedTrace.map((r) => `${r.n}:${r.kind}:${r.itemId}:${r.arrival}`),
+    },
+  );
+  const inside = await walk("inside", { KINETIC_TEST_PAGE_DEATH: "key:25" }, [
+    "--start-at",
+    "bag-map",
+  ]);
+  check(
+    "a page that dies on a walk from --start-at goes on from where it was, not from the start again",
+    inside.code === 0 &&
+      lines(inside.stdout).filter((line) => DIED.test(line)).length === 1 &&
+      JSON.stringify(wholeSteps(inside.stdout)) ===
+        JSON.stringify(WHOLE_WALK.slice(2)),
+    { steps: wholeSteps(inside.stdout), ...evidence(inside) },
+  );
+}
+
+async function pageDiesAgain({ check }) {
+  const dir = join(scenarioRoot, "checkgame-page-dies-again");
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const folder = join(dir, "game");
+  buildWholeFolder(folder);
+  const file = join(dir, "walk.jsonl");
+  const run = await checkGame(folder, ["--steps", "all", "--trace", file], {
+    KINETIC_CHECK_GAME_KEEP_STEPS: "3",
+    KINETIC_TEST_PAGE_DEATH: "key:41+",
+  });
+  const stop =
+    /^the walk stopped: the page died again at item (\S+) \(step (\d+)\) with no step gained; resume with --start-at (\S+)$/m.exec(
+      run.stdout,
+    );
+  const last = itemLines(run.stdout).at(-1);
+  check(
+    "a page that dies again with no step gained ends the walk, exit 1, naming the last item shown and where to resume: it never loops",
+    run.code === 1 &&
+      stop !== null &&
+      stop[1] === last?.id &&
+      stop[3] === last?.id &&
+      Number(stop[2]) === last?.step &&
+      lines(run.stdout).filter((line) => DIED.test(line)).length === 1 &&
+      run.ms < 30000,
+    { stop: stop?.[0] ?? null, last, ...evidence(run) },
+  );
+  const records = readTraceFile(file);
+  check(
+    "the --trace file keeps the records up to the last safe place, `n` from 0 with no gap",
+    records.length > 0 && records.every((record, n) => record.n === n),
+    { records: records.length },
+  );
+}
+
+// The page dies on the visit after the doors story's walk.
+async function pageDiesOnVisit({ check }) {
+  const dir = join(scenarioRoot, "checkgame-page-dies-visit");
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const folder = join(dir, "game");
+  buildDoorsFolder(folder, ["blue"]);
+  const walk = (name, env) =>
+    checkGame(
+      folder,
+      ["--steps", "all", "--trace", join(dir, `${name}.jsonl`)],
+      env,
+    );
+  const plain = await walk("plain", {});
+  const presses = endStep(plain.stdout) + 1;
+  // The walk's presses, one more that changes nothing at the end, then the
+  // keys that close the visit's Esc screen, its Space and its pick.
+  const died = await walk("died", {
+    KINETIC_TEST_PAGE_DEATH: `key:${2 * presses + 5}`,
+  });
+  const said = lines(died.stdout).filter((line) =>
+    line.startsWith("the page died"),
+  );
+  check(
+    "a page that dies on the visit of a route going back is opened again and the visit begun again: its route shown, the --trace file that of a run with no death, exit 0",
+    plain.code === 0 &&
+      died.code === 0 &&
+      JSON.stringify(said) ===
+        JSON.stringify([
+          "the page died on visit 1: going on with it in a new page",
+        ]) &&
+      died.stdout.includes("\ngo-back routes: 1 visited after the walk\n") &&
+      JSON.stringify(readTraceFile(join(dir, "died.jsonl"))) ===
+        JSON.stringify(readTraceFile(join(dir, "plain.jsonl"))),
+    { said, ...evidence(died) },
   );
 }

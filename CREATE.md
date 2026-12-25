@@ -4305,13 +4305,18 @@ It opens the folder and presses Space, printing a line each time the
 screen changes: the step, the item's id, the start of its line, and any
 choice or screen open over it. At a choice, Space takes the highlighted
 route, as it does for a reader with Play all routes on, so a walk to the
-end plays every route. `--engine webkit` or `--engine chrome` picks the
+end plays every route. Where later scenes depend on a choice, that means
+one route read whole, then back for the next (docs/player.md, "Whole
+routes"): the ids then go back and jump about, and that is right. Where
+the player skips by itself through a scene it has read already, the walk
+waits for it and presses nothing, so the scene is read once. `--engine webkit` or `--engine chrome` picks the
 engine. The other options:
 
 - `--steps N` presses Space at most N times (10 without `--steps`).
   `--steps all` presses until the story ends, giving up after twice the
   manifest's item and segment count (every video item's `segments`,
-  since each view takes a press) plus 1,000 presses.
+  since each view takes a press) plus 1,000 presses, and in a game with
+  choices two more for each route, for what going back reads again.
 - `--start-at ID` opens the game at item ID, as step 0, entering its
   routes as `u` does (the URL start, Playing the folder). A folder whose
   player is too old to start at an item opens, says so and exits 1;
@@ -4353,6 +4358,12 @@ steps`, followed by the reason when there is one (`reached ID
 
 - `visited X of Y items`: how many of the manifest's items the walk,
   and its visits of routes going back, showed.
+- `went back for a choice's next route N times, jumped to another part of
+  the story N times, N items read again`, each part only when there is
+  something to count: how often Play all routes took the walk elsewhere by
+  itself, and how many items it read more than once (the item that leads
+  into a part jumped to, a scene played between two routes, what a route
+  going back leads to again).
 - For a folder with an older player, one that does not name the item on
   screen, how many steps the check named from the screen instead and
   how many of those were guesses between look-alike items. Upgrading
@@ -4368,6 +4379,8 @@ steps`, followed by the reason when there is one (`reached ID
   the span not shown (Checking part of a game, below).
 - `line overflow at W x H: none`, or how many lines overflowed and up to
   ten of their ids (Lines that overflow, below).
+- On WebKit, `page memory: A at the start, B at most, C at the end of the
+  walk`: the memory the page's own process used.
 - With `--trace FILE`, `trace: N records written to FILE, D dropped`,
   ending `; partial: ...` when the last records could not be read (When
   the WebKit driver stops answering, below).
@@ -4428,7 +4441,7 @@ The exit status says how it went:
 | Status | Meaning |
 | --- | --- |
 | 0 | Passed. |
-| 1 | Console or page errors (a file that failed to load or decode, a symbolic link out of the folder), a game that would not open (a player too old for `--start-at` among them, or a game that opened in another language than `--lang` asked for), a WebKit driver that timed out twice, a stuck player, the `--steps all` limit, an `--until` item not reached, a media check that stalled or failed, or a `--trace` the folder's player cannot keep (an older player). |
+| 1 | Console or page errors (a file that failed to load or decode, a symbolic link out of the folder), a game that would not open (a player too old for `--start-at` among them, or a game that opened in another language than `--lang` asked for), a WebKit driver that timed out twice, a page that died twice with no step gained, a stuck player, the `--steps all` limit, an `--until` item not reached, a media check that stalled or failed, or a `--trace` the folder's player cannot keep (an older player). |
 | 2 | Bad arguments: an unknown option, an `--engine` other than `webkit`, `chrome` or `auto`, a `--steps` that is neither a number nor `all`, an id the manifest does not have, a `--trace` with no FILE or one that cannot be written, or a `--lang` the game does not offer (checked before anything opens). |
 | 3 | A walk from the opening reached the story's end with items never shown, a walk reached its `--until` item with items of its span not shown, or a route going back could not be shown on its visit. |
 
@@ -4476,7 +4489,7 @@ less busy. If the stops come back at the same item, report it with both
 runs' output.
 
 With `--trace`, the file keeps every record read before the stop: the
-trace is read every 100 steps and once more after the walk, so when
+trace is read at least every 100 steps and once more after the walk, so when
 that last read fails too, at most the last 100 steps' records are
 missing. The summary then says the trace is partial and from which
 step:
@@ -4484,6 +4497,37 @@ step:
 ```text
 trace: 26,700 records written to /Users/you/walk.jsonl, 0 dropped; partial: the records after step 26701 were not read (WebKit driver timed out twice (eval timed out, then eval timed out))
 ```
+
+#### When the page dies
+
+WebKit ends a page that uses too much memory, which a walk of tens of
+thousands of steps can come to. On WebKit check-game keeps its place as
+it goes, and when the page dies it opens a new one there, with the
+routes read so far and the route being followed kept, and goes on. It
+says so each time:
+
+```text
+the page died at step 54012 (item s31-pier), using 2,104 MB or more: going on in a new page from step 53996 (item s31-dock), the routes read so far kept
+```
+
+The place is at most a few dozen steps back. The steps from there are
+taken again without being printed or counted twice, so the steps, the
+summary and the `--trace` file are those of a walk whose page never
+died. The media check after the walk has more files to check, since the
+new page did not see the earlier ones load. A page that dies during the
+media check, or on a visit of a route going back, is opened again too,
+once.
+
+A page that dies again before the walk has got further than the last
+time ends the walk, exit 1, naming the item, with the command that
+resumes from there below it, as for a driver that stops answering:
+
+```text
+the walk stopped: the page died again at item s31-pier (step 54012) with no step gained; resume with --start-at s31-pier
+```
+
+That points at the item, not at the length of the walk: look at its
+picture, video and sound first.
 
 #### Lines that overflow
 
@@ -4554,7 +4598,9 @@ decision whose route holds the start. A reader who starts inside Route
 1 need not play Routes 2 and 3, so the span above has 7 items, not the
 17 that lie between in the manifest. From a start on the main line every item
 between counts, every route of a decision included, since Play all
-routes plays them all. When some were not shown, `not shown in the
+routes plays them all. Only the routes it comes back for after the
+`--until` item are left out: those still unread of a choice that later
+scenes, past that item, depend on. When some were not shown, `not shown in the
 span:` names up to ten in manifest order and the run exits 3. On a copy
 of the demo with an item in no route after Route 2 (Items never shown,
 below), on WebKit and Chrome alike:
@@ -5445,6 +5491,14 @@ The game:
     (docs/content-format.md, "Timing") and may come and go between two
     reads. `waitForItem(id)` and `spaceUntil(id)` count an id there as
     reached.
+  - `skipped` lists those of them, and the one on screen, that a skip
+    passed or stopped at, and `jumps` the kind of each time Play all
+    routes took the reader elsewhere by itself since the previous
+    `current()` (`"route"`, back at a choice for its next route; `"part"`,
+    `"pick"`, `"test"` or `"on"`, to a part of the story or on from it).
+    While Play all routes skips by itself through a scene it has read
+    already, `current()` waits for the skip to end, so that a key you
+    press next does not stop it.
   - `text` and `speaker` are the line on screen (`null` when none).
   - `file` is the picture or video on screen.
   - `layers` lists the pictures drawn over it, in drawing order, as the
@@ -5519,6 +5573,11 @@ The game:
   then never checked or counted again, while files the page had not yet
   confirmed are forgotten. check-game opens each route going back at its
   choice this way (Routes that go back).
+- `reopen(record)` opens the game in a new page after WebKit ended the
+  page's process (a call then throws an error whose `pageDied` is true),
+  at the place of `record`, an earlier `savedState()`, or where the
+  player saved last without one. `memory()` resolves with the memory that
+  process uses, in bytes, or `null` on Chrome.
 - `screenshot(path)` saves a PNG of the page, making its folders.
 - `checkMedia({ items, onProgress, pages, stall, onWaiting })` waits
   until every picture, video and poster the page has been given is

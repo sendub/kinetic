@@ -7,10 +7,10 @@ with a menu), each way jumping to content. Converted (the shapes are
 test_follow_first_joins.py's), the pure choice closes onto the line the
 join's decision hangs off: `kinetic validate --strict` prints nothing,
 and with Play all routes on (`kinetic check --steps all`) every
-storyline plays once, then the join's decision is reached once and plays
-as any decision; with it off (the testing library) the following
-decision takes the route the earlier pick chose, with no choice shown,
-once the reader has picked both storylines.
+storyline and every way of the join's decision plays once; with it off
+(the testing library) the following decision takes the route the earlier
+pick chose, with no choice shown, once the reader has picked both
+storylines.
 """
 
 from __future__ import annotations
@@ -50,36 +50,43 @@ def check_steps(tmp_path: Path, out: Path) -> list[str]:
             if line.startswith("  ") and line.strip()[:1].isdigit()]
 
 
-@pytest.mark.parametrize(("opening", "line", "prompt"), [
-    (CHAIN, "Your earlier choice decides what follows.",
-     "Which fits your story so far?"),
-    (MENU, "Where to now?", "Where to now?"),
+UMBRELLA = '"Lead." with the choice "Take the umbrella?" open'
+JOIN = '"Your earlier choice decides what follows."'
+WHERE = '"Where to now?"'
+STORYLINES = [
+    '"Off you go."', '"Off you go." with the choice "Which path first?" open',
+    '"River one."', '"River two."',
+    '"River two." with the choice "Which path first?" open',
+    '"Hill one."', '"Hill two."']
+
+
+@pytest.mark.parametrize(("opening", "expected"), [
+    # The join follows the umbrella choice, so that choice's routes are read
+    # whole (docs/plan.md Phase 69 item 2): the first to its way at the join,
+    # then back for the second, the storylines both share passed over.
+    (CHAIN, ['"Lead."', UMBRELLA, '"You take it."', *STORYLINES,
+             JOIN, '"A dry evening."',
+             UMBRELLA, '"You leave it."',
+             JOIN, '"A wet evening."', '"Together again."']),
+    # Nothing later depends on it: both its ways there, then the storylines
+    # once each, then the join's own menu once, each of its ways played.
+    (MENU, ['"Lead."', UMBRELLA, '"You take it."',
+            '"You take it." with the choice "Take the umbrella?" open',
+            '"You leave it."', *STORYLINES,
+            WHERE, f'{WHERE} with the choice "Where to now?" open',
+            '"A dry evening."',
+            '"A dry evening." with the choice "Where to now?" open',
+            '"A wet evening."', '"Together again."']),
 ], ids=["following-chain", "menu"])
-def test_play_all_routes_on_reaches_the_join_decision_once(
-        tmp_path: Path, opening: str, line: str, prompt: str) -> None:
+def test_play_all_routes_on_plays_each_storyline_and_way_once(
+        tmp_path: Path, opening: str, expected: list[str]) -> None:
     out, manifest, ledger = extract(tmp_path, decision_join(TWO, opening))
     [made] = ledger["followFirst"]
-    steps = check_steps(tmp_path, out)
-    text = {i["id"]: i.get("text") for i in manifest["items"]}
-    shown = [step.split(" ", 1)[1] for step in steps]
-    join = f'"{line}"'
-    # The storylines once each, then the join's line once, its decision
-    # offered there once, each of its ways played, then its own join.
-    assert shown == [
-        '"Lead."', '"Lead." with the choice "Take the umbrella?" open',
-        '"You take it."',
-        '"You take it." with the choice "Take the umbrella?" open',
-        '"You leave it."', '"Off you go."',
-        '"Off you go." with the choice "Which path first?" open',
-        '"River one."', '"River two."',
-        '"River two." with the choice "Which path first?" open',
-        '"Hill one."', '"Hill two."', join,
-        f'{join} with the choice "{prompt}" open',
-        '"A dry evening."',
-        f'"A dry evening." with the choice "{prompt}" open',
-        '"A wet evening."', '"Together again."']
-    assert steps[12].split(" ", 1)[0] == made["joinItem"]
-    assert text[made["joinItem"]] == line
+    steps = [step.split(" ", 1) for step in check_steps(tmp_path, out)]
+    assert [shown for _, shown in steps] == expected
+    [join] = [i for i in manifest["items"] if i["id"] == made["joinItem"]]
+    assert {item for item, shown in steps
+            if shown == f'"{join["text"]}"'} == {made["joinItem"]}
 
 
 # The testing library with Play all routes off: "No" at the umbrella

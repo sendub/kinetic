@@ -15086,7 +15086,32 @@ truthful: an unchecked box means nothing was accepted.
       three kinds of pill and the Esc screen looked at; diff scanned,
       nothing met. Leads: game words not isolated in older messages (item
       16); the map quotes the stock question (item 3).
-- [ ] `kinetic check` walks it (item 2c).
+- [x] `kinetic check` walks it (item 2c). Check's own Space stopped the
+      player's skip through a scene read already; a read now waits for
+      the skip to end. The summary counts the times gone back, the other
+      jumps and the items read again; the `all` cap allows for them; an
+      `--until` span leaves out routes read only later (it exited 3).
+      When WebKit's page process dies, check opens a new page at its last
+      kept place (every 20 steps or so) and cuts the trace file back to
+      it, so steps and trace have no gap or repeat; a death with no step
+      gained ends the walk, exit 1, with the command to resume. The
+      player held every stopped sound's decoded audio for the page's
+      life on WebKit; it lets go of it now (60 clips: 689 MB to 29 MB at
+      rest). Decisions taken: it goes on from the kept place, not the
+      exact item; the counts come from stage attributes, so the trace
+      format is unchanged; check has no `--json`, and none was added.
+      Tests: `checkgame`, `trace` and `audio` scenarios with a killed
+      page; 9 unit tests and 18 checks fail with the change backed out.
+      Subagent: a finished conversion walked whole on WebKit, 28,784
+      steps in 3 min 28 s, no item of 28,667 unread, 31 read twice (341
+      before), the page at most 1,532 MB; again with the page killed
+      twice, the trace byte for byte the same. Orchestrator: `npm test`
+      3187, `npm run check`, `checkgame trace audio follows` on both
+      engines 401 of 402, the one a 500 ms exit check on Chrome at a
+      load of 90, whose file then passed 63 of 63; the walk test of a
+      join following a choice brought to item 2's order and passing;
+      diff scanned, nothing met. Lead: an `--until` span might report an
+      item that a route turned back short of (item 16).
 - [ ] Nothing lost on the way back (item 2d).
 - [ ] A line for every route on the branch map (item 3).
 - [ ] Too many routes at once (item 3b).

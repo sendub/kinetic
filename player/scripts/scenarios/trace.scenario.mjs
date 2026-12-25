@@ -25,6 +25,12 @@
 //   choice record next, aside), each choice record answered by Play
 //   all, the nested route's items inside both routes, the aftermath after
 //   every route, and an end record last.
+// - A Play all run of two overlapping choices (docs/plan.md Phase 69 item
+//   2c; checkgame.scenario.mjs buildWholeFolder): each route read whole,
+//   the scene two routes share traced once as read and once as skipped,
+//   the lead-in before a jump a walk or jump arrival of its own, and
+//   current() telling what a skip passed (`skipped`) and each time the
+//   reading went elsewhere by itself (`jumps`).
 // - trace() rejects on a game opened without `trace: true`, and on a copy
 //   whose player keeps no trace (an older one), naming its version (or
 //   that it predates the version stamp) and that rebuilding the folder
@@ -34,6 +40,7 @@ import { cpSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { openGame, traceRefusal } from "../testing/kinetic.mjs";
 import { goingBackIndexes } from "../testing/walk.mjs";
+import { buildWholeFolder } from "./checkgame.scenario.mjs";
 import {
   branch,
   currentItemId,
@@ -387,10 +394,61 @@ async function libraryRefusals({ check }) {
   }
 }
 
+async function overlappingChoices({ check }) {
+  const dir = join(scenarioRoot, "trace-whole");
+  buildWholeFolder(dir);
+  const game = await openGame(dir, { engine, trace: true, playAll: true });
+  try {
+    const jumps = [];
+    const skipped = [];
+    let now = await game.current();
+    for (let n = 0; n < 60 && now.endCard === null; n += 1) {
+      await game.press("Space");
+      now = await game.current();
+      jumps.push(...now.jumps);
+      skipped.push(...now.skipped);
+    }
+    const { records, dropped } = await game.trace();
+    const shape = records
+      .slice(records.findIndex((record) => record.itemId === "bag"))
+      .map((record) =>
+        record.kind === "item"
+          ? record.itemId
+          : `${record.kind}:${record.decisionId ?? record.itemId}`,
+      );
+    check(
+      "two overlapping choices: the trace holds each route read whole, the lead-in of a part before it, `n` with no gap, an end record last",
+      dropped === 0 &&
+        numberedFrom(records, 0) &&
+        JSON.stringify(shape) ===
+          JSON.stringify([
+            ...["bag", "choice:bag", "bag-map", "road"],
+            ...["hat", "choice:hat", "hat-red", "lane", "gate", "gate-map"],
+            ...["bag", "choice:bag", "bag-lamp", "gate", "gate-lamp", "hill"],
+            ...["inn", "inn-red"],
+            ...["hat", "choice:hat", "hat-blue", "inn", "inn-blue"],
+            ...["close", "end", "end:end"],
+          ]),
+      shape,
+    );
+    check(
+      "current() tells each time the reading went elsewhere by itself, and what a skip passed: the shared hall on its second route",
+      JSON.stringify(jumps) ===
+        JSON.stringify(["route", "part", "route", "part"]) &&
+        ["hall-1", "hall-2", "hall-3"].every((id) => skipped.includes(id)) &&
+        skipped.every((id) => id.startsWith("hall-")),
+      { jumps, skipped },
+    );
+  } finally {
+    await game.close();
+  }
+}
+
 export const parts = [
   traced,
   untraced,
   libraryPick,
   libraryPlayAll,
+  overlappingChoices,
   libraryRefusals,
 ];

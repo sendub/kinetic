@@ -8908,9 +8908,11 @@ The orchestrator's choices, told to the user or within those decisions:
    and reports name the build a path is in. Tests: extract tests of two
    small builds.
 16. Smaller findings. The "Route:" and "Back in time" messages keep
-   the direction of a game's words in right-to-left languages. A route that jumps to a label the build lacks keeps
-   its decision, ends there and is reported; a linked folder's files are
-   found; `config.screen_width` and `config.screen_height` have the
+   the direction of a game's words in right-to-left languages. A
+   `kinetic check --until` span does not report an item that a route
+   turned back short of and reads only at the very end. A route that
+   jumps to a label the build lacks keeps its decision, ends there and is
+   reported; a linked folder's files are found; `config.screen_width` and `config.screen_height` have the
    values `gui.init` sets; a translucent colour shown over a picture is
    drawn; two motions on one picture are both applied, in order. The end
    card and `u` find unseen items without checking each against every

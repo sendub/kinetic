@@ -2,9 +2,9 @@
 // hosts the system WebKit with the game app's own web view setup
 // (../WebViewSetup.swift) and takes JSON-lines requests on stdin, writing
 // one reply line per request on stdout ({"id","ok","value"|"error"}) plus
-// {"event":...} lines: ready, navigated, console, pageerror, hosterror,
-// download, filechooser, hostmessage, hostlanguage, windowclose, windowkey,
-// keyequivalent, fatal. One process is one fresh profile (a non-persistent data store),
+// {"event":...} lines: ready, navigated, console, pageerror, pagedied,
+// hosterror, download, filechooser, hostmessage, hostlanguage, windowclose,
+// windowkey, keyequivalent, fatal. One process is one fresh profile (a non-persistent data store),
 // unless it is started with `--profile=<dir>`: then its storage is kept on
 // disk in that folder (WebKit's private directory-rooted data store), so a
 // later process given the same folder finds it again. player/scripts/webkit/
@@ -395,8 +395,20 @@ final class Driver: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScr
     func reply(_ id: Any, _ result: Result<Any, Error>) {
         switch result {
         case .success(let value): emit(["id": id, "ok": true, "value": value])
-        case .failure(let error): emit(["id": id, "ok": false, "error": "\(error)"])
+        // `died`: the page's web content process died under the request, or
+        // before it. WebKit's own error says only that the script gave no
+        // result, and comes before the page is seen to have no process, so
+        // the answer waits for the next turn of the run loop.
+        case .failure(let error):
+            DispatchQueue.main.async {
+                emit(["id": id, "ok": false, "error": "\(error)", "died": self.pageDied()])
+            }
         }
+    }
+
+    /// Whether this WebKit tells of the page's process and it has none.
+    func pageDied() -> Bool {
+        webView.responds(to: NSSelectorFromString("_webProcessIdentifier")) && webProcess() == nil
     }
 
     func handle(_ r: [String: Any]) {
@@ -507,12 +519,33 @@ final class Driver: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScr
                 "const t0 = performance.now(); while (document.visibilityState !== want && performance.now() - t0 < 3000) await new Promise((r) => setTimeout(r, 5)); return document.visibilityState;",
                 arguments: ["want": visible ? "visible" : "hidden"], in: nil, in: .page
             ) { self.reply(id, $0.map { $0 as Any }) }
+        case "webProcess":
+            reply(id, .success(webProcess() as Any? ?? NSNull()))
         case "quit":
             reply(id, .success(true))
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { NSApp.terminate(nil) }
         default:
             reply(id, .failure(DriverError(description: "unknown cmd \(cmd)")))
         }
+    }
+
+    /// The page's web content process, through WebKit's private
+    /// `-[WKWebView _webProcessIdentifier]`: its pid and its memory in bytes
+    /// (the footprint Activity Monitor shows); nil when it has none (it
+    /// died, or this WebKit lacks the hook).
+    func webProcess() -> [String: Any]? {
+        let sel = NSSelectorFromString("_webProcessIdentifier")
+        guard webView.responds(to: sel) else { return nil }
+        typealias Getter = @convention(c) (AnyObject, Selector) -> pid_t
+        let pid = unsafeBitCast(webView.method(for: sel), to: Getter.self)(webView, sel)
+        guard pid > 0 else { return nil }
+        var usage = rusage_info_v4()
+        let read = withUnsafeMutablePointer(to: &usage) {
+            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+                proc_pid_rusage(pid, RUSAGE_INFO_V4, $0)
+            }
+        }
+        return ["pid": Int(pid), "memory": read == 0 ? NSNumber(value: usage.ri_phys_footprint) : NSNull()]
     }
 
     /// The page's language message, as the game app follows it
@@ -718,8 +751,18 @@ final class Driver: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScr
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         finishNavigation(.failure(error))
     }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    /// The page's web content process died. A page that was loading never
+    /// finishes, so its request is answered here. `reason` is WebKit's
+    /// private _WKProcessTerminationReason: 0 is its memory limit.
+    @objc(_webView:webContentProcessDidTerminateWithReason:)
+    func webView(_ webView: WKWebView, webContentProcessDidTerminateWith reason: Int) {
+        emit(["event": "pagedied", "memoryLimit": reason == 0])
         emit(["event": "pageerror", "text": "web content process terminated"])
+        finishNavigation(.failure(DriverError(description: "web content process terminated")))
+    }
+    /// The same from a WebKit without the private call, which gives no reason.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        self.webView(webView, webContentProcessDidTerminateWith: -1)
     }
     /// The page's window.close() was allowed (a browser tab would close).
     func webViewDidClose(_ webView: WKWebView) {

@@ -42,11 +42,45 @@ export const headerLine = (
 /**
  * The presses `--steps all` makes at most: twice the manifest's item count,
  * segment count and part count (segmentCount and partCount: each segment
- * step, and each Space that shows a part of a line, is a press of its own)
- * plus 1,000.
+ * step, and each Space that shows a part of a line, is a press of its own),
+ * plus `again`, what going back can read again (againAllowance), plus
+ * 1,000.
  */
-export const capFor = (itemCount, segments = 0, parts = 0) =>
-  2 * (itemCount + segments + parts) + 1000;
+export const capFor = (itemCount, segments = 0, parts = 0, again = 0) =>
+  2 * (itemCount + segments + parts) + again + 1000;
+
+const listOf = (value) => (Array.isArray(value) ? value : []);
+/** Each item id's first index among the manifest's items. */
+function indexesOf(manifest) {
+  const index = new Map();
+  listOf(manifest?.items).forEach((it, n) => {
+    if (!index.has(it?.id)) index.set(it?.id, n);
+  });
+  return index;
+}
+
+/**
+ * The presses a walk of `manifest` with Play all routes on can take beyond
+ * twice its items (docs/content-format.md "Whole routes"): two for every
+ * route, the choice's screen that comes back for it and the item that
+ * leads into it; and two for each item of a `between` scene each time the
+ * scene is read after the first (once fewer than its choice has routes).
+ */
+export function againAllowance(manifest) {
+  const index = indexesOf(manifest);
+  let presses = 0;
+  for (const branch of listOf(manifest?.branches)) {
+    const routes = listOf(branch?.routes).length;
+    presses += 2 * routes;
+    for (const span of listOf(branch?.shared)) {
+      const first = index.get(span?.start);
+      const last = index.get(span?.end);
+      if (span?.between === true && first <= last)
+        presses += 2 * (last - first + 1) * Math.max(0, routes - 2);
+    }
+  }
+  return presses;
+}
 
 /**
  * At least how many more presses than lines the lines of `items` (the
@@ -449,11 +483,7 @@ export const mediaCheckLine = ({ checked, total }) =>
  * start in manifest order the span is empty and `before` is true.
  */
 export function untilSpan(manifest, start, until) {
-  const items = Array.isArray(manifest?.items) ? manifest.items : [];
-  const index = new Map();
-  items.forEach((it, n) => {
-    if (!index.has(it?.id)) index.set(it?.id, n);
-  });
+  const index = indexesOf(manifest);
   const from = index.get(start);
   const to = index.get(until);
   if (from === undefined || to === undefined) {
@@ -477,6 +507,40 @@ export function untilSpan(manifest, start, until) {
   const indexes = [];
   for (let n = from; n <= to; n += 1) if (!left.has(n)) indexes.push(n);
   return { start, until, indexes };
+}
+
+/**
+ * The manifest indexes that Play all routes reads only later, from a state
+ * record of the player (the handle's savedState()): the choices it is
+ * following (`ctx.following`, docs/content-format.md "Whole routes") and
+ * has not read past each still have the routes it is not on to come, and
+ * so have the decisions that test them, by `follows` or in a path of
+ * `when`. Empty for no record, or one from an older player.
+ */
+export function laterRoutes(manifest, record) {
+  const open = new Map(
+    listOf(record?.ctx?.following?.choices)
+      .filter((choice) => choice.done !== true)
+      .map((choice) => [choice.decision, choice.route]),
+  );
+  const later = new Set();
+  const index = indexesOf(manifest);
+  for (const branch of listOf(manifest?.branches)) {
+    const tests =
+      open.has(branch?.follows) ||
+      listOf(branch?.routes).some((route) =>
+        listOf(route?.when)
+          .flat()
+          .some((id) => open.has(id)),
+      );
+    if (!tests && !open.has(branch?.id)) continue;
+    for (const route of listOf(branch.routes)) {
+      if (open.get(branch.id) === route.id) continue;
+      const last = index.get(route.end);
+      for (let n = index.get(route.start); n <= last; n += 1) later.add(n);
+    }
+  }
+  return later;
 }
 
 /**
@@ -693,7 +757,8 @@ export function startVisit(
 /**
  * A walk's bookkeeping. `ids` are the manifest's item ids in order;
  * `segments` how many video segments its items carry (segmentCount, for
- * the cap) and `parts` how many pause tags their lines hold (partCount); `steps` is a whole number or "all"; `until` an item id or null; `fromOpening`
+ * the cap), `parts` how many pause tags their lines hold (partCount) and
+ * `again` what going back can read again (againAllowance); `steps` is a whole number or "all"; `until` an item id or null; `fromOpening`
  * false for a walk from `--start-at`; `span` the walk's untilSpan, reported
  * once the walk reaches `until`; `goingBack` the manifest's routes going
  * back (goingBackRoutes), which toVisit() picks from once the walk has
@@ -704,6 +769,7 @@ export function startWalk({
   ids,
   segments = 0,
   parts = 0,
+  again = 0,
   steps,
   until = null,
   fromOpening = true,
@@ -711,10 +777,23 @@ export function startWalk({
   goingBack = [],
 }) {
   const count = ids.length;
-  const limit = steps === "all" ? capFor(count, segments, parts) : steps;
+  const limit = steps === "all" ? capFor(count, segments, parts, again) : steps;
   const seen = new Set();
   const indexOf = new Map(ids.map((id, index) => [id, index]));
-  const naming = { steps: 0, screen: 0, guess: 0, none: 0 };
+  let naming = { steps: 0, screen: 0, guess: 0, none: 0 };
+  // How often Play all routes took the walk elsewhere by itself: back at a
+  // choice for its next route, and to a part of the story or on from it.
+  let wentBack = 0;
+  let jumped = 0;
+  // The items read, not only passed by a skip, those read more than once,
+  // and what each gained since the mark (undone by a rewind).
+  const read = new Set();
+  const reread = new Set();
+  let gained = [];
+  let prevId = null; // the item on screen before the next
+  // The span's items that whole routes read only later (leaveOut).
+  let later = new Set();
+  let diedAt = null; // `{ step, id }` where the page last died
   let step = -1;
   let key = null;
   let last = null; // the latest reading
@@ -750,10 +829,36 @@ export function startWalk({
     !(until !== null && stop.reason !== "until");
   const neverShown = () => ids.filter((_, index) => missed(index));
   // The span's items not shown, once the walk has reached `until`.
+  const spanItems = () =>
+    span.indexes.filter((n) => seen.has(n) || !later.has(n));
   const spanMissed = () =>
     span !== null && stop?.reason === "until"
-      ? span.indexes.filter(missed).map((n) => ids[n])
+      ? spanItems()
+          .filter(missed)
+          .map((n) => ids[n])
       : [];
+  const gain = (set, index) => {
+    if (set.has(index)) return;
+    set.add(index);
+    gained.push([set, index]);
+  };
+  /**
+   * Counts the items a reading read: those it passed, in order, then the
+   * one on screen. A choice's screen drawn over its item again, an item
+   * still on screen and one a skip passed are not read.
+   */
+  const countRead = (now) => {
+    const skipped = new Set(listOf(now.skipped));
+    for (const id of [...passedIds(now), now.id]) {
+      if (id === null || id === undefined || id === prevId) continue;
+      prevId = id;
+      const index = indexOf.get(id);
+      if (index === undefined || skipped.has(id)) continue;
+      if (id === now.id && now.choice !== null) continue;
+      if (read.has(index)) gain(reread, index);
+      else gain(read, index);
+    }
+  };
   const named = namedIds;
 
   const stopLine = () => {
@@ -765,9 +870,13 @@ export function startWalk({
       case "stuck":
         return `${after}: Space changed nothing ${stop.presses} times in ${(stop.ms / 1000).toFixed(1)} s (a stuck player), on screen: ${summary(last)}`;
       case "cap":
-        return `${after}: gave up without reaching the story's end (--steps all presses at most twice the ${count} items${segments > 0 ? ` and ${plural(segments, "segment")}` : ""}${parts > 0 ? ` and ${plural(parts, "line part")}` : ""} plus 1000)`;
+        return `${after}: gave up without reaching the story's end (--steps all presses at most twice the ${count} items${segments > 0 ? ` and ${plural(segments, "segment")}` : ""}${parts > 0 ? ` and ${plural(parts, "line part")}` : ""}${again > 0 ? `, plus ${again} for going back,` : ""} plus 1000)`;
       case "failed":
         return `${after}: the walk failed: ${stop.message}`;
+      case "page":
+        return stop.id === null
+          ? `the walk stopped: the page died again at step ${stop.step} with no step gained, with no item id on screen to resume from`
+          : `the walk stopped: the page died again at item ${stop.id} (step ${stop.step}) with no step gained; resume with --start-at ${stop.id}`;
       case "driver":
         return stop.id === null
           ? `the walk stopped: WebKit driver timed out twice at step ${stop.step}, with no item id on screen to resume from`
@@ -818,6 +927,11 @@ export function startWalk({
         const index = indexOf.get(id);
         if (index !== undefined) seen.add(index);
       }
+      countRead(now);
+      for (const kind of listOf(now.jumps)) {
+        if (kind === "route") wentBack += 1;
+        else jumped += 1;
+      }
       naming.steps += 1;
       if (now.foundBy === "screen" || now.foundBy === "saved place") {
         naming.screen += 1;
@@ -827,6 +941,51 @@ export function startWalk({
       } else if (now.foundBy !== "player") naming.none += 1;
       stop = decide(now, ms);
       return stop;
+    },
+    /**
+     * Where the walk stands, for rewind() should the page die later on.
+     * Only the latest mark can be gone back to.
+     */
+    mark() {
+      gained = [];
+      return {
+        ...{ step, key, last, lastId, shownStep, shownMs, still, prevId },
+        ...{ wentBack, jumped, naming: { ...naming } },
+      };
+    },
+    /**
+     * Goes back to `mark` (the latest mark()), the page opened again there:
+     * the steps from it are taken again, and count once. What was shown
+     * stays shown.
+     */
+    rewind(mark) {
+      ({ step, key, last, lastId, shownStep, shownMs, still } = mark);
+      ({ prevId, wentBack, jumped } = mark);
+      naming = { ...mark.naming };
+      for (const [set, index] of gained) set.delete(index);
+      gained = [];
+    },
+    /**
+     * The page died: true to go on in a new one (rewind()), or false with
+     * the walk ended, when it had died before and no step was gained
+     * since. The stop then names the furthest item read on screen,
+     * `stop.id`, as driverTimedOut()'s does.
+     */
+    died() {
+      if (diedAt !== null && step <= diedAt.step) {
+        stop = { reason: "page", ...diedAt };
+        return false;
+      }
+      diedAt = { step: Math.max(step, 0), id: lastId };
+      return true;
+    },
+    /** The latest item id read on screen, null if none. */
+    get lastId() {
+      return lastId;
+    },
+    /** Leaves the items `indexes` not shown out of the span (laterRoutes). */
+    leaveOut(indexes) {
+      later = indexes;
     },
     /** Ends the walk on an error (the page went away), with its message. */
     fail(message) {
@@ -913,8 +1072,9 @@ export function startWalk({
     },
     /**
      * The summary after the walk and its visits: the items visited, how
-     * steps were named, the routes going back visited, the items never
-     * shown and the span.
+     * steps were named, how often the walk went back and jumped and what it
+     * read again, the routes going back visited, the items never shown and
+     * the span.
      */
     summaryLines() {
       const out = [`visited ${seen.size} of ${count} items`];
@@ -928,6 +1088,18 @@ export function startWalk({
           line += `; ${plural(naming.none, "step")} named no item`;
         out.push(line);
       }
+      const again = [];
+      if (wentBack > 0)
+        again.push(
+          `went back for a choice's next route ${plural(wentBack, "time")}`,
+        );
+      if (jumped > 0)
+        again.push(
+          `jumped to another part of the story ${plural(jumped, "time")}`,
+        );
+      if (reread.size > 0)
+        again.push(`${plural(reread.size, "item")} read again`);
+      if (again.length > 0) out.push(again.join(", "));
       if (goingBack.length > 0 && visiting()) {
         const reached = visits.filter((visit) => visit.reached).length;
         if (visits.length === 0) {
@@ -958,7 +1130,7 @@ export function startWalk({
           );
         } else {
           const missing = spanMissed();
-          const count = span.indexes.length;
+          const count = spanItems().length;
           out.push(
             `span: ${count - missing.length} of ${plural(count, "item")} shown from ${span.start} to ${until}`,
           );
@@ -974,7 +1146,8 @@ export function startWalk({
 
 /**
  * The exit code for a stopped walk with `errors` console or page errors: 1
- * for errors, a failed walk, a stuck player, the cap, an `--until` not
+ * for errors, a failed walk, a page that died twice with no step gained, a
+ * stuck player, the cap, an `--until` not
  * reached or a visit of a route going back that failed on an error; else
  * 3 when a visit could not go through its route, a walk from the opening
  * reached the end with items never shown, or a walk reached its `--until`
@@ -984,7 +1157,8 @@ export function startWalk({
 export function exitCode(walk, errors) {
   const { stop } = walk;
   if (errors > 0 || stop === null) return 1;
-  if (["failed", "driver", "stuck", "cap"].includes(stop.reason)) return 1;
+  if (["failed", "driver", "page", "stuck", "cap"].includes(stop.reason))
+    return 1;
   if (walk.untilMissed) return 1;
   const visits = walk.visits ?? [];
   if (visits.some((visit) => visit.error)) return 1;

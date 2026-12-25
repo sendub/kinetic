@@ -1017,6 +1017,17 @@ export function mountAudio(options: AudioOptions): AudioPlayer | null {
     setSoundGain(s);
   }
 
+  /**
+   * Done with a source that stopped or ended. Its buffer is taken off it:
+   * WebKit keeps a node that has played, with all its decoded samples, for
+   * as long as the page lives, outside the cache's cap (docs/plan.md Phase
+   * 69 item 2c).
+   */
+  function letGo(source: AudioBufferSourceNode): void {
+    source.disconnect();
+    source.buffer = null;
+  }
+
   /** Silences `s` where it stands, its fade held there. */
   function stopSource(s: Sound): void {
     if (s.stream?.running === true) {
@@ -1029,7 +1040,7 @@ export function mountAudio(options: AudioOptions): AudioPlayer | null {
     s.offset = positionOf(s, at);
     s.source = null;
     source.stop();
-    source.disconnect();
+    letGo(source);
     s.fade = holdFade(s.fade, at);
     clearTimeout(s.fadeTimer);
     s.fadeTimer = undefined;
@@ -1190,9 +1201,10 @@ export function mountAudio(options: AudioOptions): AudioPlayer | null {
     const at = ctx.currentTime;
     if (s.stream !== null) {
       s.stream.running = false;
-      for (const source of s.stream.sources) source.disconnect();
+      for (const source of s.stream.sources) letGo(source);
       s.stream.sources = [];
     }
+    if (s.source !== null) letGo(s.source);
     s.source = null;
     s.offset = s.plan?.endSeconds ?? 0;
     s.ended = true;
@@ -1362,7 +1374,7 @@ export function mountAudio(options: AudioOptions): AudioPlayer | null {
     st.running = false;
     for (const source of st.sources) {
       source.stop();
-      source.disconnect();
+      letGo(source);
     }
     st.sources = [];
     s.fade = holdFade(s.fade, at);

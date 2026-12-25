@@ -7,7 +7,12 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { TEST_AUDIO_SCRIPT } from "../testing/testaudio.mjs";
 import { testTimeScaleScript } from "../testing/testtime.mjs";
-import { launchWebKit, MUTE_HOOK, REQUIRED_HOOKS } from "./puppet.mjs";
+import {
+  launchWebKit,
+  MUTE_HOOK,
+  REQUIRED_HOOKS,
+  testPageDeath,
+} from "./puppet.mjs";
 
 /**
  * A stand-in driver whose first line is `first`; it answers every request,
@@ -353,5 +358,45 @@ describe("launchWebKit", () => {
     await expect(launchWebKit({ command })).rejects.toThrow(
       "WebKit driver: the driver window would show on screen",
     );
+  });
+});
+
+describe("a page whose web process dies (docs/plan.md Phase 69 item 2c)", () => {
+  it("tags the failed request, and a wait gives up at once", async () => {
+    const command = [
+      process.execPath,
+      "-e",
+      `process.stdout.write(${JSON.stringify(`${JSON.stringify({ event: "ready", hooks: hooks() })}\n`)});
+       require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+         const { id, cmd } = JSON.parse(line);
+         const dead = cmd === "eval";
+         process.stdout.write(JSON.stringify(dead ? { id, ok: false, error: "no result", died: true } : { id, ok: true, value: true }) + "\\n");
+         if (cmd === "quit") process.exit(0);
+       });`,
+    ];
+    const browser = await launchWebKit({ command });
+    const page = await browser.newPage();
+    const error = await page.evaluate("1").catch((e) => e);
+    expect(error.pageDied).toBe(true);
+    const started = Date.now();
+    const waited = await page
+      .waitForFunction("1", { timeout: 5000 })
+      .catch((e) => e);
+    expect(waited.pageDied).toBe(true);
+    expect(Date.now() - started).toBeLessThan(2000);
+    await browser.close();
+  });
+
+  it("KINETIC_TEST_PAGE_DEATH names the key requests it dies at", () => {
+    expect(testPageDeath("key:3")(3)).toBe(true);
+    expect(testPageDeath("key:3")(4)).toBe(false);
+    expect([5, 9, 10].map(testPageDeath("key:5,9"))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    expect([4, 5, 9].map(testPageDeath("key:5+"))).toEqual([false, true, true]);
+    for (const bad of [undefined, "", "key:0", "drain:3", "key:a"])
+      expect(testPageDeath(bad)).toBe(null);
   });
 });

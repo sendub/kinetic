@@ -22,7 +22,9 @@
 //              story ends, giving up (exit 1) after twice the manifest's
 //              item count, segment count (every video item's `segments`,
 //              each step a press) and part count (every `{w}`, `{w=N}`,
-//              `{p}` and `{p=N}` in an item's text) plus 1,000 presses. Either
+//              `{p}` and `{p=N}` in an item's text), plus two for each
+//              route and for each item of a `between` scene read again
+//              (walk.mjs againAllowance), plus 1,000 presses. Either
 //              way the walk stops at the story's end: a Space that changes
 //              nothing (item, line, picture, choice, screen, video
 //              segment) while the player's end card shows or at the
@@ -54,6 +56,9 @@
 //              leaving out the other routes of each decision the start
 //              lies inside (walk.mjs untilSpan), then `not shown in the
 //              span: ...` (up to ten ids); exit 3 when any was not shown.
+//              The routes that Play all routes reads only after the --until
+//              item (walk.mjs laterRoutes, from the player's saved state:
+//              docs/content-format.md "Whole routes") are left out too.
 //              A --until before the start in manifest order is walked to
 //              all the same (a returning route can lead back there), its
 //              span `none`.
@@ -167,8 +172,28 @@
 // --steps left, a --trace file of its own). No route going back is
 // visited after it.
 //
+// On WebKit, when the page's web content process dies (its memory limit,
+// on a walk of tens of thousands of steps), the walk goes on in a new page
+// (docs/plan.md Phase 69 item 2c). Every KEEP_STEPS steps
+// (KINETIC_CHECK_GAME_KEEP_STEPS, for tests), on a screen a load shows just
+// as it is, the walk keeps its place: the player's saved state, its own
+// counts and how far the --trace file has come (keepPlace). After a death
+// the game is opened again there (game.reopen), the --trace file cut back
+// to that point, and the steps from it taken again, not printed or counted
+// twice, so the walk's steps, summary and trace are those of one with no
+// death. `the page died at step N (item <id>), using M MB or more: going on
+// in a new page from step K (item <id>), ...` says so, once per death. One
+// that dies again with no step gained ends the walk (exit 1) with `the walk
+// stopped: the page died again at item <id> (step N) with no step gained;
+// resume with --start-at <id>` and that command. A page that dies during a
+// media check or a visit is opened again and the check or visit begun
+// again, once.
+//
 // Then the summary: the items visited (by the walk and the visits) out of
-// the manifest's count; for an older player (no item id on the page), how
+// the manifest's count; `went back for a choice's next route N times,
+// jumped to another part of the story N times, N items read again` (the
+// parts above 0, by the stage's `data-jump` and `data-skip`; what a skip
+// passed is not read again); for an older player (no item id on the page), how
 // many steps were named from the screen and how many of those were
 // guesses; for a game with routes going back, when visits were due,
 // `go-back routes: N visited after the walk` (`R of N` when some could not
@@ -185,7 +210,8 @@
 //
 // Exit codes: 0 passed; 1 console or page errors, a game that would not
 // open (or opened in another language than --lang), a WebKit driver that
-// timed out twice, a stuck player, the
+// timed out twice, a page that died twice with no step gained, a stuck
+// player, the
 // --steps all cap, an --until not reached, a media check that stalled, or
 // a --trace the folder's player cannot keep or that could not be read or
 // written; 2 bad arguments (a bad --engine or --steps, an id the manifest
@@ -195,7 +221,7 @@
 // walk reached its --until with items of its span not shown, or a route
 // going back could not be shown on its visit. 1 wins over 3 (a visit that
 // failed on an error is 1).
-import { closeSync, openSync, writeSync } from "node:fs";
+import { closeSync, openSync, truncateSync, writeSync } from "node:fs";
 import { resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { KINETIC_VERSION } from "../version.mjs";
@@ -207,11 +233,13 @@ import {
   summary,
 } from "./kinetic.mjs";
 import {
+  againAllowance,
   exitCode,
   goingBackRoutes,
   headerLine,
   languageLines,
   languageProblem,
+  laterRoutes,
   mediaCheckLine,
   mediaSummaryLine,
   overflowSummaryLine,
@@ -250,6 +278,10 @@ const HEARTBEAT_MS = envCount("KINETIC_CHECK_GAME_HEARTBEAT_MS", 30000);
 // at 200,000, never nears its cap. KINETIC_CHECK_GAME_TRACE_DRAIN_STEPS
 // sets it (for tests).
 const TRACE_DRAIN_STEPS = envCount("KINETIC_CHECK_GAME_TRACE_DRAIN_STEPS", 100);
+// On WebKit the walk keeps its place every this many steps, to go on from
+// should the page die (keepPlace). KINETIC_CHECK_GAME_KEEP_STEPS sets it
+// (for tests).
+const KEEP_STEPS = envCount("KINETIC_CHECK_GAME_KEEP_STEPS", 20);
 
 // In the page: how far the line on screen (#overlay-text) runs past the
 // screen's edges and past its own column, in whole pixels, `{ top,
@@ -393,19 +425,29 @@ try {
 // `read` names the point of the walk the last drain reached (the trace
 // file holds every record up to there, whatever fails later).
 const traced = { written: 0, dropped: 0, file: traceFile, read: null };
+// The bytes written to it, and what to add to the `n` the player gives its
+// records, which starts from 0 again in a page opened after one died.
+let traceBytes = 0;
+let traceShift = 0;
+let traceNext = 0;
+/** Appends `records` to the --trace file. */
+function writeRecords(records) {
+  if (records.length === 0) return;
+  const text = `${records.map((record) => JSON.stringify(record)).join("\n")}\n`;
+  writeSync(traceFd, text);
+  traceBytes += Buffer.byteLength(text);
+  traced.written += records.length;
+}
 /**
  * Appends the trace's records since the last drain to the --trace file;
  * `point` names where the walk is (`step N`, `visit N`).
  */
 async function writeTrace(point) {
   const { records, dropped } = await game.trace();
-  if (records.length > 0) {
-    writeSync(
-      traceFd,
-      `${records.map((record) => JSON.stringify(record)).join("\n")}\n`,
-    );
-  }
-  traced.written += records.length;
+  writeRecords(
+    records.map((record) => ({ ...record, n: record.n + traceShift })),
+  );
+  if (records.length > 0) traceNext = records.at(-1).n + traceShift + 1;
   traced.dropped += dropped;
   traced.read = point;
 }
@@ -430,6 +472,7 @@ const walk = startWalk({
   ids: items.map((it) => it.id),
   segments: segmentCount(items),
   parts: partCount(items),
+  again: againAllowance(game.manifest),
   steps: args.steps,
   until: args.until,
   fromOpening: args.startAt === null,
@@ -458,17 +501,138 @@ async function checkOverflow(now, where) {
   const key = now.id ?? now.text;
   if (measured.has(key)) return;
   measured.add(key);
-  const overflow = await game.page.evaluate(TEXT_OVERFLOW).catch(() => null);
+  const overflow = await game.page.evaluate(TEXT_OVERFLOW).catch((error) => {
+    if (error.pageDied === true) throw error;
+    return null;
+  });
   if (overflow === null) return;
   const id = now.id ?? `the line at ${where}`;
   overflowing.push(id);
   console.log(overflowWarning(id, gameWindow, overflow));
 }
 
+// The page's memory on WebKit, in bytes: as the walk began, the most seen
+// and the latest, read as the walk keeps its place.
+const memory = { start: null, most: 0, last: null };
+async function readMemory() {
+  // A figure for the summary: one that cannot be read is no failure.
+  const now = await game.memory().catch(() => null);
+  if (now === null) return;
+  memory.start ??= now;
+  memory.most = Math.max(memory.most, now);
+  memory.last = now;
+}
+const megabytes = (bytes) =>
+  `${Math.round(bytes / (1024 * 1024)).toLocaleString("en-US")} MB`;
+
+const timedIds = new Set(
+  items.filter((it) => isTimedItem(it)).map((it) => it.id),
+);
+// The walk's place, kept every KEEP_STEPS steps on WebKit: the player's
+// saved state there (`record`), the walk's counts (`mark`), the line last
+// printed and how far the --trace file had come. Null before the first.
+let kept = null;
+/** Where the --trace file stands, for openAfterDeath. */
+const traceMark = () => ({ bytes: traceBytes, next: traceNext, ...traced });
+/**
+ * The player's saved state, or null when a stalled page did not give it in
+ * time (the walk's next press or read is tried again: retry.mjs).
+ */
+const savedNow = () =>
+  game.savedState().catch((error) => {
+    if (error.pageDied === true) throw error;
+    return null;
+  });
+/**
+ * Keeps the place at `now`, a step's reading, when the last is KEEP_STEPS
+ * old and this is a screen a load shows just as it is: a plain item, no
+ * choice, view of a video, part of a line, timed item or end card, come to
+ * by reading, whose state the player has saved.
+ */
+async function keepPlace(now, line) {
+  if (game.engine !== "webkit") return;
+  if (kept !== null && walk.step - kept.step < KEEP_STEPS) return;
+  const plain =
+    now.id !== null &&
+    [now.choice, now.screen, now.segment, now.part, now.endCard].every(
+      (part) => part === null,
+    ) &&
+    !timedIds.has(now.id) &&
+    !now.skipped.includes(now.id) &&
+    walk.still === 0;
+  if (!plain) return;
+  const record = await savedNow();
+  if (record?.ctx?.lastShown !== now.id) return;
+  if (traceFd !== null) await writeTrace(`step ${walk.step}`);
+  await readMemory();
+  kept = { record, step: walk.step, line, trace: traceMark(), id: now.id };
+  kept.mark = walk.mark();
+}
+/**
+ * Opens the page again after it died, at `record`'s place (or the place
+ * saved last), and cuts the --trace file back to `mark`: what the page
+ * traced since went with it, and is traced again. The load's own record,
+ * of the item it opened at, is one the file has, so it is left out, and
+ * the next goes on from the last `n`.
+ */
+async function openAfterDeath(record, mark) {
+  await game.reopen(record);
+  if (traceFd === null) return;
+  closeSync(traceFd);
+  truncateSync(traceFile, mark.bytes);
+  traceFd = openSync(traceFile, "a");
+  traceBytes = mark.bytes;
+  traced.written = mark.written;
+  traced.dropped = mark.dropped;
+  traced.read = mark.read;
+  traceNext = mark.next;
+  const { records } = await game.trace();
+  traceShift = traceNext - ((records.at(-1)?.n ?? -1) + 1);
+}
+/**
+ * Goes on with a walk whose page died, from the last place kept; false
+ * when it had died there before with no step gained (walk.died), or no
+ * place was kept.
+ */
+async function recoverWalk() {
+  for (;;) {
+    const at = { id: walk.lastId, step: walk.step };
+    if (!walk.died() || kept === null) return false;
+    const used =
+      memory.last === null ? "" : `, using ${megabytes(memory.last)} or more`;
+    console.log(
+      `the page died at step ${at.step} (item ${at.id})${used}: going on in a new page from step ${kept.step} (item ${kept.id}), the routes read so far kept`,
+    );
+    walk.rewind(kept.mark);
+    try {
+      await openAfterDeath(kept.record, kept.trace);
+      return true;
+    } catch (error) {
+      if (error.pageDied !== true) throw error;
+    }
+  }
+}
+
+/**
+ * The player's saved state once it has saved the item `id` as on screen,
+ * which it does as the screen changes; null when it has not in a second.
+ */
+async function stateAt(id) {
+  for (const until = performance.now() + 1000; performance.now() < until; ) {
+    const record = await savedNow();
+    if (record?.ctx?.lastShown === id) return record;
+    await sleep(50);
+  }
+  return null;
+}
+
 // The media check's counts over the walk and the visits.
 const media = { loaded: 0, checked: 0, neverRequested: 0 };
-/** Checks the media files of the page's load and of `shown` (item ids). */
-async function checkMedia(shown) {
+/**
+ * Checks the media files of the page's load and of `shown` (item ids).
+ * Should the page die, once more in a new one (`again` false then).
+ */
+async function checkMedia(shown, again = true) {
   let progress = null;
   const progressBeat = setInterval(() => {
     if (progress !== null) say(mediaCheckLine(progress));
@@ -490,7 +654,21 @@ async function checkMedia(shown) {
     media.loaded += counts.loaded;
     media.checked += counts.checked;
     media.neverRequested += counts.neverRequested;
-  } catch (error) {
+  } catch (failed) {
+    let error = failed;
+    if (error.pageDied === true && again) {
+      clearInterval(progressBeat);
+      console.log(
+        "the page died during the media check: checking again in a new page",
+      );
+      try {
+        await openAfterDeath(null, traceMark());
+        await checkMedia(shown, false);
+        return;
+      } catch (reopening) {
+        error = reopening;
+      }
+    }
     // Says what failed: a WebKit driver error, say, names no check.
     say(`media check: ${error.message.replace(/^checkMedia: /, "")}`);
     mediaFailed = true;
@@ -504,9 +682,11 @@ async function checkMedia(shown) {
  * game at its decision's `after` item, picks the route there and presses
  * Space through it (walk.mjs startVisit), printing `  visit N.S:
  * <summary>` each time the screen changes; with --trace, a visit record
- * then the load's own records; then the media check of what it showed.
+ * then the load's own records; then the media check of what it showed. A
+ * page that dies on the visit is opened again and the visit begun again,
+ * once (`again` false then).
  */
-async function visitRoute(route, number, total) {
+async function visitRoute(route, number, total, again = true) {
   console.log(
     `visit ${number} of ${total}: route ${route.route} of choice ${route.decision}, going back to ${route.returnTo}${route.filler ? " (filler)" : ""}, from ${route.afterId}`,
   );
@@ -519,14 +699,15 @@ async function visitRoute(route, number, total) {
   });
   let step = 0;
   let last = null;
+  let began = null;
   beat = () =>
     `go-back route ${number} of ${total} (${route.route}), step ${step}; on screen: ${last ?? "nothing yet"}`;
   try {
     if (traceFd !== null) {
       await writeTrace(`visit ${number} began`);
-      writeSync(
-        traceFd,
-        `${JSON.stringify({
+      began = traceMark();
+      writeRecords([
+        {
           kind: "visit",
           visit: number,
           decisionId: route.decision,
@@ -534,9 +715,10 @@ async function visitRoute(route, number, total) {
           returnTo: route.returnTo,
           filler: route.filler,
           from: route.afterId,
-        })}\n`,
-      );
-      traced.written += 1;
+        },
+      ]);
+      // The visit's load traces afresh, `n` from 0.
+      traceShift = 0;
     }
     let now = await game.openAt(route.afterId);
     for (;;) {
@@ -567,6 +749,16 @@ async function visitRoute(route, number, total) {
     walk.recordVisit(route, visit.result);
   } catch (error) {
     beat = null;
+    if (error.pageDied === true && again) {
+      console.log(
+        `the page died on visit ${number}: going on with it in a new page`,
+      );
+      const opened = await openAfterDeath(null, began).then(
+        () => true,
+        () => false,
+      );
+      if (opened) return visitRoute(route, number, total, false);
+    }
     walk.recordVisit(route, {
       reached: false,
       why: error.message,
@@ -591,22 +783,52 @@ try {
     ),
   );
   let last = null;
+  // The last step printed: those taken again after a death are not.
+  let printed = -1;
+  /** Takes the walk's next step; true once the walk has stopped. */
+  const takeStep = async () => {
+    if (walk.step >= 0) {
+      if (walk.still > 0) await sleep(STILL_GAP_MS);
+      await game.press("Space");
+    }
+    const now = await game.current();
+    if (traceFd !== null && walk.step % TRACE_DRAIN_STEPS === 0) {
+      await writeTrace(`step ${walk.step + 1}`);
+    }
+    const stop = walk.see(now, performance.now());
+    const line = `${summary(now)}${timedNote(passedTimed(now, items))}`;
+    if (line !== last && walk.step > printed) {
+      console.log(`  ${walk.step}: ${line}`);
+    }
+    last = line;
+    printed = Math.max(printed, walk.step);
+    await checkOverflow(now, `step ${walk.step}`);
+    if (stop === null) await keepPlace(now, line);
+    return stop !== null;
+  };
   try {
+    await readMemory();
     for (;;) {
-      if (walk.step >= 0) {
-        if (walk.still > 0) await sleep(STILL_GAP_MS);
-        await game.press("Space");
+      try {
+        if (await takeStep()) break;
+      } catch (error) {
+        if (error.pageDied !== true) throw error;
+        if (!(await recoverWalk())) {
+          if (walk.stop === null) throw error;
+          break;
+        }
+        last = kept.line;
       }
-      const now = await game.current();
-      if (traceFd !== null && walk.step % TRACE_DRAIN_STEPS === 0) {
-        await writeTrace(`step ${walk.step + 1}`);
-      }
-      const stop = walk.see(now, performance.now());
-      const line = `${summary(now)}${timedNote(passedTimed(now, items))}`;
-      if (line !== last) console.log(`  ${walk.step}: ${line}`);
-      last = line;
-      await checkOverflow(now, `step ${walk.step}`);
-      if (stop !== null) break;
+    }
+    if (walk.stop.reason !== "page") await readMemory();
+    // What whole routes read only past --until is not missing from its span.
+    if (args.until !== null && walk.stop.reason === "until") {
+      walk.leaveOut(
+        laterRoutes(
+          game.manifest,
+          await stateAt(walk.lastId).catch(() => null),
+        ),
+      );
     }
   } catch (error) {
     // A WebKit driver that timed out twice in one press or read
@@ -618,11 +840,21 @@ try {
   }
   beat = null;
   for (const line of walk.stopLines()) console.log(line);
-  if (walk.stop.reason === "driver" && walk.stop.id !== null) {
+  if (["driver", "page"].includes(walk.stop.reason) && walk.stop.id !== null) {
     console.log(`  ${resumeCommand(args, walk.stop.id, walk.stop.step)}`);
   }
   // The walk's media are checked before any visit reloads the page.
-  if (args.mediaCheck) await checkMedia(walk.shown());
+  // One that died twice over has none to check with.
+  if (args.mediaCheck && walk.stop.reason === "page") {
+    say("media files not checked: the page died");
+    mediaFailed = true;
+  } else if (args.mediaCheck) {
+    // What the walk traced is read first, should the check end the page.
+    if (traceFd !== null && walk.stop.reason !== "driver") {
+      await writeTrace(`step ${walk.step}`).catch(() => {});
+    }
+    await checkMedia(walk.shown());
+  }
   const visits = walk.toVisit();
   for (const [n, route] of visits.entries()) {
     await visitRoute(route, n + 1, visits.length);
@@ -630,6 +862,11 @@ try {
   clearInterval(heartbeat);
   for (const line of walk.summaryLines()) console.log(line);
   console.log(overflowSummaryLine(gameWindow, overflowing));
+  if (memory.start !== null) {
+    console.log(
+      `page memory: ${megabytes(memory.start)} at the start, ${megabytes(memory.most)} at most, ${megabytes(memory.last)} at the end of the walk`,
+    );
+  }
   if (traceFd !== null) {
     try {
       await writeTrace("the end");

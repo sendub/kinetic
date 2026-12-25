@@ -5,7 +5,7 @@
 
 import { onUiLanguageChange } from "../i18n/catalogue.ts";
 import { isTimed, type Machine } from "../machine/machine";
-import type { Item, MachineState, Manifest } from "../machine/types";
+import type { Item, JumpView, MachineState, Manifest } from "../machine/types";
 import { boxRun, createBoxLayer, usableBoxes } from "./boxes";
 import { endCardText } from "./endcard";
 import { createGameWords, type GameWords } from "./gamewords";
@@ -478,6 +478,9 @@ export function mountShell({
   // stops on shows the moment it ends.
   let skipping = false;
   let endCardDue = false;
+  /** The jump last seen (`state.jumped`) and how many there were (`data-jump`). */
+  let landed: JumpView | undefined;
+  let landings = 0;
   let noticeDue = false;
 
   function applyCaptions(): void {
@@ -579,6 +582,29 @@ export function mountShell({
     const part = state.part?.index;
     captions.update(run.length === 0 ? shown : undefined, words, part);
     boxLayer.update(run, words, part);
+    // Skipping, for tests (docs/plan.md Phase 69 item 2c): `read` while Play
+    // all routes skips by itself through what it has read already, `on`
+    // while Tab's skip runs, `end` on the item a skip stopped at; else no
+    // attribute.
+    const skip = state.skipping
+      ? state.readAgain === true
+        ? "read"
+        : "on"
+      : machine.arrival().kind === "skip"
+        ? "end"
+        : null;
+    if (skip === null) stage.removeAttribute("data-skip");
+    else stage.setAttribute("data-skip", skip);
+    // Each time Play all routes took the reader elsewhere by itself, for
+    // tests: `n kind`, the nth jump since the load and its kind (`JumpView`),
+    // set before the item's id and kept until the next.
+    if (state.jumped !== landed) {
+      landed = state.jumped;
+      if (landed !== undefined) {
+        landings += 1;
+        stage.setAttribute("data-jump", `${landings} ${landed.kind}`);
+      }
+    }
     // The item whose screen this is, for tests (docs/plan.md Phase 46): the
     // cursor's, whose line and picture were just applied, so no painted
     // frame pairs one item's screen with another's id. Under a choice it is

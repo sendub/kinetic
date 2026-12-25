@@ -253,7 +253,9 @@ build, install or download.
   driver's Nth key request, still sent (`key:N+`: that one and every
   request after it; `drain:N` and `drain:N+` the same from the Nth read
   of the item trace), to test the retry in `testing/retry.mjs`; never
-  set it for a real check.
+  set it for a real check. `KINETIC_TEST_PAGE_DEATH=key:N` (test-only, the
+  same file) kills the WebKit page's process before the Nth key request
+  (`key:N,M`; `key:N+`: that one and every one after it).
   `KINETIC_SCRATCH_DIR` moves the testing library's scratch folder
   (fresh Chrome profiles, crash dumps; default a checkout's `.tmp/`,
   else the per-user cache's `check/`; `testing/scratch.mjs`).

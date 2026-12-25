@@ -32,6 +32,9 @@
 //   `ambienceAfter` waits while the channel's one-shot plays, then joins;
 //   walked back onto, it plays at once and nothing fires;
 // - the join's music follows the route read last, each route in turn;
+// - a source that stopped or ended lets go of its decoded sound (docs/
+//   plan.md Phase 69 item 2c), which WebKit would keep as long as the page
+//   lives;
 // - with a gesture required (the WebKit driver's option; Chrome always
 //   requires one) nothing plays after a reload until a key, the "Press any
 //   key for sound" hint shows and moves nothing, Esc does not unlock it,
@@ -1143,6 +1146,40 @@ async function joinMusic({ check, open, folders }) {
   );
 }
 
+// Every source node the player makes from now on, in `window.__sources`.
+const KEEP_SOURCES = () => {
+  window.__sources = [];
+  const make = AudioContext.prototype.createBufferSource;
+  AudioContext.prototype.createBufferSource = function () {
+    const source = make.call(this);
+    window.__sources.push(source);
+    return source;
+  };
+};
+
+async function stoppedSources({ check, open, folders }) {
+  if (!built(check, folders)) return;
+  const { page, cdp } = await openDemo(open, "stopped-sources");
+  await page.evaluate(KEEP_SOURCES);
+  await spaceToItem(page, cdp, "branch-join");
+  const target = expectedTarget("branch-join", "cold");
+  await waitSound(page, (s) => bedMatches(s, target));
+  await sleep(1500);
+  const read = await page.evaluate(() => ({
+    made: window.__sources.length,
+    holding: window.__sources.filter((source) => source.buffer !== null).length,
+    playing: document
+      .getElementById("audio")
+      .sounds()
+      .filter((sound) => !sound.paused).length,
+  }));
+  check(
+    "a source that stopped or ended holds its decoded sound no longer (WebKit would keep it in memory as long as the page lives)",
+    read.made > read.playing && read.holding <= read.playing,
+    read,
+  );
+}
+
 async function unlock({ check, open, folders }) {
   if (!built(check, folders)) return;
   const { page, cdp } = await openDemo(open, "unlock", {
@@ -2217,6 +2254,7 @@ export const parts = [
   oneShots,
   queuedSounds,
   joinMusic,
+  stoppedSources,
   unlock,
   soundsAfterUnlock,
   autoplay,

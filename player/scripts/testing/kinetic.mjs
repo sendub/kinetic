@@ -202,24 +202,46 @@ const STAGE_ITEM = () =>
 // with its stack, so a read waits for that, at most `ms` (the player's
 // STACK_WAIT_MS, src/render/visual.ts, with room to spare). An older
 // player never sets it, and its read waits for nothing.
+//
+// It waits too while Play all routes skips by itself through a scene it has
+// read already (`data-skip="read"`, docs/plan.md Phase 69 item 2c), so that
+// no key of a walk stops the skip and reads the scene again: as long as the
+// items change, up to STAGE_SKIP_MS a call (the handle's read() goes on
+// from there; a request must answer within the driver's 30 s).
 const STAGE_BUSY_MS = 3000;
-const STAGE_SETTLED = (ms) =>
+const STAGE_SKIP_MS = 10000;
+const STAGE_SETTLED = (ms, skipMs) =>
   new Promise((resolve) => {
     const stage = document.getElementById("stage");
-    if (stage?.getAttribute("aria-busy") !== "true") {
+    const settled = () =>
+      stage?.getAttribute("aria-busy") !== "true" &&
+      stage?.getAttribute("data-skip") !== "read";
+    if (settled()) {
       resolve();
       return;
     }
+    const started = performance.now();
+    let timer;
     const done = () => {
       watch.disconnect();
       clearTimeout(timer);
       resolve();
     };
-    const watch = new MutationObserver(() => {
-      if (stage.getAttribute("aria-busy") !== "true") done();
+    const arm = () => {
+      clearTimeout(timer);
+      const left = skipMs - (performance.now() - started);
+      timer = setTimeout(done, Math.max(0, Math.min(ms, left)));
+    };
+    const watch = new MutationObserver((records) => {
+      if (settled()) done();
+      else if (records.some((record) => record.attributeName === "data-item"))
+        arm();
     });
-    watch.observe(stage, { attributes: true, attributeFilter: ["aria-busy"] });
-    const timer = setTimeout(done, ms);
+    watch.observe(stage, {
+      attributes: true,
+      attributeFilter: ["aria-busy", "data-skip", "data-item"],
+    });
+    arm();
   });
 
 // The ids of the items whose screens the stage showed (its `data-item`),
@@ -227,14 +249,35 @@ const STAGE_SETTLED = (ms) =>
 // a read can tell what passed between two reads: a timed item
 // (docs/content-format.md "Timing", `moveOn`) moves on by itself, as fast
 // as a frame. A read takes the list and leaves it empty (READ_NOW); at
-// most PASSED_CAP ids wait, the oldest dropped first.
+// most PASSED_CAP ids wait, the oldest dropped first. Beside them, which
+// were passed or stopped at by a skip (`data-skip`), and the kind of each
+// jump Play all routes made by itself (`data-jump`).
 const PASSED_CAP = 10000;
 const TRACK_PASSED = (cap) => {
   window.__kineticPassed = [];
+  window.__kineticSkipped = [];
+  window.__kineticJumps = [];
+  let jumped = null;
   const watch = new MutationObserver((records) => {
     for (const record of records) {
       if (record.target.id !== "stage") continue;
+      if (record.attributeName === "data-jump") {
+        const jump = record.target.getAttribute("data-jump");
+        if (jump !== null && jump !== jumped)
+          window.__kineticJumps.push(jump.split(" ")[1]);
+        jumped = jump;
+        continue;
+      }
       const id = record.target.getAttribute("data-item");
+      const skips = window.__kineticSkipped;
+      if (
+        id !== null &&
+        skips.at(-1) !== id &&
+        record.target.hasAttribute("data-skip")
+      ) {
+        skips.push(id);
+        if (skips.length > cap) skips.shift();
+      }
       const list = window.__kineticPassed;
       if (id === null || list[list.length - 1] === id) continue;
       list.push(id);
@@ -244,18 +287,28 @@ const TRACK_PASSED = (cap) => {
   watch.observe(document, {
     subtree: true,
     attributes: true,
-    attributeFilter: ["data-item"],
+    attributeFilter: ["data-item", "data-jump"],
   });
 };
 
-// TRACK_PASSED's list since the last read, which it empties; null when the
-// page has none.
+// TRACK_PASSED's lists since the last read, which it empties: `{ passed,
+// skipped, jumps }`.
 const TAKE_PASSED = () => {
-  const list = window.__kineticPassed;
-  if (!Array.isArray(list)) return null;
+  const taken = {
+    passed: window.__kineticPassed ?? [],
+    skipped: window.__kineticSkipped ?? [],
+    jumps: window.__kineticJumps ?? [],
+  };
   window.__kineticPassed = [];
-  return list;
+  window.__kineticSkipped = [];
+  window.__kineticJumps = [];
+  return taken;
 };
+
+// Whether the player still skips by itself through what it has read
+// already (STAGE_SETTLED gave up waiting).
+const STILL_SKIPPING = () =>
+  document.getElementById("stage")?.getAttribute("data-skip") === "read";
 
 // The stage's `data-segment` (docs/plan.md Phase 49, item 4): `n/m` while
 // segment n (from 1) of the video item's m is active; null when none is,
@@ -347,10 +400,11 @@ export const readAudio = (doc) => {
 };
 
 // Everything current() reports, read in one round trip.
-const READ_NOW = `(async () => (await (${STAGE_SETTLED})(${STAGE_BUSY_MS}), {
+const READ_NOW = `(async () => (await (${STAGE_SETTLED})(${STAGE_BUSY_MS}, ${STAGE_SKIP_MS}), {
   state: (${PAGE_STATE})(),
   dataItem: (${STAGE_ITEM})(),
-  passed: (${TAKE_PASSED})(),
+  ...(${TAKE_PASSED})(),
+  skipping: (${STILL_SKIPPING})(),
   segment: (${STAGE_SEGMENT})(),
   part: (${STAGE_PART})(),
   endCard: (${END_CARD})(),
@@ -359,6 +413,10 @@ const READ_NOW = `(async () => (await (${STAGE_SETTLED})(${STAGE_BUSY_MS}), {
   audio: (${readAudio})(document),
   playAll: document.querySelector(".config-play-all")?.getAttribute("aria-pressed") ?? null,
 }))()`;
+
+// The line errors() has for a WebKit page whose process died (the driver's
+// words, apps/macos/driver/main.swift).
+const PAGE_DIED_LINE = "[pageerror] web content process terminated";
 
 // The keydown and keyup events the page has received, which the WebKit
 // driver's page shim counts (apps/macos/driver/main.swift); null without
@@ -417,12 +475,13 @@ export function checkSavedState(record) {
 // (`storyKey`, else FOLDER_KEY's) before the player reads storage: given
 // to evaluateOnNewDocument, it runs before the page's scripts, and its
 // open and its write are queued ahead of the player's, which IndexedDB
-// serves in order. Once per page: a sessionStorage mark, which survives a
-// reload, keeps a reload from writing it again. A database not there yet
+// serves in order. Once per page and `mark`: a sessionStorage mark, which
+// survives a reload, keeps a reload from writing it again; reopen() writes
+// another record with a mark of its own. A database not there yet
 // is made with the player's stores, as the player makes it. A failed
 // write is a console error, which errors() lists.
-const SEED_STATE = (storyKey, record) => {
-  const MARK = "kinetic-test-saved-state";
+const SEED_STATE = (storyKey, record, mark = 0) => {
+  const MARK = `kinetic-test-saved-state-${mark}`;
   try {
     if (sessionStorage.getItem(MARK) !== null) return;
     sessionStorage.setItem(MARK, "1");
@@ -920,7 +979,8 @@ const PLAYER_UP = () =>
 async function waitForPlayer(page) {
   try {
     await page.waitForFunction(PLAYER_UP, { timeout: START_MS });
-  } catch {
+  } catch (error) {
+    if (error.pageDied === true) throw error;
     throw new Error(`openGame: the player did not start within ${START_MS} ms`);
   }
   const failed = await page.evaluate(
@@ -1618,6 +1678,7 @@ export async function openGame(folder, options = {}) {
         indexUrl: url,
         mediaChecks: mediaChecks !== false,
         traced: trace,
+        storyKey,
         log,
       },
       {
@@ -1667,6 +1728,7 @@ function gameHandle(
     indexUrl,
     mediaChecks,
     traced,
+    storyKey,
     log = null,
   },
   fields,
@@ -1680,6 +1742,8 @@ function gameHandle(
   // the item's id on the page never needs it.
   let screens = null;
   let lastIndex = 0;
+  // How many state records reopen() wrote (each has a mark of its own).
+  let seeds = 0;
   // The media files earlier loads of the page answered (openAt), by URL:
   // checkMedia() neither checks nor counts them again.
   const carried = new Set();
@@ -1690,10 +1754,24 @@ function gameHandle(
   const webkit = fields.engine === "webkit";
   // Each retry is one of openGame's notes (`log`).
   const note = (line) => log?.(line);
-  const read = () =>
+  const readOnce = () =>
     webkit
       ? readRetried(() => page.evaluate(READ_NOW), note)
       : page.evaluate(READ_NOW);
+  // One reading; more, put together, while the player skips by itself
+  // through what it has read already, as long as its items change.
+  const read = async () => {
+    let raw = await readOnce();
+    while (raw.skipping) {
+      const next = await readOnce();
+      const moved = next.dataItem !== raw.dataItem;
+      for (const list of ["passed", "skipped", "jumps"])
+        next[list] = [...raw[list], ...next[list]];
+      raw = next;
+      if (!moved) break;
+    }
+    return raw;
+  };
   const pressOnce = (name) =>
     webkit
       ? pressRetried({
@@ -1776,9 +1854,9 @@ function gameHandle(
       segment: readSegment(now.segment),
       part: readPart(now.part),
       audio: now.audio,
-      passed: Array.isArray(now.passed)
-        ? now.passed.filter((id) => ids.has(id))
-        : [],
+      passed: now.passed.filter((id) => ids.has(id)),
+      skipped: now.skipped.filter((id) => ids.has(id)),
+      jumps: now.jumps,
     };
   };
 
@@ -1847,13 +1925,21 @@ function gameHandle(
     /**
      * What the screen shows: `{ id, index, text, speaker, file, layers,
      * layerTree, choice, screen, foundBy, ambiguous, endCard, segment, part,
-     * audio, passed }`. `passed` lists the ids of the items whose screens
+     * audio, passed, skipped, jumps }`. `passed` lists the ids of the items whose screens
      * the stage showed since the previous read (of this handle, or since
      * the page loaded), in order, the one on screen last: a timed item
      * (docs/content-format.md "Timing", `moveOn`) moves on by itself and
      * may come and go between two reads; [] from a player older than the
      * stage's `data-item`. An item id given to waitForItem or spaceUntil
-     * is reached when it is on screen or in `passed`. `id` and `index` name the item on screen (null and -1 for
+     * is reached when it is on screen or in `passed`. While Play all routes
+     * skips by itself through a scene it has read already, the read waits
+     * for the skip to end, so that no key sent after it stops the skip.
+     * `skipped` lists the ids of `passed`, and the one on screen, that a
+     * skip passed or stopped at, and `jumps` the kind of each time Play
+     * all routes took the reader elsewhere by itself since the previous
+     * read ("route": back at a choice for its next route; "part", "pick",
+     * "test", "on": docs/player.md, "Whole routes"); both [] from an older
+     * player. `id` and `index` name the item on screen (null and -1 for
      * none); `file` is the picture or video on screen and `layers` the
      * pictures a layered stack draws over it, in drawing order
      * (docs/content-format.md, "Layered pictures"), a layer's own picture
@@ -2019,6 +2105,35 @@ function gameHandle(
       await waitForPlayer(page);
       if (closeHelp) await dismissHelp(page, cdp);
       return current();
+    },
+    /**
+     * After the page's web content process died (WebKit; a request's error
+     * then has `pageDied` true): opens the game again in a new page of the
+     * same browser, whose storage outlives the process, at the place of
+     * `record`, a state record savedState() gave earlier, or with none at
+     * the place saved last. The death's own line is taken out of
+     * errors(). Resolves with current(). The item trace starts again from
+     * `n` 0, and records not yet read are gone. check-game goes on with a
+     * walk this way.
+     */
+    async reopen(record = null) {
+      if (record !== null) {
+        seeds += 1;
+        await page.evaluateOnNewDocument(SEED_STATE, storyKey, record, seeds);
+      }
+      await page.reload();
+      await waitForPlayer(page);
+      const died = errors.indexOf(PAGE_DIED_LINE);
+      if (died >= 0) errors.splice(died, 1);
+      if (closeHelp) await dismissHelp(page, cdp);
+      return current();
+    },
+    /**
+     * The memory the page's web content process uses, in bytes, on WebKit;
+     * null on Chrome, or when it has died.
+     */
+    async memory() {
+      return webkit ? ((await page.webProcess())?.memory ?? null) : null;
     },
     /** Saves a PNG of the page at `path` (folders made as needed); resolves with its full path. */
     async screenshot(path) {

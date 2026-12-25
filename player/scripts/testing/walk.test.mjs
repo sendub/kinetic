@@ -15,6 +15,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  againAllowance,
   baseHash,
   capFor,
   exitCode,
@@ -24,6 +25,7 @@ import {
   headerLine,
   languageLines,
   languageProblem,
+  laterRoutes,
   mediaCheckLine,
   mediaSummaryLine,
   overflowSummaryLine,
@@ -1822,5 +1824,162 @@ describe("timed items (moveOn, docs/plan.md Phase 66 item 1)", () => {
       done: true,
     });
     expect(visit.result).toMatchObject({ reached: true, shown: [1, 2, 3] });
+  });
+});
+
+describe("whole routes (docs/plan.md Phase 69 item 2c)", () => {
+  const again = (walk) =>
+    walk.summaryLines().find((line) => line.includes("read again")) ?? null;
+
+  it("counts the times it went back, the other jumps and the items read again", () => {
+    const walk = walkThrough([
+      screen("a"),
+      screen("b"),
+      screen("c", { passed: ["b", "c"] }),
+      // The choice drawn over its item again is no reading of it.
+      screen("a", { choice: { prompt: "?", rows: [] }, passed: ["a"] }),
+      screen("d", { jumps: ["route"], passed: ["d"] }),
+      screen("b", { jumps: ["part"], passed: ["b"] }),
+      screen("e", { endCard: CARD, passed: ["e"] }),
+      screen("e", { endCard: CARD, passed: ["e"] }),
+    ]);
+    expect(walk.stop?.reason).toBe("end");
+    expect(again(walk)).toBe(
+      "went back for a choice's next route 1 time, jumped to another part of the story 1 time, 1 item read again",
+    );
+  });
+
+  it("does not count what a skip passed as read again", () => {
+    const walk = walkThrough([
+      screen("a"),
+      screen("b"),
+      screen("c"),
+      screen("d", { passed: ["b", "c", "d"], skipped: ["b", "c"] }),
+      screen("e"),
+      screen("e"),
+    ]);
+    expect(again(walk)).toBe(null);
+  });
+
+  it("says nothing of it for a walk that only read on", () => {
+    expect(again(walkThrough([...IDS, "e"].map((id) => screen(id))))).toBe(
+      null,
+    );
+  });
+
+  const branches = [
+    {
+      id: "bag",
+      after: "a",
+      routes: [
+        { id: "map", start: "b", end: "b" },
+        { id: "lamp", start: "c", end: "c" },
+      ],
+      shared: [{ id: "night", start: "d", end: "e", between: true }],
+    },
+    {
+      id: "gate",
+      after: "f",
+      follows: "bag",
+      routes: [
+        { id: "by-map", start: "g", end: "g", when: ["map"] },
+        { id: "by-lamp", start: "h", end: "h", when: ["lamp"] },
+      ],
+    },
+    {
+      id: "inn",
+      after: "i",
+      follows: "hat",
+      routes: [{ id: "deep", start: "j", end: "k", when: [["x", "bag", "y"]] }],
+    },
+  ];
+  const manifest = {
+    items: [..."abcdefghijkl"].map((id) => ({ id, type: "text", text: id })),
+    branches,
+  };
+
+  it("allows --steps all two presses more a route, and a between scene each time it is read", () => {
+    expect(againAllowance(manifest)).toBe(2 * 5);
+    // A third route reads the scene's two items once more.
+    const [bag, ...rest] = branches;
+    const third = { id: "rope", start: "l", end: "l" };
+    const three = { ...bag, routes: [...bag.routes, third] };
+    expect(againAllowance({ ...manifest, branches: [three, ...rest] })).toBe(
+      2 * 6 + 2 * 2,
+    );
+    expect(againAllowance({})).toBe(0);
+    expect(capFor(12, 0, 0, 14)).toBe(2 * 12 + 14 + 1000);
+  });
+
+  it("the cap's line says so", () => {
+    const walk = startWalk({ ids: IDS, steps: "all", again: 14 });
+    for (let n = 0; walk.stop === null; n += 1)
+      walk.see(screen(IDS[n % 4]), n * 10);
+    expect(walk.stop.reason).toBe("cap");
+    expect(walk.stopLines()[0]).toContain(
+      "--steps all presses at most twice the 5 items, plus 14 for going back, plus 1000",
+    );
+  });
+
+  it("laterRoutes is the routes of an open choice not being read, and of its tests", () => {
+    const record = (choices) => ({ ctx: { following: { choices } } });
+    const ids = (state) =>
+      [...laterRoutes(manifest, state)].map((n) => manifest.items[n].id);
+    const open = { decision: "bag", route: "map", first: 1, since: 1 };
+    expect(ids(record([open]))).toEqual(["c", "g", "h", "j", "k"]);
+    expect(ids(record([{ ...open, done: true }]))).toEqual([]);
+    expect(ids(null)).toEqual([]);
+    expect(ids({ ctx: {} })).toEqual([]);
+  });
+
+  it("an --until span leaves out what whole routes read later", () => {
+    const span = untilSpan({ items: IDS.map((id) => ({ id })) }, "a", "d");
+    const walk = walkThrough([screen("a"), screen("b"), screen("d")], {
+      until: "d",
+      span,
+    });
+    expect(exitCode(walk, 0)).toBe(3);
+    walk.leaveOut(new Set([2]));
+    expect(exitCode(walk, 0)).toBe(0);
+    expect(walk.summaryLines()).toContain(
+      "span: 3 of 3 items shown from a to d",
+    );
+  });
+});
+
+describe("a page that dies (docs/plan.md Phase 69 item 2c)", () => {
+  it("goes back to a mark, its counts those of a walk with no death", () => {
+    const walk = startWalk({ ids: IDS, steps: "all" });
+    walk.see(screen("a"), 0);
+    const mark = walk.mark();
+    walk.see(screen("b"), 10);
+    walk.see(screen("c", { jumps: ["route"] }), 20);
+    expect(walk.died()).toBe(true);
+    walk.rewind(mark);
+    expect(walk.step).toBe(0);
+    walk.see(screen("b"), 30);
+    walk.see(screen("c", { jumps: ["route"] }), 40);
+    walk.see(screen("d"), 50);
+    expect(walk.summaryLines()).toContain(
+      "went back for a choice's next route 1 time",
+    );
+    // Past where it died: another death is told and gone on from too.
+    expect(walk.died()).toBe(true);
+  });
+
+  it("a death with no step gained ends the walk, exit 1, with the item to resume at", () => {
+    const walk = startWalk({ ids: IDS, steps: "all" });
+    walk.see(screen("a"), 0);
+    const mark = walk.mark();
+    walk.see(screen("b"), 10);
+    expect(walk.died()).toBe(true);
+    walk.rewind(mark);
+    // Dead again before it is back there: the furthest item is named.
+    expect(walk.died()).toBe(false);
+    expect(walk.stop).toMatchObject({ reason: "page", step: 1, id: "b" });
+    expect(walk.stopLines()).toEqual([
+      "the walk stopped: the page died again at item b (step 1) with no step gained; resume with --start-at b",
+    ]);
+    expect(exitCode(walk, 0)).toBe(1);
   });
 });

@@ -45,6 +45,18 @@ something more of an author.
   the parts themselves under `reach`, and `--dot` shows the counts on each
   choice. CREATE.md, "kinetic routes".
 - **Games with thousands of choices open sooner**: seconds sooner at 8,000.
+- **Less memory over a long read with sound.** In the Mac app and Safari
+  every track that had played kept its decoded sound in memory until the
+  game was closed. It now goes when the track stops.
+- **`kinetic check` walks whole routes.** Where the player skips by itself
+  through a scene it has read already, the walk now lets it: before, its
+  own Space stopped the skip and the scene was read again. The summary
+  says how often the walk went back and jumped and how many items it read
+  again, and an `--until` span leaves out the routes read only later. A
+  WebKit page that dies on a long walk no longer ends it: check opens a
+  new page where it was, with the routes read so far kept, says so, and
+  goes on, its `--trace` file with no gap and no repeat. The summary gives
+  the page's memory on WebKit. CREATE.md, "The quick check".
 
 ## 1.23.0 (2026-12-24)
 

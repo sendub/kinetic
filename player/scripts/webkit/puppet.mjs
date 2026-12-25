@@ -51,6 +51,23 @@ export function testDriverTimeout(
     : { kind: m[1], at: Number(m[2]), onward: m[3] === "+" };
 }
 
+/**
+ * Test only: KINETIC_TEST_PAGE_DEATH=key:N kills the page's web content
+ * process (this driver's own, by the id it gives) just before the driver's
+ * Nth key request, counted from 1 since it started (a press is two: its
+ * keydown and its keyup), as WebKit's memory limit does on a long walk;
+ * `key:N,M` before each of those, `key:N+` before that one and every one
+ * after it. Returns a function saying whether the Nth request is one, or
+ * null when unset or malformed. Never set it for a real check (docs/plan.md
+ * Phase 69 item 2c; checkgame.scenario.mjs).
+ */
+export function testPageDeath(value = process.env.KINETIC_TEST_PAGE_DEATH) {
+  const m = /^key:([1-9]\d*(?:,[1-9]\d*)*)(\+?)$/.exec(value ?? "");
+  if (m === null) return null;
+  const at = m[1].split(",").map(Number);
+  return (n) => at.includes(n) || (m[2] === "+" && n > at.at(-1));
+}
+
 /** The kind of request testDriverTimeout counts, or null for others. */
 const timeoutKind = (cmd, params) =>
   cmd === "key"
@@ -107,7 +124,16 @@ function connect(proc) {
         clearTimeout(timer);
         pending.delete(msg.id);
         if (msg.ok) resolve(msg.value);
-        else reject(new Error(cleanError(msg.error)));
+        else {
+          // Tagged so check-game.mjs can go on in a new page.
+          const error = new Error(
+            msg.died === true
+              ? "the page died (its WebKit web content process ended)"
+              : cleanError(msg.error),
+          );
+          if (msg.died === true) error.pageDied = true;
+          reject(error);
+        }
       }
     }
   });
@@ -127,7 +153,19 @@ function connect(proc) {
     }
     pending.clear();
   });
-  const send = (cmd, params = {}, timeoutMs = PROTOCOL_TIMEOUT_MS) =>
+  const dies = testPageDeath();
+  let keys = 0;
+  const send = async (cmd, params = {}, timeoutMs = PROTOCOL_TIMEOUT_MS) => {
+    if (dies !== null && cmd === "key") {
+      keys += 1;
+      if (dies(keys)) {
+        const web = await request("webProcess");
+        if (web !== null) process.kill(web.pid, "SIGKILL");
+      }
+    }
+    return request(cmd, params, timeoutMs);
+  };
+  const request = (cmd, params = {}, timeoutMs = PROTOCOL_TIMEOUT_MS) =>
     new Promise((resolve, reject) => {
       if (proc.exitCode !== null || proc.signalCode !== null) {
         reject(new Error("WebKit driver is gone"));
@@ -432,6 +470,14 @@ class Page {
   setVisible(visible) {
     return this.rpc.send("visible", { visible });
   }
+  /**
+   * Beyond puppeteer: the page's web content process, `{ pid, memory }`
+   * (its memory in bytes, as Activity Monitor counts it and WebKit's limit
+   * does); null when it has died.
+   */
+  webProcess() {
+    return this.rpc.send("webProcess");
+  }
   async evaluate(fn, ...args) {
     return unwrap(
       await this.rpc.send("eval", { body: wrap(callOf(fn, args)) }),
@@ -466,6 +512,8 @@ class Page {
         if (!parsed.timeout)
           return { jsonValue: async () => parsed.v, dispose: async () => {} };
       } catch (error) {
+        // A page whose process died never comes back by itself.
+        if (error.pageDied === true) throw error;
         // A navigation under the wait, or a predicate that throws: retry
         // until the deadline, as puppeteer does.
         lastError = error.message;
