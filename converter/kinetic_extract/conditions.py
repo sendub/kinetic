@@ -27,7 +27,10 @@ kind of decision each chain becomes and words its routes:
   decision inside its route). An absent `else`
   that some choice takes is laid out as a line, its label in
   parentheses, and dropped when the decision follows, unless it is
-  needed as the second route.
+  needed as the second route. A value set anywhere else, in a scene a
+  choice jumps to or calls, ties the chain to the menu that decides it on
+  every way of the story (docs/plan.md Phase 69 item 5;
+  kinetic_extract.choice_values).
 - **ranges**: a counter (`+=`/`-=`, or whole numbers) tested against
   whole numbers. Each arm's whole numbers (an arm takes what earlier arms
   leave) are said as ranges: "love 3 or more", "love 1 or 2", "love
@@ -59,9 +62,11 @@ reader picks; ``unread`` says why (the ledger's `readerPicks`).
 
 An arm no value takes (every place that sets the variable read; for a
 ``pick``, no call's value) or, for a counter, whose numbers earlier arms
-take is dropped, reported (`if arm never taken`); a chain left with one
-arm is read in line. An ordinary decision's absent
-`else` is a route whose one line is its label in parentheses. The prompt
+take is dropped, reported (`if arm never taken`), as is one the variable's
+`default` does not take where the story comes to the test before any
+choice that sets it; a chain left with one arm is read in line. An
+ordinary decision's absent `else` is a route whose one line is its label
+in parentheses. The prompt
 is "Which fits your story so far?". The words are the `converter.*`
 phrases of the player's catalogue (player/src/i18n/en.ts), which `npm run
 i18n` writes to converter/condition-words.json (WORDS_FILE) in every
@@ -101,6 +106,16 @@ class _Unknown:
 
 # A value the converter cannot read (Python, an expression, a counter's).
 UNKNOWN: Any = _Unknown()
+
+
+class _Never:
+    def __repr__(self) -> str:
+        return "NEVER"
+
+
+# What a choice leaves for a test no way leads on to from it: the story
+# ends there (ChoiceTree; kinetic_extract.choice_values).
+NEVER: Any = _Never()
 
 
 # --------------------------------------------------------------------------
@@ -516,6 +531,12 @@ def fold_replay(text: str) -> bool | str | None:
     return None if mentions_replay(rest) else rest
 
 
+def replay_only(test: ast.AST) -> bool:
+    """Whether a block under ``test`` runs only in a gallery's replay."""
+    return _fold_truth(test) is False \
+        and any(_is_replay(n) for n in ast.walk(test))
+
+
 def _kept_text(node: ast.AST, source: str) -> str:
     """``node`` as Python, each part of the test it keeps as written."""
     if hasattr(node, "lineno"):
@@ -890,6 +911,12 @@ class ChainCondition:
     # Whether a choice of the decision it follows takes no route and
     # passes it (the CLI sets it as it writes `follows`).
     passes: bool = False
+    # Whether what the variable holds here was worked out along the
+    # story's ways (kinetic_extract.choice_values; docs/plan.md Phase 69
+    # item 5), and the `default` line it reads when no way to the test
+    # sets it first.
+    traced: bool = False
+    at_default: str | None = None
     # The languages (base and language files) whose words for this
     # decision fell back to English for a phrase.
     english_for: set[str] = field(default_factory=set)
@@ -1544,9 +1571,11 @@ class ChoiceTree:
         for k, value in enumerate(self.values):
             inner = self.nested[k]
             if inner is None:
-                out.append(((k,), arm_of(value)))
+                if value is not NEVER:
+                    out.append(((k,), arm_of(value)))
                 continue
-            arms = {arm_of(v) for _path, v in inner.leaves()}
+            arms = {arm_of(v) for _path, v in inner.leaves()
+                    if v is not NEVER}
             if len(arms) == 1:
                 out.append(((k,), arms.pop()))
             else:
@@ -1725,15 +1754,30 @@ def start_sources(start: dict[str, Any]) -> str:
 def classify(cond: ChainCondition, sets: list[Assignment],
              choice_of: dict[str, tuple[Any, int]],
              before: Before | None = None,
-             jumped: Parent | None = None) -> list[int]:
+             jumped: Parent | None = None,
+             ties: Callable[[], Any] | None = None) -> list[int]:
     """Set ``cond``'s kind and phrases (and for `follows` its record and
     `when`); the arms no value takes, which the caller drops. ``before``
-    and ``jumped`` as for _followed."""
+    and ``jumped`` as for _followed; ``ties`` gives the story's ways
+    (kinetic_extract.choice_values.Ties), read for a chain _followed does
+    not tie and for one the story comes to before the choice."""
     var = cond.variable
     count = len(cond.tests)
     cond.drop_when_following = [False] * count
     cond.phrases = [("otherwise",)] * count
-    followed = _followed(var, sets, choice_of, before, jumped)
+    followed = None if cond.unread else _followed(var, sets, choice_of,
+                                                  before, jumped)
+    if ties is not None:
+        if ties().reads_default(cond.record, var, sets):
+            default = next(a for a in sets if a.op in ("default", "define"))
+            cond.kind, cond.unread = "words", None
+            cond.traced, cond.at_default = True, default.source
+            arm = cond.arm_of(default.literal())
+            return [k for k in range(count) if k != arm]
+        if followed is None:
+            followed = ties().tie(cond.record, var, sets, cond.arm_of)
+            if followed is not None:
+                cond.traced, cond.unread = True, None
     if followed is not None:
         tree, cond.start = followed
         taken: list[list[tuple[int, ...]]] = [[] for _ in range(count)]
@@ -1748,10 +1792,20 @@ def classify(cond: ChainCondition, sets: list[Assignment],
                 cond.phrases[k] = ("chose", or_join(
                     [("text", tree.menu_at(path).whole_choice(path[-1]))
                      for path in taken[k]]))
+        never = [path for path, value in tree.leaves() if value is NEVER]
+        if never:
+            # A choice no way leads on from to the test takes no arm; the
+            # first takes it in ``when`` alone, so no reader passes the
+            # decision by it.
+            next(paths for paths in taken if paths).extend(never)
         explicit = sum(1 for k in range(count - 1) if taken[k])
         if cond.absent_else and taken[-1] and explicit >= 2:
             cond.drop_when_following[-1] = True
         return [k for k in range(count) if not taken[k]]
+    if cond.unread:
+        # The reader picks: no value is known, so every arm is one some
+        # value takes.
+        sets = sets + [Assignment(var, "python", "", "")]
     known = [a.literal() for a in sets]
     ranges = [t.whole_numbers() if t is not None else [] for t in cond.tests]
     numeric = all(r is not None for r in ranges) and all(
@@ -1889,6 +1943,13 @@ def never_taken(cond: ChainCondition, places: int) -> str:
     if cond.kind == "pick":
         return (f"no call of label {cond.label} gives {cond.variable} a "
                 "value it takes")
+    if cond.at_default is not None:
+        return (f"the story comes to the test before any choice that sets "
+                f"{cond.variable}, which has its default at "
+                f"{cond.at_default}")
+    if cond.traced:
+        return (f"no value {cond.variable} has on a way to the test takes "
+                "it")
     every = f"all {places}" if places > 1 else "the one"
     plural = "s" if places > 1 else ""
     return (f"{every} place{plural} that set{'' if plural else 's'} "
@@ -2011,6 +2072,14 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
             resets.append(Resets(parses, start_label))
         return resets[0].jump_parent(record)
 
+    made: list[Any] = []
+
+    def ties() -> Any:
+        if not made:
+            from .choice_values import Ties
+            made.append(Ties(parses, start_label))
+        return made[0]
+
     def process(events: list[Any], parsed: Any) -> list[Any]:
         out: list[Any] = []
         for event in events:
@@ -2038,12 +2107,9 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
                 elif values is not None:
                     dead = pick(cond, values)
                 else:
-                    if cond.unread:
-                        # The reader picks: no value is known, so every
-                        # arm is one some value takes.
-                        sets = sets + [Assignment(cond.variable, "python",
-                                                  "", "")]
-                    dead = classify(cond, sets, choice_of, before, jumped)
+                    dead = classify(
+                        cond, sets, choice_of, before, jumped,
+                        None if cond.variable in copied else ties)
                 for k in reversed(dead):
                     if cond.heads[k]:
                         parsed.reports.append(Report(
@@ -2068,6 +2134,12 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
                     record.skip_reason = (
                         f"every {giver} {cond.variable} takes one arm "
                         f"({head}): read in line")
+                    if cond.at_default is not None:
+                        record.skip_reason = (
+                            "the story comes to it before any choice that "
+                            f"sets {cond.variable}: its default at "
+                            f"{cond.at_default} takes one arm ({head}), "
+                            "read in line")
                     out += process(flow.bodies[0], parsed)
                     continue
                 if cond.kind == "pick":

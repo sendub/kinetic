@@ -537,11 +537,11 @@ def test_a_nested_menu_whose_ways_take_one_arm_is_its_route_alone(
     check_folder(tmp_path, out, manifest)
 
 
-def test_a_variable_set_at_two_sibling_menus_stays_words(
+def test_a_variable_set_at_two_sibling_menus_follows_the_last(
         tmp_path: Path) -> None:
     """Two menus one after the other, neither in the other's choices,
-    both setting `spot`: an ordinary decision, as before Phase 61 item 11,
-    its absent `else` the default's "Otherwise" route."""
+    both setting `spot`, the second in every choice: whatever the first
+    left, the test follows the second (docs/plan.md Phase 69 item 5)."""
     out, manifest, _ledger, _err = extract(tmp_path, (
         'default spot = "none"\n' + LEAD +
         '    menu:\n'
@@ -567,10 +567,10 @@ def test_a_variable_set_at_two_sibling_menus_stays_words(
         '    "The end."\n'
         '    return\n'))
     shape = decision_shape(manifest)
-    assert shape["follows"] is None
-    assert [r[0] for r in shape["routes"]] == [
-        "If you chose: Kitchen", "If you chose: Attic", "Otherwise"]
-    assert "(Otherwise)" in texts(manifest)
+    assert shape["follows"] == 1
+    assert [(r[0], r[4]) for r in shape["routes"]] == [
+        ("If you chose: Kitchen", ["Kitchen"]),
+        ("If you chose: Attic", ["Attic"])]
     check_folder(tmp_path, out, manifest)
 
 
@@ -677,8 +677,8 @@ def test_a_way_through_a_jumped_menu_setting_nothing_passes_the_decision(
 
 def test_a_menu_two_choices_jump_to_is_not_nested(tmp_path: Path) -> None:
     """Both choices of the first menu reach "And now?" by `jump`: it lies
-    past that menu, in neither route, so the chain stays a words decision
-    with its "Otherwise" route, as before Phase 63 item 7."""
+    past that menu, in neither route, and its choices set the value last,
+    so the chain follows it alone (docs/plan.md Phase 69 item 5)."""
     script = jumped().replace(
         '            $ mood = "calm"\n            "You rest."\n'
         '            jump rest\n',
@@ -686,9 +686,8 @@ def test_a_menu_two_choices_jump_to_is_not_nested(tmp_path: Path) -> None:
         '            jump wait\n')
     out, manifest, ledger, _err = extract(tmp_path, script)
     shape = decision_shape(manifest)
-    assert shape["follows"] is None
-    assert shape["routes"][-1][0] == "Otherwise"
-    assert "(Otherwise)" in texts(manifest)
+    assert shape["follows"] == 1
+    assert manifest["branches"][1]["prompt"] == "And now?"
     assert ledger["conditions"][0]["followsThrough"] == []
     check_folder(tmp_path, out, manifest)
 
@@ -841,6 +840,8 @@ def test_a_flag_set_in_two_menus(tmp_path: Path) -> None:
 
 
 def test_a_flag_set_in_label_flow_is_said_in_words(tmp_path: Path) -> None:
+    """Set past where the menu's ways meet, so no choice's (docs/plan.md
+    Phase 69 item 5)."""
     out, manifest, _ledger, _err = extract(tmp_path, (
         'default met_x = False\n' + LEAD +
         '    menu:\n'
@@ -848,7 +849,7 @@ def test_a_flag_set_in_label_flow_is_said_in_words(tmp_path: Path) -> None:
         '            jump go\n'
         '        "Stay":\n'
         '            "You stay."\n'
-        '    jump later\n'
+        '    jump go\n'
         'label go:\n'
         '    $ met_x = True\n'
         '    "You go."\n'
@@ -1018,7 +1019,10 @@ def test_a_second_reset_after_the_menu_is_words(tmp_path: Path) -> None:
     check_folder(tmp_path, out, manifest)
 
 
-def test_a_reset_in_another_menus_choice_is_words(tmp_path: Path) -> None:
+def test_a_reset_in_another_menus_choice_to_the_same_value_follows(
+        tmp_path: Path) -> None:
+    """A choice of another menu sets the value the first line gave: every
+    way comes to the menu with it (docs/plan.md Phase 69 item 5)."""
     script = (LEAD + '    $ pick = "none"\n'
               '    menu:\n'
               '        "Forget":\n'
@@ -1028,8 +1032,9 @@ def test_a_reset_in_another_menus_choice_is_words(tmp_path: Path) -> None:
               '            "You remember."\n'
               '    jump ask\n' + ASK + CHAIN)
     out, manifest, ledger, _err = extract(tmp_path, script)
-    assert decision_shape(manifest)["follows"] is None
-    assert condition_kinds(ledger) == [("words", None)]
+    assert decision_shape(manifest)["follows"] == 1
+    assert condition_kinds(ledger) == [
+        ("follows", manifest["branches"][1]["id"])]
     check_folder(tmp_path, out, manifest)
 
 
@@ -1054,8 +1059,10 @@ def test_resets_that_differ_on_the_way_to_the_menu_are_words(
     check_folder(tmp_path, out, manifest)
 
 
-def test_a_reset_in_a_loop_that_runs_again_after_the_menu_is_words(
+def test_a_reset_in_a_loop_that_runs_again_after_the_menu_follows(
         tmp_path: Path) -> None:
+    """The reset runs again only before the menu asks again: the last
+    pick there decides (docs/plan.md Phase 69 item 5)."""
     script = (LEAD + 'label again:\n'
               '    $ pick = "none"\n'
               '    "Ask."\n'
@@ -1081,7 +1088,8 @@ def test_a_reset_in_a_loop_that_runs_again_after_the_menu_is_words(
               '    return\n')
     out, manifest, ledger, _err = extract(tmp_path, script)
     (cond,) = ledger["conditions"]
-    assert (cond["kind"], cond["follows"]) == ("words", None)
+    assert (cond["kind"], cond["follows"]) == (
+        "follows", manifest["branches"][0]["id"])
     check_folder(tmp_path, out, manifest)
 
 

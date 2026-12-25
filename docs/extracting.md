@@ -2118,9 +2118,9 @@ What the decision is depends on where the variable is set:
   lies inside that choice's route (`kinetic_extract.timeline`'s
   `nested_for`), else it is an ordinary decision. Two menus neither of
   which is nested in the other's choices (one after the other, or one
-  that both choices of the other jump to) are not nested: the chain
-  stays a words decision. When a nested menu did not become a decision
-  inside its route, the chain is an ordinary decision as above. As for
+  that both choices of the other jump to) are not nested (the chain may
+  still follow the later one, below). When a nested menu did not become a
+  decision inside its route, the chain is an ordinary decision as above. As for
   one menu, a missing `else` no way takes is no route: when every way
   sets a value an arm tests, no `Otherwise` route is added (before
   1.16.0 for a written menu, 1.18.0 for one reached by `jump`, such a
@@ -2140,8 +2140,54 @@ What the decision is depends on where the variable is set:
   goes, not in file order: a `jump` goes to its label, a `call` into its
   label and on past it, a computed one to every label the game's code
   names, so a reset in a label written after the menu but jumped to
-  before it counts. Otherwise, or with no `label start`, the chain is a
-  words decision.
+  before it counts. Otherwise the chain is read along the story's ways,
+  as follows.
+
+  Since 1.24.0 the value may be set anywhere (docs/plan.md Phase 69 item
+  5; `kinetic_extract/choice_values.py`): in the scene a choice jumps to
+  or calls, at any depth, or at several menus in turn. The converter
+  follows every way of the program from `label start` (or `--label`) to
+  the test, through jumps, calls and the `return` of each call, and notes
+  which `$ x = ...` line each way passes last. The chain follows a menu
+  when all of this holds:
+
+  - every way to the test passes the menu;
+  - on the ways after each of its choices (the menu not passed again) the
+    value at the test takes one arm, a way that sets nothing keeping what
+    the menu opened with; or every such way passes one menu that only
+    this choice leads to, whose choices decide the arm in turn (a path
+    through nested decisions, as above);
+  - the choices take two arms or more. A line every way passes after the
+    choices have met gives one value whatever was picked, so it ties the
+    test to no choice.
+
+  The menu nearest the test is tried first, so of two menus that both set
+  `x` in every choice the test follows the later. A menu the test's own
+  scene calls or jumps to counts like any other. A set that only a
+  gallery's replay runs (`if _in_replay:` in the scene or in a `python:`
+  block, a scene no way of the story reaches) is ignored. A choice the
+  story ends at, never reaching the test, is in no route's label; its id
+  is listed in the first route's `when`, which no reader sees used.
+
+  The chain stays a decision that asks when any of it is not proven: a
+  value that is no literal, a counter, a menu Ren'Py may pass by (each
+  choice used up once taken, or every choice on a condition), two ways of
+  one route that another test parts (each arm of an `if` counts as one a
+  way may take, whatever its test says), a place that may set `x` at any
+  time (a screen's button to a scene of its own, a label the game's
+  Python jumps to), or a story whose tests take more steps to follow than
+  the converter allows (`STEPS_MAX`; the rest ask).
+
+  A test the story comes to only before any choice that sets its variable
+  reads the variable's `default`: it is no decision, its arm for that
+  value is read in line and the others are left out. The ledger says so
+  twice: `branchDetection` has `skipped (the story comes to it before any
+  choice that sets lamp: its default at game/script.rpy:1 takes one arm
+  (else:), read in line)`, and `report` an `if arm never taken` entry for
+  each arm left out. A test the story also comes back to after the choice
+  keeps every arm and asks. The scenes a screen's buttons call count as
+  coming one after another, as Kinetic reads them, so a choice in one
+  comes before a test in the next.
 - **ranges**: a counter (`+=` or `-=`, or whole numbers) tested against
   whole numbers. Each arm's numbers, what its test passes that no
   earlier arm took, are said as ranges joined by "or": `love 3 or more`,
@@ -2209,8 +2255,10 @@ arms before it take every whole number it tests`); else one no literal
 of the variable's assignments gives, which can only be when the
 converter read every place that sets it (`all 3 places that set x are
 read, and none gives a value it takes`): one it does not read could give
-any value, so then no arm is dropped. A chain left with one arm is read
-in line, `skipped` in `branchDetection` with the arm it took.
+any value, so then no arm is dropped. In a chain tied along the story's
+ways (above) it is an arm no value takes there: `no value x has on a way
+to the test takes it`. A chain left with one arm is read in line,
+`skipped` in `branchDetection` with the arm it took.
 
 A chain whose tests are not all on one variable as above is named whole
 (item 9p): each test is said in words and the chain is a words decision

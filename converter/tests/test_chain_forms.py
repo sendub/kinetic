@@ -933,7 +933,10 @@ def test_a_chain_nested_in_a_linear_menus_route_stays_a_decision(
     on at the next of them, as a decision nested there does (item 9p3:
     item 9p2 read it in a row wherever it was met)."""
     script = ('default met = False\n'
-              'label start:\n    call tail\n    "Lead."\n'
+              # Set here, or the test would read its default alone
+              # (docs/plan.md Phase 69 item 5).
+              'label start:\n    $ met = False\n    call tail\n'
+              '    "Lead."\n'
               'label room:\n    "Room."\n'
               '    menu:\n'
               '        "Look":\n'
@@ -1028,7 +1031,10 @@ def test_a_chain_holding_a_decision_whose_join_shows_nothing_reads_on(
     nothing to hold it. The chain stays read in a row (item 9p3: what
     holds a decision inside it is not known when it opens)."""
     script = ('default met = False\n'
-              'label start:\n    call tail\n    "Lead."\n'
+              # Set here, or the test would read its default alone
+              # (docs/plan.md Phase 69 item 5).
+              'label start:\n    $ met = False\n    call tail\n'
+              '    "Lead."\n'
               'label room:\n    "Room."\n'
               '    menu:\n'
               '        "Look":\n'

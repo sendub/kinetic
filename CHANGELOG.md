@@ -108,6 +108,15 @@ something more of an author.
   new page where it was, with the routes read so far kept, says so, and
   goes on, its `--trace` file with no gap and no repeat. The summary gives
   the page's memory on WebKit. CREATE.md, "The quick check".
+- **A test follows the choice behind it, wherever the value was set.** An
+  `if` on a value the reader's choice set now goes by that choice when
+  the value is set in the scene the choice jumps to or calls, at any
+  depth, or at several menus in turn, the last one the story passes
+  deciding. Before, such a test asked "Which fits your story so far?". A
+  test the story only comes to before the choice reads its variable's
+  default, and the ledger says so. One the converter cannot tie to a
+  choice asks as before. docs/extracting.md, "Conditions". **Upgrading:**
+  convert the game again, with `--previous` to keep its ids.
 - **The hook engine adapter is told the game's functions.** The hints
   file's `"adapter": "hooks"` now needs `"hooks": {"register": NAME,
   "autorun": NAME}`, the game's function that registers a scene on an
