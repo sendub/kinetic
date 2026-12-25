@@ -47,6 +47,17 @@ something more of an author.
   offers that choice on the next press with Play all routes off too.
   Rarely an unread line can still be missed after several such moves.
   docs/player.md, "Play all routes".
+- **A line for every route on the branch map.** Each route of a choice
+  that later scenes depend on now has a line in its own colour, from the
+  choice to the last place it matters: side by side where the routes
+  share the story, apart where a part of it differs. Such a scene shows a
+  small mark on each part in place of a question nobody was asked.
+  Hovering a route, its line or a part lights the whole line and says
+  where that route differs, or whose the part is; a click on a part you
+  have reached reads it as that route. The colours keep apart for the
+  common kinds of colour blindness, and with more contrast asked for. A
+  map of choices nothing later depends on is as it was. In every language
+  the player speaks. docs/player.md, "Routes later scenes depend on".
 - **`kinetic routes` says how far each choice reaches.** For every
   choice it prints the last item a later test of it holds, the decisions
   that test it, how many parts of the story differ on each of its routes,

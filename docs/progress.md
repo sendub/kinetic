@@ -15135,7 +15135,31 @@ truthful: an unchecked box means nothing was accepted.
       but the filler routes. Orchestrator: `npm test` 3211, `npm run
       check`, `follows resume playall` 379/379 on both engines; diff
       scanned, nothing met.
-- [ ] A line for every route on the branch map (item 3).
+- [x] A line for every route on the branch map (item 3). Each route of a
+      choice later scenes depend on has a line of its own colour from the
+      choice to its last effect, side by side through shared story and
+      apart through small upright marks at a test, which has no circle
+      and no number (`render/routelines.ts`, on item 1's reach record,
+      which gained `readers` and `courses`). Pointing at a pill, line or
+      part lights the line; the tooltip lists where the route differs; a
+      click on a reached part reads it as a route that has it. The stock
+      question is not quoted. Decisions taken: the map has one dark
+      theme, so the colours were made for normal and for more contrast,
+      and tested for three kinds of colour blindness; a choice's colours
+      end together at the last place it matters; a bar crosses the lines
+      where the set of lines changes; another choice's lines go through
+      every part they can meet; a part clicked under Play all routes has
+      the part that was left read first. Tests: model, colour and
+      untouched-map tests (a map with no such choice is position for
+      position as before), scenario parts `routeLines` and `partClick`; 22
+      unit tests and 4 checks fail with the change backed out. Subagent:
+      `perf:map` layout no slower in Node; two finished conversions' maps
+      laid out in 0.5 s and 0.03 s, widest bundles 37 and 12 lines.
+      Orchestrator: `npm test` 3316, `npm run check`, `branchmap follows`
+      278/278 on both engines; screenshots at both sizes, both palettes
+      and lit looked at; diff scanned, nothing met. Lead: the first
+      conversion has stretches 8,317 and 6,986 wide with no place to
+      wrap, so Full size draws at a fifth (item 3b).
 - [ ] Too many routes at once (item 3b).
 - [ ] Skip shows each picture whole (item 4).
 - [ ] No engine's own names in Kinetic (item 4b).

@@ -1773,6 +1773,13 @@ and items always use ids, never array positions.
   whose `when` holds a path, as for any table it cannot read. Saved
   progress needs nothing new for paths: the last pick at each decision,
   nested ones included, is saved already.
+
+  On the branch map (since 1.24.0) a following decision that a route of
+  the followed one can reach has no node of its own: the routes of the
+  followed decision each have a line in their own colour from it to the
+  last decision that depends on them, parting here through the routes
+  they take, each drawn as a small mark (docs/player.md, "Routes later
+  scenes depend on"). Its `prompt` is not shown there.
 - `picture` (optional, on a route, since 1.16.0): a picture drawn on the
   route's row of the choice screen beside its label, for a choice a game
   makes on a screen of picture buttons. A picture path (Naming

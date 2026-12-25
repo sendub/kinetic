@@ -808,6 +808,54 @@ describe("where the reader moves about", () => {
       }
   });
 
+  it("a part clicked on the map is read on a route that has it, and the rest follows that route", () => {
+    // `scarf` is tested twice; the reader is on its first route.
+    const scarfs = story("s0 r0 b0 m0 x0 y0 m1 x1 y1 e0", [
+      decision("scarf", "s0", "m0", [route("red", "r0"), route("blue", "b0")]),
+      decision(
+        "gate",
+        "m0",
+        "m1",
+        [route("x", "x0", ["red"]), route("y", "y0", ["blue"])],
+        { follows: "scarf" },
+      ),
+      decision(
+        "tower",
+        "m1",
+        "e0",
+        [route("x", "x1", ["red"]), route("y", "y1", ["blue"])],
+        { follows: "scarf" },
+      ),
+    ]);
+    const machine = start(scarfs, OFF);
+    readOn(machine, () => machine.getState().choice !== undefined);
+    machine.choose(0);
+    readOn(machine, () => at(scarfs, machine) === "x1");
+    machine.showChoice(1);
+    machine.choose(1, "map", [{ decision: 0, route: 1 }]);
+    const log = follow(scarfs, machine);
+    readOn(machine);
+    expect(log.seen.join(" ")).toBe("y0 m1 y1 e0");
+    // Read on that route, but the choice's own part of it is not played.
+    const { playedRoutes } = machine.exportContext();
+    expect(playedRoutes).not.toContainEqual({ decision: 0, route: 1 });
+    machine.destroy();
+
+    // Play all routes takes the part of the route left, then goes on with
+    // the one the click put it on, and comes to all there is.
+    const whole = start(scarfs);
+    readOn(whole, () => at(scarfs, whole) === "x0");
+    whole.showChoice(1);
+    whole.choose(1, "map", [{ decision: 0, route: 1 }]);
+    const read = follow(scarfs, whole);
+    readOn(whole);
+    expect(read.seen.join(" ")).toBe(
+      "y0 m0* x0 m1* y1 m1* x1 <scarf:blue> b0* e0*",
+    );
+    expect(whole.exportContext().visited).toHaveLength(10);
+    whole.destroy();
+  });
+
   it("a route going back to an earlier choice, picked by the reader, offers that choice again", () => {
     // `ask` is in `road` p: go on, look back (filler), or say more and go
     // back. `gate` tests `road`.
@@ -1637,6 +1685,32 @@ describe("generated stories", () => {
       GENERATOR_TIMEOUT_MS,
     );
 
+  // A part clicked on the map goes there on a route that reads it (Phase 69
+  // item 3). Two of these walks lose the rest of a shared scene the click
+  // left half read, as they do when the click keeps the route.
+  it(
+    "lose nothing by a part of a test clicked on the map being on its route",
+    () => {
+      let clicked = 0;
+      for (let seed = 1; seed <= 400; seed += 1) {
+        const made = smallStory(seed, seed % 2 === 0);
+        const moves = movesFor(seed, ["part"], made.items.length);
+        const { unread, ended } = compare(made, moves);
+        expect(ended, `seed ${seed}`).toBe(true);
+        if (unread.length === 0) {
+          clicked += 1;
+          continue;
+        }
+        const bare = moves.map((move) =>
+          move.kind === "part" ? { ...move, bare: true } : move,
+        );
+        expect(unread, `seed ${seed}`).toEqual(compare(made, bare).unread);
+      }
+      expect(clicked).toBeGreaterThan(395);
+    },
+    GENERATOR_TIMEOUT_MS,
+  );
+
   it(
     "come to the end card whatever is done on the way",
     () => {
@@ -1644,6 +1718,7 @@ describe("generated stories", () => {
         ...KINDS[KINDS.length - 1].kinds,
         "switchread",
         "scene",
+        "part",
         "chapter",
         "end",
       ];

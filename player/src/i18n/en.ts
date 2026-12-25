@@ -441,6 +441,16 @@ export const EN = {
   "map.line.more": "and {count} more",
   /** Branch map, a route's status: the route last picked there. */
   "map.route.lastPick": "your last pick",
+  /** Branch map tooltip, under a route of a choice that later scenes depend on: a heading, before a short list of the later places where the story differs for that route (each a chapter's name or a line's opening words). */
+  "map.route.differs": "Differs later at:",
+  /** Branch map tooltip, in that list: a place where other routes have a part of their own and this one goes straight on. */
+  "map.part.passed": "Goes on without a part others have",
+  /** Branch map tooltip, in that list: a place the reader has not reached, named by no words of the story (Spoilers off). */
+  "map.hidden.part": "A part not reached yet",
+  /** Branch map tooltip: a part of the story that is different because of an earlier choice; {label} is the route picked there (game text), or several joined by the "or" and "and" words of the converter. */
+  "map.part.title": "{label}: this part differs",
+  /** Branch map: stands for the question of a scene that depends on an earlier choice, where the game itself asks nothing. */
+  "map.prompt.earlier": "An earlier choice",
   /** Branch map, a route's status: its decision not reached. */
   "map.route.notReached": "decision not reached yet",
   /** Branch map, a decision's status: {played} of its {count} routes played. */

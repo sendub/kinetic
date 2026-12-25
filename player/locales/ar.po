@@ -1126,6 +1126,32 @@ msgctxt "map.route.lastPick"
 msgid "your last pick"
 msgstr "اختيارك الأخير"
 
+#. Branch map tooltip, under a route of a choice that later scenes depend on: a heading, before a short list of the later places where the story differs for that route (each a chapter's name or a line's opening words).
+msgctxt "map.route.differs"
+msgid "Differs later at:"
+msgstr "يختلف لاحقًا في:"
+
+#. Branch map tooltip, in that list: a place where other routes have a part of their own and this one goes straight on.
+msgctxt "map.part.passed"
+msgid "Goes on without a part others have"
+msgstr "يتابع دون جزء موجود في مسارات أخرى"
+
+#. Branch map tooltip, in that list: a place the reader has not reached, named by no words of the story (Spoilers off).
+msgctxt "map.hidden.part"
+msgid "A part not reached yet"
+msgstr "جزء لم تصل إليه بعد"
+
+#. Branch map tooltip: a part of the story that is different because of an earlier choice; {label} is the route picked there (game text), or several joined by the "or" and "and" words of the converter.
+#. Placeholders: {label}.
+msgctxt "map.part.title"
+msgid "{label}: this part differs"
+msgstr "{label}: هذا الجزء مختلف"
+
+#. Branch map: stands for the question of a scene that depends on an earlier choice, where the game itself asks nothing.
+msgctxt "map.prompt.earlier"
+msgid "An earlier choice"
+msgstr "اختيار سابق"
+
 #. Branch map, a route's status: its decision not reached.
 msgctxt "map.route.notReached"
 msgid "decision not reached yet"

@@ -18,6 +18,54 @@ import { type ResolvedDecision, resolveDecisions } from "./machine";
 import type { Branch, Item, Route } from "./types";
 
 describe("how far each choice reaches, on generated stories", () => {
+  it("follows each route's reader over what they read, and nothing else", () => {
+    const seen = { routes: 0, readers: 0, spare: 0 };
+    for (let seed = 1; seed <= 1500; seed += 1) {
+      const story = smallStory(seed);
+      const decisions = resolveDecisions(story.items, story.branches);
+      const all = combinations(decisions, 600);
+      const readings = all.map((picks) => read(story, decisions, picks));
+      const anyone = new Set(readings.flatMap(({ items }) => [...items]));
+      for (const reach of choiceReach(decisions).choices) {
+        const { decision: choice, followers, endIndex } = reach;
+        if (followers.length === 0 || all.length === 0) continue;
+        const from = decisions[choice].afterIndex + 1;
+        reach.courses.forEach((course, route) => {
+          const where = `seed ${seed}, d${choice}/r${route}`;
+          const mine = readings.filter(({ met }) => met.get(choice) === route);
+          if (mine.length === 0) return;
+          seen.routes += 1;
+          const read = new Set<number>();
+          for (const { items } of mine)
+            for (const item of items)
+              if (item >= from && item <= endIndex) read.add(item);
+          const drawn = new Set<number>();
+          for (const { startIndex, endIndex: to } of course)
+            for (let i = startIndex; i <= to; i += 1) drawn.add(i);
+          expect(
+            [...read].filter((i) => !drawn.has(i)),
+            where,
+          ).toEqual([]);
+          const spare = [...drawn].filter((i) => !read.has(i) && anyone.has(i));
+          if (spare.length > 0) seen.spare += 1;
+          followers.forEach((test, k) => {
+            reach.readers[k].forEach((routes, at) => {
+              const way = at < decisions[test].routes.length ? at : -1;
+              const met = mine.some((one) => one.met.get(test) === way);
+              if (met) expect(routes, `${where}, d${test}`).toContain(route);
+              if (met) seen.readers += 1;
+            });
+          });
+        });
+      }
+    }
+    expect(seen.routes).toBeGreaterThan(1500);
+    expect(seen.readers).toBeGreaterThan(1500);
+    // Fewer than one in a hundred runs on where no picks lead, out of a
+    // scene that nothing goes on into, say.
+    expect(seen.spare).toBeLessThan(20);
+  });
+
   it("lists just the parts that readings of each route meet apart", () => {
     const seen = { stories: 0, parts: 0, needs: 0, pairings: 0, passes: 0 };
     const kinds = {

@@ -2515,6 +2515,20 @@
         /* A way back to a choice (docs/plan.md Phase 63 item 12e): a soft
            blue, apart from every forward line. */
         --k-line-return: #8fbfd2;
+        /* The routes of a choice that later scenes depend on, a colour
+           each (docs/plan.md Phase 69 item 3; render/routelines.ts), the
+           most distinct first: told apart, and apart from the gold, the
+           way back's blue and the greys, with the common kinds of colour
+           blindness too, at 3:1 or more on the ground
+           (render/routecolours.test.ts holds them to it). */
+        --k-route-0: #f16935;
+        --k-route-1: #5fe6fc;
+        --k-route-2: #878bf2;
+        --k-route-3: #e3e437;
+        --k-route-4: #a7e2b2;
+        --k-route-5: #3aa85b;
+        --k-route-6: #6db0f4;
+        --k-route-7: #cb73c4;
         /* An empty thumbnail (its picture still loading). */
         --k-thumb: rgb(46, 46, 52);
         /* The header's height, so the view can paint the ground's radial
@@ -2807,6 +2821,48 @@
         stroke-width: calc(4.5px * var(--line-px, 1));
         stroke-dasharray: 0 calc(10px * var(--line-px, 1));
       }
+      /* The routes' lines side by side (render/routelines.ts `BUNDLE`), in
+         the looks of a stretch's own line. They thicken as they shrink
+         only until they all but touch their neighbours. */
+      #branchmap .map-line {
+        --strand-px: min(1.4, var(--line-px, 1));
+        fill: none;
+        stroke-width: calc(4px * var(--strand-px));
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      #branchmap .map-line-partly {
+        stroke-dasharray:
+          calc(10px * var(--strand-px))
+          calc(8px * var(--strand-px));
+      }
+      #branchmap .map-line-unseen {
+        stroke-dasharray: 0 calc(8px * var(--strand-px));
+      }
+      .map-line-0 {
+        stroke: var(--k-route-0);
+      }
+      .map-line-1 {
+        stroke: var(--k-route-1);
+      }
+      .map-line-2 {
+        stroke: var(--k-route-2);
+      }
+      .map-line-3 {
+        stroke: var(--k-route-3);
+      }
+      .map-line-4 {
+        stroke: var(--k-route-4);
+      }
+      .map-line-5 {
+        stroke: var(--k-route-5);
+      }
+      .map-line-6 {
+        stroke: var(--k-route-6);
+      }
+      .map-line-7 {
+        stroke: var(--k-route-7);
+      }
       /* A "continues" tick's slash: its line's colour and weight, solid
          even on a dashed or dotted line, so it reads as a tick. */
       .map-svg .map-tick {
@@ -2958,6 +3014,13 @@
       .map-svg .map-route-c.map-inert {
         fill: rgba(var(--k-ink), 0.6);
       }
+      /* A part of the story that some routes of an earlier choice read
+         (Phase 69 item 3): a small plain mark across their lines, in a
+         pill's looks by how much is read. */
+      .map-node.map-part rect,
+      .map-box.map-part {
+        stroke-dasharray: none;
+      }
       /* Hover / focus on anything clickable: the gold ring (ink on the
          gold pill), and a decision's figures turn gold; the same on its
          copy over a lit path (`.map-hot`, render/branchmap.ts
@@ -3053,6 +3116,11 @@
       }
       .map-tip-route span {
         margin-inline-start: 0.6em;
+      }
+      /* Where a route differs later on (Phase 69 item 3). */
+      .map-tip-parts {
+        margin: 0;
+        padding-inline-start: 1.1em;
       }
       /* Bookmark cards (Phase 35, replacing the `t` screen): in world
          units on the stage, so at Full size a card is the old screen's 280 x
@@ -3290,6 +3358,14 @@
           --k-line-conn: #d6d2cb;
           --k-line-unseen: #bab7b3;
           --k-line-return: #b5d9e8;
+          --k-route-0: #fb8371;
+          --k-route-1: #60ccfc;
+          --k-route-2: #cd86fe;
+          --k-route-3: #fce765;
+          --k-route-4: #baf9ac;
+          --k-route-5: #53b887;
+          --k-route-6: #fd95dc;
+          --k-route-7: #a8a917;
         }
         .map-svg .map-count {
           fill: rgb(var(--k-ink));

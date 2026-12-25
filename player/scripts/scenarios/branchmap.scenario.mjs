@@ -123,6 +123,19 @@
 // lit element keeping its unlit shape (as litShapes); the hit area 5 px
 // off a line but not 8; a pill over a line and a heading on one keeping
 // their own hover and tip. Screenshots linehover-*.png.
+//
+// routeLines (Phase 69 item 3, the folder of routelines.mjs: two choices
+// that overlap, tested four times): only the three real choices have a node
+// and only their seven routes a numbered pill, the nine later parts a plain
+// mark; the five routes later scenes depend on have a colour each, no two
+// of a choice alike, all side by side where they share the story, 7 px
+// apart at Full size, and the ordinary line after the last part; a part is
+// inert until its choice is reached, by a click too; a hover on a route's
+// pill lights its line alone, first part to last, its tip listing where it
+// differs (nothing of a part not reached with Spoilers off); a part's tip
+// says whose it is; a line's own hover names its route; the stock question
+// is nowhere. partClick: a click on a part another route reads lands on it,
+// and the later tests go on by that route. Screenshots routes-*.png.
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -163,9 +176,16 @@ import {
   HELD_TEXT,
 } from "./heldspan.mjs";
 import { buildLanesFolder, LANES_LABELS, LANES_TEXT } from "./returnlanes.mjs";
+import {
+  buildLinesFolder,
+  LINE_LABELS,
+  LINES_TEXT,
+  SCARF_PROMPT,
+  STOCK_PROMPT,
+} from "./routelines.mjs";
 
 export const title =
-  "branch map: open, here-marker (endings too), Full size scrolling (wheel, scroll bar, drag, keys) and nothing else moving, Fit still, the Full size | Fit button and F, C and N, fit fills and refits on resize, no text selection, jumps, Esc, M over Esc, spoilers, header, instant key hints, remembered view (C rule, reload, resize, layout change), marker on the start after reset, line widths in both views, one look either side of 0.6x, ways back over the top and the hover's lit path, join dots only where lines meet and the hover lit to the next turn, no break where a dot went and a lit path keeping every shape, hover over lines";
+  "branch map: open, here-marker (endings too), Full size scrolling (wheel, scroll bar, drag, keys) and nothing else moving, Fit still, the Full size | Fit button and F, C and N, fit fills and refits on resize, no text selection, jumps, Esc, M over Esc, spoilers, header, instant key hints, remembered view (C rule, reload, resize, layout change), marker on the start after reset, line widths in both views, one look either side of 0.6x, ways back over the top and the hover's lit path, join dots only where lines meet and the hover lit to the next turn, no break where a dot went and a lit path keeping every shape, hover over lines, a line for every route later scenes depend on and a click on a part";
 
 const shots = join(repoRoot, ".tmp", "branchmap-shots");
 mkdirSync(shots, { recursive: true });
@@ -371,6 +391,8 @@ export const parts = [
   joinDots,
   litShapes,
   lineHover,
+  routeLines,
+  partClick,
 ];
 
 async function mainView({ check, open }) {
@@ -4048,4 +4070,294 @@ async function lineHover({ check, open }) {
     results.length === 2 && results.every((r) => r.ok),
     results,
   );
+}
+
+/**
+ * The routes' lines as `layer` draws them: each colour with the stroke it
+ * paints and the levels its runs lie at (screen px), and the rest of what
+ * tells a choice from a later test of it.
+ */
+const READ_ROUTE_LINES = (layer) => {
+  const panel = document.getElementById("branchmap");
+  const lines = {};
+  for (const el of panel.querySelectorAll(`${layer} .map-line`)) {
+    const colour = /map-line-(\d)/.exec(el.getAttribute("class"))[1];
+    lines[colour] ??= { stroke: getComputedStyle(el).stroke, levels: [] };
+    const at = el.getScreenCTM();
+    for (const m of el
+      .getAttribute("d")
+      .matchAll(/M([-\d.e]+) ([-\d.e]+)H([-\d.e]+)/g))
+      lines[colour].levels.push(
+        [Number(m[1]), Number(m[3])]
+          .map((x) => Math.round(x * at.a + at.e))
+          .concat(Number(m[2]) * at.d + at.f),
+      );
+  }
+  const tip = panel.querySelector(".map-tip");
+  return {
+    lines,
+    nodes: panel.querySelectorAll(`${layer} [data-d]`).length,
+    pills: panel.querySelectorAll(".map-labels [data-pill]").length,
+    parts: Array.from(panel.querySelectorAll(`${layer} .map-part`)).map(
+      (el) => ({
+        label: el.getAttribute("aria-label"),
+        button: el.getAttribute("role") === "button",
+        w: el.getBoundingClientRect().width,
+        text: el.textContent,
+        // The lit layer draws all parts of one look as one path.
+        boxes: el.getAttribute("d")?.match(/M/g)?.length ?? 1,
+      }),
+    ),
+    ordinary: panel.querySelectorAll(`${layer} .map-run`).length,
+    lighting: panel.querySelector(".map-lighting") !== null,
+    tip:
+      tip === null || tip.hidden
+        ? null
+        : Array.from(tip.querySelectorAll("strong, span")).map(
+            (el) => el.textContent,
+          ),
+    words: `${panel.textContent} ${Array.from(
+      panel.querySelectorAll("[aria-label]"),
+    ).map((el) => el.getAttribute("aria-label"))}`,
+  };
+};
+
+/** Waits for a line of the story on screen. */
+const lineShown = (page, id) =>
+  page
+    .waitForFunction(
+      (want) => document.getElementById("overlay-text")?.textContent === want,
+      { timeout: 3000 },
+      LINES_TEXT[id],
+    )
+    .then(
+      () => true,
+      () => false,
+    );
+
+/** Reads on with Space to a line; false when a choice comes first. */
+async function readTo(page, cdp, id) {
+  for (let n = 0; n < 30; n += 1) {
+    const at = await page.evaluate(LINE_TEXT);
+    if (at === LINES_TEXT[id]) return true;
+    if (await page.evaluate(CHOICE_OPEN)) return false;
+    await pressSpace(cdp);
+    await sleep(90);
+  }
+  return false;
+}
+
+/** Reads on to the choice after this line, and picks a route there. */
+async function pickAfter(page, cdp, id, digit) {
+  await readTo(page, cdp, id);
+  await pressSpace(cdp);
+  await page.waitForFunction(CHOICE_OPEN, { timeout: 3000 });
+  await sleep(150);
+  await pressDigit(cdp, digit);
+  await sleep(100);
+}
+
+/** The middle of the node whose label starts so. */
+const nodeAt = (page, label) =>
+  page.evaluate((want) => {
+    const el = Array.from(
+      document.querySelectorAll("#branchmap .map-detail [data-r]"),
+    ).find((e) => (e.getAttribute("aria-label") ?? "").startsWith(want));
+    if (el === undefined) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  }, label);
+
+async function routeLines({ check, open }) {
+  const folder = buildLinesFolder("map");
+  const { page, cdp } = await open("routes", {
+    closeHelp: true,
+    manualChoices: true,
+    folder,
+  });
+  await page.setViewport({ width: 1280, height: 720 });
+  const read = (layer = ".map-detail") =>
+    page.evaluate(READ_ROUTE_LINES, layer);
+  const red = `${LINE_LABELS.red}: this part differs`;
+
+  // Before any choice: every part there, none a button, a click nothing.
+  await openMap(page, cdp);
+  await showMapView(page, cdp, "full");
+  const start = await read();
+  const firstPart = await page.evaluate(() => {
+    const r = document
+      .querySelector("#branchmap .map-detail .map-part")
+      .getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  await click(cdp, firstPart.x, firstPart.y);
+  await sleep(200);
+  const still = await page.evaluate(MAP_OPEN);
+  const strokes = Object.values(start.lines).map((l) => l.stroke);
+  check(
+    "a story with two overlapping choices tested four times draws a node for its three real choices and a numbered pill for their seven routes only, a small mark with no figure for each of the nine later parts, five lines each in its own colour, and the ordinary line before and after them",
+    start.nodes === 3 &&
+      start.pills === 7 &&
+      start.parts.length === 9 &&
+      start.parts.every((p) => p.w < 12 && p.text === "") &&
+      strokes.length === 5 &&
+      new Set(strokes).size === 5 &&
+      start.ordinary > 0,
+    start,
+  );
+  check(
+    "with Spoilers off no part names a route before its choice is reached, none is a button, a click on one does nothing, and the converter's stock question is nowhere on the map",
+    start.parts.every((p) => !p.button) &&
+      Object.values(LINE_LABELS).every((l) => !start.words.includes(l)) &&
+      !start.words.includes(STOCK_PROMPT) &&
+      still,
+    { parts: start.parts, still },
+  );
+  await pressM(cdp);
+  await page.waitForFunction(MAP_CLOSED, { timeout: 3000 });
+
+  // The blue scarf by the coast road, to the gate's part.
+  await pickAfter(page, cdp, "pack", "3");
+  await pickAfter(page, cdp, "lane", "1");
+  const atGate = await readTo(page, cdp, "gate-other");
+  await openMap(page, cdp);
+  await showMapView(page, cdp, "full");
+  await page.screenshot({ path: join(shots, "routes-full.png") });
+  const now = await read();
+  // Just before the chapter's heading all five run side by side.
+  const heading = await page.evaluate(() => {
+    const r = document
+      .querySelector("#branchmap .map-detail [data-c]")
+      .getBoundingClientRect();
+    return { x: r.x + r.width + 12, y: r.y + r.height / 2 };
+  });
+  const abreast = Object.values(now.lines)
+    .map(({ levels }) =>
+      levels.find(
+        ([x0, x1, y]) =>
+          x0 <= heading.x && x1 >= heading.x && Math.abs(y - heading.y) < 40,
+      ),
+    )
+    .map((level) => level?.[2] ?? Number.NaN)
+    .sort((a, b) => a - b);
+  const gaps = abreast.slice(1).map((y, i) => y - abreast[i]);
+  check(
+    "where the routes share the story their five lines run side by side, the lines of one choice 7 px apart and the two choices' a little further, level about the story line",
+    atGate &&
+      abreast.length === 5 &&
+      gaps.map((g) => Math.round(g)).join() === "7,7,10,7" &&
+      Math.abs((abreast[0] + abreast[4]) / 2 - heading.y) < 0.6,
+    { atGate, abreast, gaps, heading },
+  );
+  const reached = now.parts.filter((p) => p.button).map((p) => p.label);
+  check(
+    "a part of a test reached is a button that says whose it is, in the author's words; the ones after it are not",
+    reached.length === 4 &&
+      reached.filter((l) => l.startsWith(`${red}:`)).length === 2 &&
+      reached.some((l) =>
+        l.startsWith(
+          `${LINE_LABELS.green} or ${LINE_LABELS.blue}: this part differs: `,
+        ),
+      ),
+    now.parts,
+  );
+
+  // Hover a route's pill, a part and a line, in each view.
+  const results = [];
+  for (const view of ["full", "fit"]) {
+    await showMapView(page, cdp, view);
+    const vb = (await page.evaluate(READ_MAP)).view;
+    const hover = async (p) => {
+      await mouse(cdp, "mouseMoved", p.x, p.y, 0);
+      await sleep(150);
+      const lit = await read(".map-lit");
+      return { ...lit, tip: lit.tip };
+    };
+    const pill = await hover(await nodeAt(page, `1. ${LINE_LABELS.red}`));
+    await page.screenshot({ path: join(shots, `routes-hover-${view}.png`) });
+    const part = await hover(
+      await nodeAt(page, `${LINE_LABELS.green} or ${LINE_LABELS.blue}`),
+    );
+    // The hill road's line down to its own part of the bridge: one route's.
+    const drawn = await read();
+    const hill = Object.values(drawn.lines)
+      .flatMap(({ levels }) => levels)
+      .reduce((a, b) => (b[2] > a[2] ? b : a));
+    const line = await hover({ x: (hill[0] + hill[1]) / 2, y: hill[2] });
+    await mouse(cdp, "mouseMoved", vb.x + 4, vb.y + vb.h - 4, 0);
+    await sleep(150);
+    const off = await read(".map-lit");
+    const r = {
+      view,
+      // Its line alone.
+      pill:
+        pill.lighting &&
+        Object.keys(pill.lines).length === 1 &&
+        // Its three parts, and both of the bridge's, which it passes.
+        pill.parts.reduce((n, { boxes }) => n + boxes, 0) === 5,
+      pillTip:
+        pill.tip?.[0] === `1. ${LINE_LABELS.red}` &&
+        pill.tip.slice(2).join("|") ===
+          [
+            "Differs later at:",
+            LINES_TEXT["breeze-1"],
+            "The woman at the gate waves at the red scar…",
+            "A part not reached yet",
+          ].join("|"),
+      part:
+        part.lighting &&
+        Object.keys(part.lines).length === 2 &&
+        part.tip?.[0] ===
+          `${LINE_LABELS.green} or ${LINE_LABELS.blue}: this part differs`,
+      line: line.lighting && Object.keys(line.lines).length === 1,
+      off: !off.lighting && off.tip === null,
+    };
+    r.ok = Object.entries(r).every(([k, v]) => k === "view" || v === true);
+    if (!r.ok) Object.assign(r, { got: { pill, part, line, off, hill } });
+    results.push(r);
+  }
+  check(
+    "at Full size and Fit a hover on the red scarf's pill lights its line alone with the parts it goes through and says where it differs, two parts by their opening words and the one not reached by none; on the part green and blue share, both their lines, and whose it is; on one route's line that route's alone; moving off clears it",
+    results.length === 2 && results.every((r) => r.ok),
+    results,
+  );
+  rmSync(folder, { recursive: true, force: true });
+}
+
+async function partClick({ check, open }) {
+  const folder = buildLinesFolder("part");
+  const { page, cdp } = await open("part", {
+    closeHelp: true,
+    manualChoices: true,
+    folder,
+  });
+  await page.setViewport({ width: 1280, height: 720 });
+  await pickAfter(page, cdp, "pack", "3");
+  await pickAfter(page, cdp, "lane", "1");
+  const atGate = await readTo(page, cdp, "gate-other");
+  await openMap(page, cdp);
+  await showMapView(page, cdp, "full");
+  const at = await nodeAt(page, `${LINE_LABELS.green}: this part differs`);
+  await click(cdp, at.x, at.y);
+  const landed = await lineShown(page, "breeze-3");
+  const closed = await page.evaluate(MAP_CLOSED);
+  // On to the ferry: the later tests read the green scarf's parts, asking
+  // nothing; the ordinary choice between them still asks.
+  const gate = await readTo(page, cdp, "gate-other");
+  await pickAfter(page, cdp, "thirst", "1");
+  const bridge = await readTo(page, cdp, "bridge-coast");
+  const ferry = await readTo(page, cdp, "ferry-green");
+  check(
+    "a click on the green scarf's part of the first test, by a reader on the blue one, closes the map and lands on that part, and the story goes on as the green scarf's, its later parts read with no question",
+    atGate && landed && closed && gate && bridge && ferry,
+    { atGate, landed, closed, gate, bridge, ferry },
+  );
+  await openMap(page, cdp);
+  const words = await page.evaluate(READ_ROUTE_LINES, ".map-detail");
+  check(
+    "the choice's own question is on its node, and the stock question still nowhere",
+    words.words.includes(SCARF_PROMPT) && !words.words.includes(STOCK_PROMPT),
+    { words: words.words },
+  );
+  rmSync(folder, { recursive: true, force: true });
 }

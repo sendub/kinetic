@@ -5,6 +5,7 @@
 
 import { bookmarkSubject, mergeProgress } from "../render/bookmarks";
 import { runJump } from "../render/mapmodel";
+import { routeLines } from "../render/routelines";
 import { sanitizeContext } from "../storage/idb";
 import { createContextCodec } from "../storage/ids";
 import { choiceReach } from "./choicereach";
@@ -35,6 +36,16 @@ export type Move =
     }
   /** A click on the branch map: a route of a decision, or a shared scene. */
   | { readonly kind: "map"; readonly at: number; readonly route: number }
+  /**
+   * A click there on a part of a test, on a route that reads it; `bare`, on
+   * whatever route the reader is on.
+   */
+  | {
+      readonly kind: "part";
+      readonly at: number;
+      readonly route: number;
+      readonly bare?: boolean;
+    }
   | { readonly kind: "scene"; readonly at: number; readonly span: number }
   /** A click on a chapter that starts at a read item. */
   | { readonly kind: "chapter"; readonly at: number }
@@ -195,7 +206,8 @@ export function walkWith(
       ),
     walkedChoice: () => machine.walkedChoice(),
     showChoice: (at: number) => machine.showChoice(at),
-    choose: (route: number) => machine.choose(route, "map"),
+    choose: (route: number, picks?: { decision: number; route: number }[]) =>
+      machine.choose(route, "map", picks),
     enterSpan: (at: number, span: number) => machine.enterSpan(at, span),
     goToChapter: (start: number) => machine.enterAt(start),
   };
@@ -205,6 +217,10 @@ export function walkWith(
     machine = make(context, now);
     arrival = machine.arrival().number;
   };
+  const lines = routeLines(decisions);
+  const tests = decisions.flatMap(({ index }) =>
+    lines?.tests.has(index) ? [index] : [],
+  );
   let mark: MachineContext | null = null;
   const most = 60 * items.length + 200;
   for (const move of moves) {
@@ -247,6 +263,28 @@ export function walkWith(
         if (ledInto(at, span)) machine.enterSpan(at, span);
       }
       say(`${move.kind} ${decision?.id}`);
+    } else if (move.kind === "part") {
+      const at = tests[move.at % Math.max(1, tests.length)];
+      if (lines !== null && at !== undefined && reachedNow(at)) {
+        const route = move.route % decisions[at].routes.length;
+        const { lastPicks } = machine.exportContext();
+        const picks = lines.picksFor(
+          at,
+          route,
+          (of) =>
+            lastPicks?.find(({ decision }) => decision === of)?.route ?? -1,
+        );
+        runJump(
+          {
+            kind: "route",
+            decision: at,
+            route,
+            ...(move.bare ? {} : { picks }),
+          },
+          jumps,
+        );
+      }
+      say(`part ${decisions[at]?.id}`);
     } else if (move.kind === "chapter") {
       const read = machine.visitedList();
       machine.enterAt(read[move.at % read.length]);
@@ -310,7 +348,8 @@ export function movesFor(
       moves.push({ kind, presses: 0, pick: upTo(3) });
     else if (kind === "switchread")
       moves.push({ kind: "switch", presses: 1 + upTo(length), pick: upTo(3) });
-    else if (kind === "map") moves.push({ kind, at: upTo(6), route: upTo(3) });
+    else if (kind === "map" || kind === "part")
+      moves.push({ kind, at: upTo(6), route: upTo(3) });
     else if (kind === "scene") moves.push({ kind, at: upTo(6), span: upTo(3) });
     else if (kind === "chapter") moves.push({ kind, at: upTo(60) });
     else if (kind === "end") moves.push({ kind });

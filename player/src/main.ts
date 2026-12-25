@@ -72,6 +72,7 @@ import {
 } from "./i18n/languages";
 import { enablePseudoLocale } from "./i18n/pseudo";
 import { createMachine, resolveDecisions } from "./machine/machine";
+import { shownText } from "./machine/texttags";
 import type {
   LanguageFile,
   MachineSettings,
@@ -400,6 +401,14 @@ function start(): void {
         },
         chapter: (chapter, base) =>
           shown.chapter(chapters[chapter]?.id ?? "", base),
+        opening: (start, end) => {
+          for (let index = start; index <= end; index += 1) {
+            const text = shown.itemText(manifest.items[index]);
+            if (text !== null && shownText(text.text).trim() !== "")
+              return text;
+          }
+          return null;
+        },
       });
       const routeLabelOf =
         (shown: GameWords) =>
@@ -1257,7 +1266,7 @@ function start(): void {
             showChoice: (decision) =>
               walk(() => machine.showChoice(decision))(),
             // A map click arrives as a jump, not a read (Machine.arrival).
-            choose: (route) => machine.choose(route, "map"),
+            choose: (route, picks) => machine.choose(route, "map", picks),
             enterSpan: (decision, span) => machine.enterSpan(decision, span),
             // The chapter's start, the routes around it opened as `u`
             // opens them, seen or not (Spoilers on lets an unreached one

@@ -116,6 +116,18 @@ export interface Reach {
   readonly parts: readonly (readonly RoutePart[])[];
   /** Where it is in play: disjoint spans of items, ascending. */
   readonly inPlay: readonly ItemSpan[];
+  /**
+   * For each follower, by position in `followers`: which of the choice's
+   * routes read each of its routes, by position, then which pass it.
+   */
+  readonly readers: readonly (readonly (readonly number[])[])[];
+  /**
+   * For each of its routes, by position, where its reader may come to while
+   * the choice is in play: spans of items, disjoint and ascending. What
+   * another route of the choice, or of a follower, alone reads is not in
+   * them. None where nothing follows the choice.
+   */
+  readonly courses: readonly (readonly ItemSpan[])[];
 }
 
 export interface ItemSpan {
@@ -336,6 +348,8 @@ export function choiceReach(
   const holders = createHolders(decisions, leads, answers, routeCount);
 
   const meetings = new Map<number, Meeting[]>();
+  /** Each choice's routes' courses, as its followers turn them. */
+  const turns = new Map<number, Course[]>();
   // For each test, by choice, the routes of it that come there. The other
   // tests of the choice before it count only for its followers.
   const comings = decisions.map(() => new Map<number, Coming>());
@@ -355,6 +369,8 @@ export function choiceReach(
     const course = decisions[choice].routes.map((_, at) =>
       courses.route(choice, at),
     );
+    /** What of them lies behind the followers that turned them. */
+    const behind = course.map((): Course => []);
     meetings.set(
       choice,
       tests.map((test): Meeting => {
@@ -383,15 +399,23 @@ export function choiceReach(
                 ? courses.route(test, at)
                 : courses.past(test),
           );
-          if (on.length > 0)
-            course[route] = turned(course[route], afterIndex, joined(on));
+          if (on.length === 0) continue;
+          const passed = [{ startIndex: 0, endIndex: afterIndex }];
+          behind[route] = joined(behind[route], shared(course[route], passed));
+          course[route] = turned(course[route], afterIndex, joined(on));
         }
         return { test, into, ways };
       }),
     );
+    turns.set(
+      choice,
+      course.map((spans, route) => joined(behind[route], spans)),
+    );
   }
 
   const pairings = new Map<string, Pairing>();
+  /** Each followed choice's courses, for those made only by its routes. */
+  const ran = new Map<number, Reach>();
   const choices = order
     .filter((at) => decisions[at].follows < 0)
     .map((choice): Reach => {
@@ -400,7 +424,10 @@ export function choiceReach(
         { decision: choice, route: at, ...spanOf(route), needs: [] },
       ]);
       const least = common(holders.of(choice), routeCount);
+      const readers: number[][][] = [];
       for (const { test, into, ways } of meetings.get(choice) ?? []) {
+        const reads: number[][] = ways.map(() => []);
+        readers.push(reads);
         const all: AllOf = (at) => coming(test, at).going;
         // Only the routes that come here count: an answer that suits all of
         // them is no difference.
@@ -425,6 +452,9 @@ export function choiceReach(
                 addWay(out, without(way, choice), all);
             return out;
           });
+          here.forEach((route, k) => {
+            if (mine[k].length > 0) reads[at].push(route);
+          });
           const first = textOf(mine[0] ?? []);
           if (mine.every((out) => textOf(out) === first)) return;
           here.forEach((route, k) => {
@@ -439,13 +469,48 @@ export function choiceReach(
       const tests = followers.get(choice) ?? [];
       const ends = [choice, ...tests].map((at) => regionEnd(decisions[at]));
       const endIndex = Math.max(...ends);
-      return {
+      const inReach = [
+        { startIndex: decisions[choice].afterIndex + 1, endIndex },
+      ];
+      const coursesOf = (turns.get(choice) ?? []).map((course, route) => {
+        let left = shared(course, inReach);
+        tests.forEach((test, k) => {
+          const { afterIndex, routes } = decisions[test];
+          const region = {
+            startIndex: afterIndex + 1,
+            endIndex: regionEnd(decisions[test]),
+          };
+          const read = routes.flatMap((_, at) =>
+            readers[k][at].includes(route) ? courses.route(test, at) : [],
+          );
+          left = keptTo(left, region, joined(read));
+        });
+        // A choice made in one route of another keeps to that one's course.
+        for (const [other, picks] of least) {
+          const held = ran.get(other);
+          if (held === undefined) continue;
+          left = keptTo(
+            left,
+            {
+              startIndex: decisions[other].afterIndex + 1,
+              endIndex: held.endIndex,
+            },
+            joined(...picks.map((pick) => held.courses[pick])),
+          );
+        }
+        return left;
+      });
+      const reach: Reach = {
         decision: choice,
         followers: tests,
         endIndex,
         parts,
         inPlay: holders.playedIn(choice, endIndex),
+        readers,
+        courses: coursesOf,
       };
+      if (tests.length > 0) ran.set(choice, reach);
+      return reach;
     });
   return {
     choices,
@@ -646,16 +711,38 @@ function joined(...courses: Course[]): Course {
 const comesTo = (course: Course, index: number): boolean =>
   course.some((part) => holds(part, index));
 
+/** What two courses both have. */
+function shared(a: Course, b: Course): Course {
+  const out: ItemSpan[] = [];
+  for (let i = 0, j = 0; i < a.length && j < b.length; ) {
+    const startIndex = Math.max(a[i].startIndex, b[j].startIndex);
+    const endIndex = Math.min(a[i].endIndex, b[j].endIndex);
+    if (startIndex <= endIndex) out.push({ startIndex, endIndex });
+    if (a[i].endIndex < b[j].endIndex) i += 1;
+    else j += 1;
+  }
+  return out;
+}
+
+/** `course` with only what `kept` has too inside `region`. */
+function keptTo(course: Course, region: ItemSpan, kept: Course): Course {
+  const { startIndex, endIndex } = region;
+  return joined(
+    shared(course, [
+      { startIndex: 0, endIndex: startIndex - 1 },
+      { startIndex: endIndex + 1, endIndex: Infinity },
+    ]),
+    shared(shared(course, [region]), kept),
+  );
+}
+
 /** From `index` on, what `course` has past it that `on` has too. */
 function turned(course: Course, index: number, on: Course): Course {
-  const out: ItemSpan[] = [{ startIndex: index, endIndex: index }];
-  for (const { startIndex, endIndex } of course)
-    for (const next of on) {
-      const from = Math.max(startIndex, next.startIndex, index + 1);
-      const to = Math.min(endIndex, next.endIndex);
-      if (from <= to) out.push({ startIndex: from, endIndex: to });
-    }
-  return joined(out);
+  const past = [{ startIndex: index + 1, endIndex: Infinity }];
+  return joined(
+    [{ startIndex: index, endIndex: index }],
+    shared(shared(course, on), past),
+  );
 }
 
 /** Where a decision's readers read on. */

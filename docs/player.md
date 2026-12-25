@@ -540,6 +540,8 @@ The map shows:
   the blue line curving up off it into the scene's box and on back to
   the choice; the routes' blue lines meet above the story lines, in one
   climb;
+- since 1.24.0, a line of its own colour for every route of a choice
+  that later scenes depend on ("Routes later scenes depend on", below);
 - the stretches between them as lines with their screen counts;
 - in a game with chapters (since 1.16.0), a heading where each chapter
   starts, with the chapter's name (a long one cut short), on the line
@@ -614,6 +616,43 @@ seen the screen before it or been inside one of its routes, however you
 got there (since 1.18.0, a chapter click with Spoilers on counts): the
 decisions around that route count as reached too, and **u** goes on into
 their other routes.
+
+### Routes later scenes depend on
+
+Some choices matter again much later: the story goes one way or another
+by what you picked, without asking. Since 1.24.0 each route of such a
+choice has a line of its own on the map, in its own colour, from the
+choice to the last place it matters.
+
+- Where the routes share the story, their lines run side by side along
+  it, with one count and one row of bookmarks between them. Each keeps
+  its place: the first choice's routes at the top, in the order they are
+  offered, and a later choice's under them.
+- Where a scene depends on the choice the lines part, each through the
+  part its route reads, then come together again. Routes that read the
+  same part go through it side by side, and a route that has no part
+  there runs straight on. Such a scene has no node and no numbered pills,
+  as nothing is asked there: each part has a small upright mark across
+  its lines, filled in once you have read it. Lines of other choices go
+  through every part they can meet.
+- A bar across the lines is a place where the lines change: a choice's
+  routes begin or end there, or several choices' lines meet. After the
+  last place a choice matters its colours end and the plain line goes on.
+- Solid, dashed and dotted still mean read, part read and not read. Two
+  routes of one choice never share a colour (up to eight routes), and
+  gold and the soft blue of the ways back are never a route's colour.
+
+A choice nothing later depends on is drawn as before.
+
+Hover such a route's pill, or its line anywhere, to light the whole line,
+and the tooltip lists where the route differs: each part's chapter or
+opening words, the first three and how many more. With Spoilers off a
+part you have not reached says only that. Hover a part's mark to see
+whose it is ("The red scarf: this part differs"). Click a mark you have
+reached to read that part as a route that has it, the one you are on if
+it does, and the later scenes then go by that route. A map with many such
+choices is taller, and where the lines leave no place to wrap it at the
+window's width, Full size is drawn smaller to fit.
 
 ### Full size and Fit
 

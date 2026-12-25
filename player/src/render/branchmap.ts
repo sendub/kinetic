@@ -101,6 +101,7 @@ import {
   withRestored,
 } from "./mapcards";
 import {
+  bundleLit,
   CARD,
   CARD_COUNT_DY,
   type CardSlot,
@@ -118,12 +119,15 @@ import {
   jumpFor,
   type LitPath,
   type LitTarget,
+  laterParts,
   lineAt,
+  linesOf,
   litPath,
   MAP_GEOMETRY,
   type MapDecision,
   type MapDrawing,
   type MapJump,
+  type MapLeg,
   type MapMarks,
   type MapModel,
   type MapMove,
@@ -134,8 +138,10 @@ import {
   type MapView,
   mapDrawing,
   markMap,
+  nodeBox,
   openingRecord,
   ownerLit,
+  pillBox,
   placeOf,
   promptShown,
   promptText,
@@ -150,6 +156,7 @@ import {
   viewFor,
   visibleWorld,
 } from "./mapmodel";
+import type { Bundle } from "./routelines";
 
 /**
  * The header's buttons, in order: what each does, its text (the Spoilers
@@ -364,12 +371,21 @@ function escapeXml(text: string): string {
     .replace(/"/g, "&quot;");
 }
 
+/** How many of a route's later parts, or of a part's routes, a tip names. */
+export const PART_TIP = 3;
+
 /** The full text and status a node's tooltip and aria label carry. */
 export function describeTarget(
   model: MapModel,
   marks: MapMarks,
   target: MapTarget,
-): { title: string; status: string; lang?: string } {
+): {
+  title: string;
+  status: string;
+  lang?: string;
+  /** Where a route differs later on (`laterParts`), and how many more. */
+  differs?: { parts: { text: string; lang?: string }[]; more: number };
+} {
   if (target.kind === "chapter") {
     // The label, or with Spoilers off the placeholder for one not reached
     // (in the UI language, so no `lang`).
@@ -418,6 +434,20 @@ export function describeTarget(
   ];
   // A filler route going back (Phase 64 item 3): Play all passes it by.
   if (route.filler === true) parts.push(t("map.route.filler"));
+  // A part of the story that an earlier choice decides (Phase 69 item 3):
+  // whose it is, in the words of that choice's routes.
+  if (route.part) {
+    if (!marks.reached[route.decision])
+      parts.push(t("map.decision.notReached"));
+    const whose = readersText(model, marks, linesOf(model, target));
+    const text = whose?.text ?? routeText(model, marks, target.key);
+    const lang = whose?.lang ?? routeShown(model, marks, target.key)?.lang;
+    return {
+      title: whose === null ? text : t("map.part.title", { label: text }),
+      status: parts.join(" · "),
+      ...(lang ? { lang } : {}),
+    };
+  }
   if (marks.lastPick[target.key]) parts.push(t("map.route.lastPick"));
   if (!marks.reached[route.decision]) parts.push(t("map.route.notReached"));
   const title = t("map.route.title", {
@@ -425,7 +455,55 @@ export function describeTarget(
     label: routeText(model, marks, target.key),
   });
   const lang = routeShown(model, marks, target.key)?.lang;
-  return { title, status: parts.join(" · "), ...(lang ? { lang } : {}) };
+  const later = laterParts(model, marks, target.key);
+  const named = later.slice(0, PART_TIP).map((part) => ({
+    ...part,
+    text: cutShort(part.text, LINE_TIP_PART),
+  }));
+  return {
+    title,
+    status: parts.join(" · "),
+    ...(lang ? { lang } : {}),
+    ...(later.length > 0
+      ? { differs: { parts: named, more: later.length - named.length } }
+      : {}),
+  };
+}
+
+/**
+ * The routes these lines are of, in words: one choice's joined by "or",
+ * two choices' by "and"; null for none. Their labels as their pills have
+ * them (hidden with Spoilers off where the choice is not reached), at most
+ * `PART_TIP` of a choice.
+ */
+function readersText(
+  model: MapModel,
+  marks: MapMarks,
+  lines: readonly number[],
+): { text: string; lang?: string } | null {
+  const byChoice = new Map<number, string[]>();
+  let lang: string | undefined;
+  for (const id of lines) {
+    const line = model.lines?.lines[id];
+    const key = line && model.decisionAt[line.choice]?.routes[line.route];
+    if (line === undefined || key === undefined) continue;
+    const labels = byChoice.get(line.choice) ?? [];
+    byChoice.set(line.choice, labels);
+    const label = cutShort(routeText(model, marks, key), LINE_TIP_LABEL);
+    if (labels.length < PART_TIP && !labels.includes(label)) labels.push(label);
+    else if (!labels.includes(label)) labels[PART_TIP] = "…";
+    lang ??= routeShown(model, marks, key)?.lang;
+  }
+  const each = [...byChoice.values()].map((labels) =>
+    labels.reduce((first, second) =>
+      t("converter.condition.or", { first, second }),
+    ),
+  );
+  if (each.length === 0) return null;
+  const text = each.reduce((first, second) =>
+    t("converter.condition.and", { first, second }),
+  );
+  return { text, ...(lang && lines.length === 1 ? { lang } : {}) };
 }
 
 /**
@@ -436,6 +514,8 @@ export const LINE_TIP_ROUTES = 4;
 /** How long a route's label and its choice's prompt run in that tooltip. */
 export const LINE_TIP_LABEL = 28;
 export const LINE_TIP_PROMPT = 28;
+/** How long a later part's words run in a route's tooltip. */
+export const LINE_TIP_PART = 44;
 
 /**
  * Text cut short to `max` characters (blanks folded), ended with "…" when
@@ -560,9 +640,34 @@ export function linesMarkup(
     "map-run map-run-unseen": [],
     "map-run map-run-partly": [],
     "map-run map-run-seen": [],
-    "map-dot": [],
-    "map-end": [],
   };
+  // The dots, bars and end marks go over the routes' lines, which are
+  // drawn over the ordinary ones: a path per colour and look.
+  const own: Record<string, string[]> = {};
+  const over: Record<string, string[]> = { "map-dot": [], "map-end": [] };
+  const ownClass = (line: number, look: string) =>
+    `map-line map-line-${model.lines?.lines[line].colour} map-line-${look}`;
+  const shown = (line: number) =>
+    lit?.lines === undefined || lit.lines.has(line);
+  const drawLegs = (legs: readonly MapLeg[], look: string) => {
+    for (const { line, d } of legs)
+      if (shown(line)) {
+        const cls = ownClass(line, look);
+        own[cls] ??= [];
+        own[cls].push(d);
+      }
+  };
+  /** The lines of a bundle as straight pieces of one look. */
+  const abreast = (
+    bundle: Bundle,
+    look: string,
+    x0: number,
+    x1: number,
+    y: number,
+  ) =>
+    [...bundle.off]
+      .filter(([line]) => shown(line))
+      .map(([line, dy]) => ({ cls: ownClass(line, look), x0, x1, y: y + dy }));
   // The stretches' straight pieces by look, with the bare join lines
   // drawn in a stretch's look (mapmodel.ts `MapLink.run`); pieces of one
   // look end to end are drawn as one, so a dash or dot pattern runs on
@@ -573,7 +678,9 @@ export function linesMarkup(
     const y1 = Math.max(link.y0, link.y1);
     if (link.run !== undefined) {
       if (lit !== null && !lit.runs.has(link.run)) continue;
-      if (within(rect, link.x0, y0, link.x1, y1))
+      if (!within(rect, link.x0, y0, link.x1, y1)) continue;
+      if (link.legs !== undefined) drawLegs(link.legs, marks.runs[link.run]);
+      else
         pieces.push({
           cls: `map-run map-run-${marks.runs[link.run]}`,
           x0: link.x0,
@@ -582,14 +689,25 @@ export function linesMarkup(
         });
       continue;
     }
-    if (lit !== null && !ownerLit(lit, link.of, link.kind)) continue;
-    if (within(rect, link.x0, y0, link.x1, y1))
-      paths[LINK_CLASS[link.kind]].push(link.d);
+    if (
+      lit !== null &&
+      !(lit.lines !== undefined && link.bundle !== undefined
+        ? bundleLit(lit, link.bundle)
+        : ownerLit(lit, link.of, link.kind))
+    )
+      continue;
+    if (!within(rect, link.x0, y0, link.x1, y1)) continue;
+    if (link.legs !== undefined) drawLegs(link.legs, "through");
+    else paths[LINK_CLASS[link.kind]].push(link.d);
   }
   model.runs.forEach((run, i) => {
     if (lit !== null && !lit.runs.has(i)) return;
+    const half = run.bundle?.half ?? 0;
     for (const p of run.pieces)
-      if (within(rect, p.x0, p.y, p.x1, p.y))
+      if (!within(rect, p.x0, p.y - half, p.x1, p.y + half)) continue;
+      else if (run.bundle !== undefined)
+        pieces.push(...abreast(run.bundle, marks.runs[i], p.x0, p.x1, p.y));
+      else
         pieces.push({
           cls: `map-run map-run-${marks.runs[i]}`,
           x0: p.x0,
@@ -597,21 +715,29 @@ export function linesMarkup(
           y: p.y,
         });
   });
-  for (const p of joinedPieces(pieces))
-    paths[p.cls].push(`M${p.x0} ${p.y}H${p.x1}`);
+  for (const p of joinedPieces(pieces)) {
+    const list = p.cls.startsWith("map-line") ? own : paths;
+    list[p.cls] ??= [];
+    list[p.cls].push(`M${p.x0} ${p.y}H${p.x1}`);
+  }
   for (const tick of model.ticks) {
     if (
       lit !== null &&
-      !(tick.line === "run" ? lit.runs.has(tick.run) : ownerLit(lit, tick.of))
+      !(tick.line === "run"
+        ? lit.runs.has(tick.run)
+        : lit.lines !== undefined && tick.bundle !== undefined
+          ? bundleLit(lit, tick.bundle)
+          : ownerLit(lit, tick.of))
     )
       continue;
     const b = tickBox(tick);
     if (!within(rect, b.x0, b.y0, b.x1, b.y1)) continue;
     const cls = tickClass(marks, tick);
-    const { stub, slash } = tickPaths(tick);
-    paths[cls].push(stub);
-    paths[`${cls} map-tick`] ??= [];
-    paths[`${cls} map-tick`].push(slash);
+    const { stub, slash, legs } = tickPaths(tick);
+    if (legs === undefined) paths[cls].push(stub);
+    else drawLegs(legs, tick.line === "run" ? marks.runs[tick.run] : "through");
+    over[`${cls} map-tick`] ??= [];
+    over[`${cls} map-tick`].push(slash);
   }
   // A chapter's leads (mapmodel.ts `CHAPTER`), each in the look of the
   // stretch it meets: the left one the stretch ending at it, or running
@@ -634,6 +760,20 @@ export function linesMarkup(
       if (!within(rect, c.x, c.y, c.x + w, c.y)) continue;
       const right = lookAt.get(`>${c.x + w} ${c.y}`) ?? "unseen";
       const left = lookAt.get(`<${c.x} ${c.y}`) ?? right;
+      if (c.bundle !== undefined) {
+        for (const at of [c.x, c.x + w - lead])
+          for (const p of abreast(
+            c.bundle,
+            at === c.x ? left : right,
+            at,
+            at + lead,
+            c.y,
+          )) {
+            own[p.cls] ??= [];
+            own[p.cls].push(`M${p.x0} ${p.y}H${p.x1}`);
+          }
+        continue;
+      }
       paths[`map-run map-run-${left}`].push(`M${c.x} ${c.y}h${lead}`);
       paths[`map-run map-run-${right}`].push(
         `M${c.x + w - lead} ${c.y}h${lead}`,
@@ -642,19 +782,26 @@ export function linesMarkup(
   }
   model.joins.forEach((p, key) => {
     if (lit !== null && !lit.joins.has(model.joinOwners[key])) return;
-    if (within(rect, p.x - 5, p.y - 5, p.x + 5, p.y + 5))
-      paths["map-dot"].push(
-        `M${p.x - 5} ${p.y}a5 5 0 1 0 10 0a5 5 0 1 0 -10 0`,
+    const half = p.half ?? 5;
+    if (within(rect, p.x - 5, p.y - half, p.x + 5, p.y + half))
+      over["map-dot"].push(
+        p.half === undefined
+          ? `M${p.x - 5} ${p.y}a5 5 0 1 0 10 0a5 5 0 1 0 -10 0`
+          : `M${p.x - 2} ${p.y - half}h4v${2 * half}h-4z`,
       );
   });
   const s = model.start;
   if (lit === null)
-    paths["map-dot"].push(`M${s.x - 6} ${s.y}a6 6 0 1 0 12 0a6 6 0 1 0 -12 0`);
+    over["map-dot"].push(`M${s.x - 6} ${s.y}a6 6 0 1 0 12 0a6 6 0 1 0 -12 0`);
   for (const [key, p] of model.ends.entries())
     if (lit !== null && !lit.ends.has(key)) continue;
-    else if (within(rect, p.x - 7, p.y - 7, p.x + 7, p.y + 7))
-      paths["map-end"].push(`M${p.x - 7} ${p.y - 7}h14v14h-14z`);
-  return Object.entries(paths)
+    else {
+      const half = Math.max(7, p.half ?? 0);
+      if (within(rect, p.x - 7, p.y - half, p.x + 7, p.y + half))
+        over["map-end"].push(`M${p.x - 7} ${p.y - half}h14v${2 * half}h-14z`);
+    }
+  return [paths, own, over]
+    .flatMap((list) => Object.entries(list))
     .filter(([, d]) => d.length > 0)
     .map(([cls, d]) => `<path class="${cls}" d="${d.join("")}"/>`)
     .join("");
@@ -744,7 +891,7 @@ export function boxesMarkup(
     y: number,
     w: number,
     h: number,
-    r = h / 2,
+    r = Math.min(w, h) / 2,
   ) => {
     if (!within(rect, x, y - h / 2, x + w, y + h / 2)) return;
     paths[cls] ??= [];
@@ -759,23 +906,26 @@ export function boxesMarkup(
       ? " map-hot"
       : "";
   for (const node of model.decisions) {
-    if (lit !== null && !lit.decisions.has(node.index)) continue;
+    if (node.test || (lit !== null && !lit.decisions.has(node.index))) continue;
+    const { w, h } = nodeBox(node);
     add(
       `map-dec ${marks.reached[node.index] ? "map-reached" : "map-inert"}${isHot("decision", node.index, node.index)}`,
       node.x,
       node.y,
-      g.decW,
-      g.decH,
+      w,
+      h,
+      g.decH / 2,
     );
   }
   model.routes.forEach((route, key) => {
     if (lit !== null && !lit.routes.has(key)) return;
+    const { w, h } = pillBox(route);
     add(
-      `map-route ${routeClasses(marks, key, route.decision)}${isHot("route", key, route.decision)}`,
+      `${routeClasses(model, marks, key)}${isHot("route", key, route.decision)}`,
       route.x,
       route.y,
-      g.routeW,
-      g.routeH,
+      w,
+      h,
     );
   });
   model.spans.forEach((span, key) => {
@@ -785,7 +935,7 @@ export function boxesMarkup(
       span.x,
       span.y,
       g.routeW,
-      g.routeH,
+      pillBox(span).h,
       SPAN_RX,
     );
   });
@@ -797,7 +947,7 @@ export function boxesMarkup(
       c.x + lead,
       c.y,
       w - 2 * lead,
-      h,
+      c.h ?? h,
       CHAPTER_RX,
     );
   });
@@ -846,47 +996,52 @@ export function detailMarkup(
   const g = MAP_GEOMETRY;
   const out: string[] = [];
   for (const node of model.decisions) {
-    const top = node.y - g.decH / 2;
-    if (!within(rect, node.x, top, node.x + g.decW, top + g.decH)) continue;
+    if (node.test) continue;
+    const { w, h } = nodeBox(node);
+    const top = node.y - h / 2;
+    if (!within(rect, node.x, top, node.x + w, top + h)) continue;
     const reached = marks.reached[node.index];
     const target: MapTarget = { kind: "decision", decision: node.index };
     const { title, status } = describeTarget(model, marks, target);
     out.push(
       `<g class="map-node map-dec${reached ? " map-reached" : " map-inert"}" data-d="${node.index}" transform="translate(${node.x} ${node.y})"${reached ? ' tabindex="0" role="button"' : ""} aria-label="${escapeXml(nodeLabel(title, status))}">` +
-        `<rect x="0" y="${-g.decH / 2}" width="${g.decW}" height="${g.decH}" rx="5"/>` +
-        `<text class="map-dec-c" x="${g.decW / 2}" y="${NODE_FIGURE_BASELINE}">${decisionFigure(marks, node)}</text></g>`,
+        `<rect x="0" y="${-h / 2}" width="${w}" height="${h}" rx="5"/>` +
+        `<text class="map-dec-c" x="${w / 2}" y="${NODE_FIGURE_BASELINE}">${decisionFigure(marks, node)}</text></g>`,
     );
   }
   model.routes.forEach((route, key) => {
-    const top = route.y - g.routeH / 2;
-    if (!within(rect, route.x, top, route.x + g.routeW, top + g.routeH)) return;
+    const { w, h } = pillBox(route);
+    const top = route.y - h / 2;
+    if (!within(rect, route.x, top, route.x + w, top + h)) return;
     const state = marks.routes[key];
     const { title, status } = describeTarget(model, marks, {
       kind: "route",
       key,
     });
     out.push(
-      `<g class="map-node map-route ${routeClasses(marks, key, route.decision)}" data-r="${key}" data-state="${state}" transform="translate(${route.x} ${route.y})"${marks.reached[route.decision] ? ' tabindex="0" role="button"' : ""} aria-label="${escapeXml(nodeLabel(title, status))}">` +
-        `<rect x="0" y="${-g.routeH / 2}" width="${g.routeW}" height="${g.routeH}" rx="${g.routeH / 2}"/></g>`,
+      `<g class="map-node ${routeClasses(model, marks, key)}" data-r="${key}" data-state="${state}" transform="translate(${route.x} ${route.y})"${marks.reached[route.decision] ? ' tabindex="0" role="button"' : ""} aria-label="${escapeXml(nodeLabel(title, status))}">` +
+        `<rect x="0" y="${-h / 2}" width="${w}" height="${h}" rx="${Math.min(w, h) / 2}"/></g>`,
     );
   });
   model.spans.forEach((span, key) => {
-    const top = span.y - g.routeH / 2;
-    if (!within(rect, span.x, top, span.x + g.routeW, top + g.routeH)) return;
+    const { h } = pillBox(span);
+    const top = span.y - h / 2;
+    if (!within(rect, span.x, top, span.x + g.routeW, top + h)) return;
     const { title, status } = describeTarget(model, marks, {
       kind: "span",
       key,
     });
     out.push(
       `<g class="map-node map-route map-span ${spanClasses(marks, key, span.decision)}" data-s="${key}" data-state="${marks.spans[key]}" transform="translate(${span.x} ${span.y})"${marks.reached[span.decision] ? ' tabindex="0" role="button"' : ""} aria-label="${escapeXml(nodeLabel(title, status))}">` +
-        `<rect x="0" y="${-g.routeH / 2}" width="${g.routeW}" height="${g.routeH}" rx="${SPAN_RX}"/></g>`,
+        `<rect x="0" y="${-h / 2}" width="${g.routeW}" height="${h}" rx="${SPAN_RX}"/></g>`,
     );
   });
   // A chapter's heading: a focusable group once open (reached, or Spoilers
   // on; Tab, Enter or a click lands on its start); its label is
   // `labelsMarkup`'s.
-  const { w, h, lead } = CHAPTER;
+  const { w, lead } = CHAPTER;
   model.chapters.forEach((c, key) => {
+    const h = c.h ?? CHAPTER.h;
     const x = c.x + lead;
     if (!within(rect, x, c.y - h / 2, x + w - 2 * lead, c.y + h / 2)) return;
     const open = marks.chapterOpen[key];
@@ -913,13 +1068,26 @@ function spanClasses(marks: MapMarks, key: number, decision: number): string {
   return `map-route-${marks.spans[key]} ${marks.reached[decision] ? "map-reached" : "map-inert"}`;
 }
 
-/** A route's state classes: how much is read, reached or not, last pick. */
-function routeClasses(marks: MapMarks, key: number, decision: number): string {
+/**
+ * A route's classes: a pill or a part's mark, how much is read, reached or
+ * not, last pick (a part is no pick of the reader's).
+ */
+function routeClasses(model: MapModel, marks: MapMarks, key: number): string {
+  const { decision, part } = model.routes[key];
+  return `map-route${part ? " map-part" : ""} ${stateClasses(marks, key, decision, part)}`;
+}
+
+function stateClasses(
+  marks: MapMarks,
+  key: number,
+  decision: number,
+  part?: boolean,
+): string {
   const classes = [
     `map-route-${marks.routes[key]}`,
     marks.reached[decision] ? "map-reached" : "map-inert",
   ];
-  if (marks.lastPick[key]) classes.push("map-last");
+  if (marks.lastPick[key] && !part) classes.push("map-last");
   return classes.join(" ");
 }
 
@@ -963,11 +1131,11 @@ export function labelsMarkup(
     }
   }
   model.routes.forEach((route, key) => {
-    if (lit !== null && !lit.routes.has(key)) return;
+    if (route.part || (lit !== null && !lit.routes.has(key))) return;
     const top = route.y - g.routeH / 2;
     if (!within(rect, route.x, top, route.x + g.routeW, top + g.routeH)) return;
     out.push(
-      `<text class="map-route-c ${routeClasses(marks, key, route.decision)}" data-pill="${key}" aria-hidden="true" x="${route.x + g.routeW / 2}" y="${route.y + NODE_FIGURE_BASELINE}">${route.route + 1}</text>`,
+      `<text class="map-route-c ${stateClasses(marks, key, route.decision)}" data-pill="${key}" aria-hidden="true" x="${route.x + g.routeW / 2}" y="${route.y + NODE_FIGURE_BASELINE}">${route.route + 1}</text>`,
     );
   });
   // Each chapter's label, cut to its box (`fitChapterLabel`), in its own
@@ -1004,7 +1172,7 @@ export function figuresMarkup(
   const g = MAP_GEOMETRY;
   const out: string[] = [];
   for (const node of model.decisions) {
-    if (lit !== null && !lit.decisions.has(node.index)) continue;
+    if (node.test || (lit !== null && !lit.decisions.has(node.index))) continue;
     const top = node.y - g.decH / 2;
     if (!within(rect, node.x, top, node.x + g.decW, top + g.decH)) continue;
     const reached = marks.reached[node.index];
@@ -1943,13 +2111,34 @@ export function mountBranchMap({
       key,
       () => {
         // Its title, and its status dimmer under it.
-        const { title: full, status, lang } = describeTarget(m, k, target);
-        tip.append(tipText("strong", full, lang), tipText("span", status));
+        const { title, status, lang, differs } = describeTarget(m, k, target);
+        tip.append(tipText("strong", title, lang), tipText("span", status));
+        if (differs === undefined) return;
+        // Where its line parts from the others' (Phase 69 item 3).
+        tip.append(tipText("span", t("map.route.differs")));
+        const list = doc.createElement("ul");
+        list.className = "map-tip-parts";
+        for (const part of differs.parts) {
+          const row = doc.createElement("li");
+          row.append(tipText("span", part.text, part.lang));
+          list.append(row);
+        }
+        tip.append(list);
+        if (differs.more > 0)
+          tip.append(
+            tipText("span", t("map.line.more", { count: differs.more })),
+          );
       },
       clientX,
       clientY,
     );
   }
+
+  /** Whether a hovered line is one route's own (Phase 69 item 3). */
+  const ownLine = (routes: readonly number[]) =>
+    model !== null &&
+    routes.length === 1 &&
+    linesOf(model, { kind: "line", routes }).length > 0;
 
   // A line's tip (Phase 63 item 12i): a row per route it lights, its
   // title and dimmer its choice's prompt, then how many more.
@@ -2069,6 +2258,12 @@ export function mountBranchMap({
       if (card !== null && partOf(target) === "card")
         showCardTip(card, event.clientX, event.clientY);
       else if (hit !== null) showTip(hit, event.clientX, event.clientY);
+      else if (lit?.kind === "line" && ownLine(lit.routes))
+        showTip(
+          { kind: "route", key: lit.routes[0] },
+          event.clientX,
+          event.clientY,
+        );
       else if (lit?.kind === "line")
         showLineTip(lit.routes, event.clientX, event.clientY);
       else hideTip();

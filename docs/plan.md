@@ -8768,8 +8768,10 @@ The orchestrator's choices, told to the user or within those decisions:
    shapes, the scenario file `branchmap`.
 3b. Too many routes at once. Past a limit of lines side by side, the
    routes with the furthest next part fold into coloured forks at their
-   parts, and pointing at one still lights its path. The limit is set by
-   drawing the three finished conversions' maps from their manifests, and
+   parts, and pointing at one still lights its path. No stretch is left
+   too wide to wrap: Full size keeps its scale (a conversion of 37 lines
+   side by side is drawn at a fifth of it). The limit is set by
+   drawing two finished conversions' maps from their manifests, and
    the user sees them at the stop before the closer. Tests: model tests
    at, under and over the limit; `perf:map` no slower than before by more
    than a tenth.

@@ -2401,10 +2401,19 @@ describe("map lines (docs/plan.md Phase 40)", () => {
     );
     // Lines, stations, end marks, node outlines, hover rings.
     expect(strokes.length).toBeGreaterThanOrEqual(16);
+    // Routes' lines side by side: the same, held to what lies between them.
+    const strandPx = /^calc\([\d.]+px \* var\(--strand-px\)\)$/;
+    expect(
+      tree.filter((r) => r.body.includes("--strand-px:")).map((r) => r.body),
+    ).toEqual([
+      expect.stringMatching(/--strand-px: min\(1\.4, var\(--line-px, 1\)\);/),
+    ]);
     const unscaled = strokes.filter(
       ({ value }) =>
         value !== "none" &&
-        !value.split(/\s+(?=calc|0)/).every((v) => v === "0" || linePx.test(v)),
+        !value
+          .split(/\s+(?=calc|0)/)
+          .every((v) => v === "0" || linePx.test(v) || strandPx.test(v)),
     );
     expect(unscaled).toEqual([]);
     expect(tree.filter((r) => r.body.includes("vector-effect"))).toEqual([]);

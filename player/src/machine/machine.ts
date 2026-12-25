@@ -638,8 +638,11 @@ export interface Machine {
    * hold as for any arrival. `source` `"map"` marks a branch-map route
    * click (render/mapmodel.ts `runJump`): the same pick, arriving as a
    * `jump` (`Machine.arrival`) where a pick on the choice screen is `read`.
+   * `picks`, with a route of a test clicked there: the routes of earlier
+   * choices it is read with, which the reader is on from here (docs/plan.md
+   * Phase 69 item 3).
    */
-  choose(routeIdx: number, source?: "map"): void;
+  choose(routeIdx: number, source?: "map", picks?: readonly PickChange[]): void;
   /**
    * Branch map click on a shared span's box (docs/plan.md Phase 60 item
    * 9h): enter shared span `span` (its place in the decision's `shared`)
@@ -7236,6 +7239,7 @@ export function createMachine(options: MachineOptions): Machine {
     decision: ResolvedDecision,
     routeIdx: number,
     arrives: ArrivalKind,
+    picks: readonly PickChange[] = [],
   ): void {
     // The route the wheel went back out of, picked again at its screen.
     const again =
@@ -7249,6 +7253,11 @@ export function createMachine(options: MachineOptions): Machine {
       restorePass(routeSets(passBefore(passBase, decision.afterIndex, again)));
     // One passed again as part of a whole route is no fresh reading.
     if (!working) followFrom(decision, routeIdx, again);
+    for (const { decision: at, route } of picks) {
+      if (lastPick.get(at) === route) continue;
+      setLastPick(at, route);
+      if (whole() && followedNow(at) !== null) beginRoute(at, route);
+    }
     if (!working || reads.turnOf(decision.routes[routeIdx].startIndex) < 0)
       forgetPassInside(decision.routes[routeIdx]);
     markPlayed(decision.index, routeIdx);
@@ -9335,7 +9344,7 @@ export function createMachine(options: MachineOptions): Machine {
       showItem(stop, "nav", "jump");
     },
 
-    choose(routeIdx, source) {
+    choose(routeIdx, source, picks) {
       if (destroyed || count === 0 || pendingChoice === null) return;
       const decision = decisions[pendingChoice.decision];
       if (!Number.isInteger(routeIdx) || routeIdx < 0) return;
@@ -9352,7 +9361,7 @@ export function createMachine(options: MachineOptions): Machine {
       // A burst the decision stopped never restarts by itself (docs/plan.md
       // Phase 16); skip armed on the choice (Tab, Phase 43) starts on the
       // route's first item (`showItem`).
-      enterRoute(decision, routeIdx, source === "map" ? "jump" : "read");
+      enterRoute(decision, routeIdx, source === "map" ? "jump" : "read", picks);
       if (whole() && !again && decision.routes[routeIdx].returnTo !== undefined)
         following = {
           ...following,
