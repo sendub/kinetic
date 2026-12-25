@@ -2307,10 +2307,21 @@ docs/plan.md Phase 13):
   - The wheel goes back and forward across the last 100 jumps the way the
     reading came. A jump of the reader's own (`e`, `u`, a bookmark, the
     branch map) starts from the routes open where it lands.
+  - Nothing is lost by moving about. A place walked back to is read on
+    from as it was then, with what was read past there unread again. After
+    a click on the branch map each route left part way is offered again,
+    and so is a choice with routes left that the landing is past; so is
+    the choice under a bookmark taken on its screen. What the reader
+    answers for themself stands: a `filler` route, or a continuing route
+    of a choice no later one tests, picked with others unread.
   - A save holds what is being followed, by ids. One without it, from an
-    earlier version or made with the setting off, goes on by its last
-    picks and follows whole routes from the next choice met. An older
-    player ignores the field. Turning `Play all routes` off drops it.
+    earlier version, goes on by its last picks and follows whole routes
+    from the next choice met. An older player ignores the field.
+  - With `Play all routes` turned off the record is kept, saves included,
+    for turning it on again: on the same screen it goes on as it was.
+    Elsewhere the choices still in reach are followed on from there, each
+    by the pick in force, and one whose reach was passed meanwhile is not
+    gone back to.
 - Decisions fire only on a forward settle of `after`: a wheel step or
   a bookmark jump onto `after` fires nothing. Walking back to `after`
   and pressing forward again re-opens the overlay.

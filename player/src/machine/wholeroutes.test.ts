@@ -1,8 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mergeProgress } from "../render/bookmarks";
-import { sanitizeContext } from "../storage/idb";
-import { createContextCodec } from "../storage/ids";
 import {
   combinations,
   read,
@@ -10,6 +8,17 @@ import {
   smallStory,
 } from "./followstory.testkit";
 import { createMachine, type Machine, resolveDecisions } from "./machine";
+import {
+  compare,
+  loses,
+  type Move,
+  type MoveKind,
+  movesFor,
+  shrunk,
+  stored,
+  told,
+  walkWith,
+} from "./movewalk.testkit";
 import { seeded } from "./reachgen.testkit";
 import type { Branch, Item, JumpView, MachineContext, Route } from "./types";
 import { DEFAULT_SETTINGS } from "./types";
@@ -138,16 +147,6 @@ function walk(from: Story, settings = PLAY): string {
   const over = machine.getState().endCard !== undefined;
   machine.destroy();
   return `${seen.join(" ")}${over ? "" : " (no end)"}`;
-}
-
-/** The context as a store gives it back. */
-function stored(from: Story, context: MachineContext): MachineContext {
-  const codec = createContextCodec(from.items, from.branches);
-  const saved = JSON.parse(JSON.stringify(codec.toSaved(context)));
-  const kept = sanitizeContext(saved);
-  const back = kept === undefined ? undefined : codec.fromSaved(kept);
-  if (back === undefined) throw new Error("the context did not come back");
-  return back;
 }
 
 /** `machine` after a reload. */
@@ -875,18 +874,33 @@ describe("where the reader moves about", () => {
     machine.destroy();
   });
 
-  it("turned off part way, it reads on by the pick in force; on again, it follows from the next choice", () => {
+  it("turned off part way, it reads on by the pick in force; on again, what was left is read from there", () => {
     const machine = start(DOORS);
     const log = follow(DOORS, machine);
     readTo(machine, log, "y0");
     machine.setSettings(OFF);
     machine.advance();
     expect(at(DOORS, machine)).toBe("m1");
-    expect(machine.exportContext().following).toBeUndefined();
     machine.setSettings(PLAY);
     log.seen.length = 0;
     readOn(machine);
-    expect(log.seen.join(" ")).toBe("q0 e0 e1");
+    expect(log.seen.join(" ")).toBe("q0 <door:c> c0* m1* r0 e0 e1");
+    machine.destroy();
+  });
+
+  it("turned off till past a choice's reach, on again it leaves the reader's own answer", () => {
+    const machine = start(DOORS);
+    const log = follow(DOORS, machine);
+    readTo(machine, log, "y0"); // door b's route
+    machine.setSettings(OFF);
+    for (const id of ["m1", "q0", "e0"]) {
+      machine.advance();
+      expect(at(DOORS, machine)).toBe(id);
+    }
+    machine.setSettings(PLAY);
+    log.seen.length = 0;
+    readOn(machine);
+    expect(log.seen.join(" ")).toBe("e1");
     machine.destroy();
   });
 
@@ -1018,10 +1032,400 @@ describe("a save from an earlier version", () => {
     const log = follow(DOORS, machine);
     readTo(machine, log, "q0");
     const { following, ...rest } = machine.exportContext();
-    machine.setSettings(OFF);
-    expect(machine.exportContext()).toEqual(rest);
     expect(following).toBeDefined();
     machine.destroy();
+    // What a player that drops the field makes of it, and saves again.
+    const older = start(DOORS, OFF, stored(DOORS, rest));
+    expect(older.exportContext()).toEqual(rest);
+    older.destroy();
+  });
+});
+
+// NOTHING LOST. Whatever a reader does on the way, one who then reads on
+// with Space to the end card, Play all routes on, has read every item a
+// straight reading reads. Left out are only what the rules skip on purpose,
+// the items of `filler` routes, and what the reader answered for themself:
+// picking a filler route, picking the continuing route of a choice nothing
+// later tests while another is unread, and reading on past a choice with
+// Play all routes off. The end card always comes. Reading an item again is
+// no fault; the generated walks below hold how much of it there is.
+describe("nothing is lost on the way back", () => {
+  /** What is read after `moves`: each step's item, with a choice counting. */
+  function readAfter(from: Story, moves: readonly Move[]): string {
+    const { trace, ended } = walkWith(from, moves, PLAY, true);
+    expect(ended).toBe(true);
+    let last = trace.length - 1;
+    while (last > 0 && trace[last].startsWith("read ")) last -= 1;
+    return trace
+      .slice(last + 1)
+      .map((step) => step.replace("read ", "").replace(" END", ""))
+      .join(" ");
+  }
+
+  /** Reading on after `presses` of a straight reading. */
+  const rest = (from: Story, presses: number) =>
+    readAfter(from, [{ kind: "read", presses }, { kind: "reload" }]);
+
+  // Two routes, the first with a choice in it; nothing tests either.
+  const PLAIN = story("s0 a0 x0 y0 a1 b0 b1 e0", [
+    decision("road", "s0", "e0", [route("a", "a0..a1"), route("b", "b0..b1")]),
+    decision("gate", "a0", "a1", [route("x", "x0"), route("y", "y0")]),
+  ]);
+
+  // `ask`, in road a, has a route of two lines going back to `road`.
+  const BACK = story("s0 a0 t0 t1 g0 b0 e0", [
+    decision("road", "s0", "e0", [route("a", "a0..g0"), route("b", "b0")]),
+    {
+      id: "ask",
+      after: "a0",
+      prompt: "ask",
+      routes: [
+        {
+          ...route("tell", "t0..t1"),
+          result: "return" as const,
+          returnTo: "road",
+        },
+        route("go", "g0", undefined, { result: "return" }),
+      ],
+    },
+  ]);
+
+  // Both routes of `road` go on to the scene, or join; it tests `road`.
+  const SCENE = story("s0 a0 b0 f0 x0 y0 y1 e0", [
+    {
+      ...decision("road", "s0", "e0", [
+        route("a", "a0", undefined, { then: "scene" }),
+        route("b", "b0"),
+      ]),
+      sharedHolding: [
+        { id: "scene", start: "f0", end: "y1", result: "continue" },
+      ],
+    },
+    decision(
+      "gate",
+      "f0",
+      "e0",
+      [route("x", "x0", ["a"]), route("y", "y0..y1", ["b"])],
+      { follows: "road" },
+    ),
+  ]);
+
+  it("a bookmark taken at a choice offered again offers it again when opened", () => {
+    const moves: Move[] = [
+      { kind: "read", presses: 5 },
+      { kind: "mark" },
+      { kind: "read", presses: 2 },
+      { kind: "bookmark" },
+    ];
+    const { trace } = walkWith(PLAIN, moves, PLAY, true);
+    expect(trace).toContain("mark x0<gate:y>");
+    expect(readAfter(PLAIN, moves)).toBe(
+      "x0<gate:y> y0 a1 a1<road:b> b0 b1 e0",
+    );
+  });
+
+  it("with Play all routes off too, a bookmark taken as an ending offers its choice again asks it", () => {
+    const from = story("s0 a0 b0 e0", [
+      decision("road", "s0", "e0", [
+        route("a", "a0", undefined, { result: "ending" }),
+        route("b", "b0"),
+      ]),
+    ]);
+    const machine = start(from, OFF);
+    machine.advance();
+    machine.choose(0);
+    machine.advance();
+    expect(machine.getState().choice?.decisionId).toBe("road");
+    const taken = stored(from, machine.exportContext());
+    machine.choose(1);
+    machine.importContext(taken);
+    expect(at(from, machine)).toBe("a0");
+    machine.advance();
+    expect(machine.getState().choice?.decisionId).toBe("road");
+    machine.destroy();
+  });
+
+  it("a click on the map leaves the route it was in to be read out after", () => {
+    // From b0, half way through road b, to `gate`'s first route.
+    const presses = 9;
+    expect(rest(PLAIN, presses)).toBe("b1 e0");
+    expect(
+      readAfter(PLAIN, [
+        { kind: "read", presses },
+        { kind: "map", at: 1, route: 0 },
+      ]),
+    ).toBe("x0<gate:y> y0 a1 a1<road:b> b0 b1 e0");
+  });
+
+  it("a click back into a tested choice's route goes on through the test, whose rest is read", () => {
+    // `room` tests which of `gate`'s routes was taken, in door a.
+    const from = story("s0 a0 x0 y0 b0 m0 p0 q0 e0", [
+      decision("door", "s0", "m0", [
+        route("a", "a0..y0", undefined, { result: "return" }),
+        route("b", "b0"),
+      ]),
+      decision("gate", "a0", "b0", [route("x", "x0"), route("y", "y0")]),
+      decision(
+        "room",
+        "m0",
+        "e0",
+        [
+          route("p", "p0", [["a", "gate", "x"]]),
+          route("q", "q0", [["a", "gate", "y"]]),
+        ],
+        { follows: "door" },
+      ),
+    ]);
+    const { trace } = walkWith(from, [], PLAY, true);
+    for (let presses = 0; presses < trace.length; presses += 1)
+      for (let at = 0; at < 3; at += 1)
+        for (let route = 0; route < 2; route += 1)
+          expect(
+            loses(from, [
+              { kind: "read", presses },
+              { kind: "map", at, route },
+            ]),
+            `press ${presses}, decision ${at}, route ${route}`,
+          ).toBe(false);
+  });
+
+  it("a click on a scene leaves the routes that lead to it to be read", () => {
+    const scene = { id: "scene", start: "f0", end: "f0", result: "continue" };
+    const click: Move[] = [{ kind: "scene", at: 0, span: 0 }];
+    const plain = story("s0 a0 b0 f0 e0", [
+      {
+        ...decision("road", "s0", "e0", [
+          route("a", "a0", undefined, { then: "scene" }),
+          route("b", "b0"),
+        ]),
+        shared: [scene],
+      } as Branch,
+    ]);
+    expect(readAfter(plain, click)).toBe("f0<road:a> a0 f0 f0<road:b> b0 e0");
+    // The way in may be a route within road b, which is then to read too.
+    const nested = story("s0 a0 b0 x0 y0 f0 e0", [
+      {
+        ...decision("road", "s0", "e0", [
+          route("a", "a0"),
+          route("b", "b0..y0"),
+        ]),
+        shared: [scene],
+      } as Branch,
+      {
+        id: "gate",
+        after: "b0",
+        prompt: "gate",
+        routes: [
+          route("x", "x0", undefined, { then: "scene", result: "return" }),
+          route("y", "y0", undefined, { result: "return" }),
+        ],
+      },
+    ]);
+    expect(loses(nested, click)).toBe(false);
+  });
+
+  it("the wheel back out of a route that goes back has that route offered again", () => {
+    // t0 read, two notches back over `ask`'s screen to a0, and on.
+    expect(
+      readAfter(BACK, [
+        { kind: "read", presses: 4 },
+        { kind: "back", notches: 2 },
+      ]),
+    ).toBe("a0<ask:tell> t0 t1 s0<road:a> a0 a0<ask:go> g0 g0<road:b> b0 e0");
+  });
+
+  it("the wheel back over a test in a scene leaves the rest of its route to be read", () => {
+    const { trace } = walkWith(SCENE, [], PLAY, true);
+    for (let presses = 0; presses < trace.length; presses += 1)
+      for (let notches = 1; notches <= 5; notches += 1)
+        expect(
+          loses(SCENE, [
+            { kind: "read", presses },
+            { kind: "back", notches },
+          ]),
+          `press ${presses}, ${notches} notches`,
+        ).toBe(false);
+  });
+
+  it("a reload in a scene come to from a choice within a choice reads the rest of both", () => {
+    // road a > gate x > nook p goes on to `scene`, which goes on to `last`.
+    const deep = story("s0 a0 x0 p0 q0 x1 y0 f0 k0 l0 f1 b0 z0 e0", [
+      {
+        ...decision("road", "s0", "e0", [
+          route("a", "a0..f1"),
+          route("b", "b0"),
+        ]),
+        shared: [{ id: "last", start: "z0", end: "z0", result: "continue" }],
+      },
+      {
+        ...decision("gate", "a0", "b0", [
+          route("x", "x0..x1", undefined, { then: "scene" }),
+          route("y", "y0"),
+        ]),
+        sharedHolding: [
+          { id: "scene", start: "f0", end: "f1", result: "continue" },
+        ],
+      },
+      decision("nook", "x0", "x1", [
+        route("p", "p0", undefined, { then: "scene" }),
+        route("q", "q0"),
+      ]),
+      decision("fork", "f0", "f1", [
+        route("k", "k0", undefined, { then: "last" }),
+        route("l", "l0"),
+      ]),
+    ]);
+    const { trace } = walkWith(deep, [], PLAY, true);
+    for (let presses = 0; presses < trace.length; presses += 1)
+      expect(
+        loses(deep, [{ kind: "read", presses }, { kind: "reload" }]),
+        `press ${presses}`,
+      ).toBe(false);
+  });
+
+  it("turned off and on again on one screen, it goes on as if it had not been", () => {
+    for (const from of [DOORS, ROADS, SCENE, PLAIN, BACK]) {
+      const { trace } = walkWith(from, [], PLAY, true);
+      for (let presses = 1; presses < trace.length; presses += 1)
+        for (const kind of ["switch", "switchreload"] as const)
+          expect(
+            readAfter(from, [
+              { kind: "read", presses },
+              { kind, presses: 0, pick: 0 },
+            ]),
+            `press ${presses}, ${kind}`,
+          ).toBe(rest(from, presses));
+    }
+  });
+
+  it("turned on again at an ending the reader picked, the story still comes to its end", () => {
+    // `hut` was read with door a; in door b's route the reader picks its
+    // ending, twice over.
+    const from = story("s0 a0 b0 c0 m0 x0 y0 n0 p0 q0 e0", [
+      decision("door", "s0", "m0", [
+        route("a", "a0"),
+        route("b", "b0"),
+        route("c", "c0"),
+      ]),
+      decision("hut", "m0", "n0", [
+        route("x", "x0", undefined, { result: "ending" }),
+        route("y", "y0"),
+      ]),
+      decision(
+        "room",
+        "n0",
+        "e0",
+        [
+          route("p", "p0", ["a"], { result: "ending" }),
+          route("q", "q0", ["b"]),
+        ],
+        { follows: "door" },
+      ),
+    ]);
+    const { trace } = walkWith(from, [], PLAY, true);
+    const presses = trace.indexOf("read b0");
+    expect(presses).toBeGreaterThan(0);
+    const left = readAfter(from, [
+      { kind: "read", presses },
+      { kind: "switch", presses: 6, pick: 0 },
+    ]);
+    expect(left).toContain("q0");
+    expect(left).toContain("c0");
+    expect(left.endsWith("e0")).toBe(true);
+  });
+
+  it("an ending come to again, every route read, does not come round for ever", () => {
+    // Door a returns, so `hut` is met with door b first, and its ending x
+    // is read; a click on `hut` y then reads on in door a's route.
+    const from = story("s0 a0 b0 c0 d0 m0 x0 y0 p0 q0 y1 e0", [
+      {
+        id: "door",
+        after: "s0",
+        prompt: "door",
+        routes: [
+          route("a", "a0", undefined, { result: "return" }),
+          route("b", "b0..d0", undefined, { result: "ending" }),
+        ],
+      },
+      {
+        id: "nook",
+        after: "b0",
+        prompt: "nook",
+        routes: [
+          route("c", "c0", undefined, { result: "ending" }),
+          route("d", "d0", undefined, { result: "ending" }),
+        ],
+      },
+      decision("hut", "m0", "e0", [
+        route("x", "x0", undefined, { result: "ending" }),
+        route("y", "y0..y1"),
+      ]),
+      decision(
+        "room",
+        "y0",
+        "y1",
+        [
+          route("p", "p0", ["b"], { result: "ending" }),
+          route("q", "q0", ["a"]),
+        ],
+        { follows: "door" },
+      ),
+    ]);
+    const { trace } = walkWith(from, [], PLAY, true);
+    for (let presses = 0; presses < trace.length; presses += 1)
+      for (let at = 0; at < 4; at += 1)
+        for (let route = 0; route < 2; route += 1) {
+          const moves: Move[] = [
+            { kind: "read", presses },
+            { kind: "map", at, route },
+          ];
+          const place = `press ${presses}, decision ${at}, route ${route}`;
+          expect(walkWith(from, moves).ended, place).toBe(true);
+        }
+  });
+
+  it("the end card goes when Play all routes, turned on at an ending, has more to read", () => {
+    const from = story("s0 a0 b0 e0", [
+      decision("road", "s0", "e0", [
+        route("a", "a0", undefined, { result: "ending" }),
+        route("b", "b0"),
+      ]),
+    ]);
+    const machine = start(from, OFF);
+    machine.advance();
+    machine.choose(0);
+    let card = false;
+    machine.subscribe(({ endCard }) => {
+      card = endCard !== undefined;
+    });
+    machine.setSettings(PLAY);
+    machine.setSettings(OFF);
+    expect(card).toBe(true);
+    machine.setSettings(PLAY);
+    expect(card).toBe(false);
+    machine.destroy();
+  });
+
+  it("a story's last item is shown once at its end", () => {
+    const from = story("s0 a0 b0 m0 p0 q0 f0 x0 y0 e0", [
+      decision("door", "s0", "m0", [route("a", "a0"), route("b", "b0")]),
+      {
+        ...decision("road", "m0", "e0", [route("p", "p0"), route("q", "q0")]),
+        sharedHolding: [
+          { id: "scene", start: "f0", end: "y0", result: "continue" },
+        ],
+      },
+      decision(
+        "gate",
+        "f0",
+        "e0",
+        [route("x", "x0", ["a"]), route("y", "y0", ["b"])],
+        { follows: "door" },
+      ),
+    ]);
+    const { shown } = walkWith(from, []);
+    const last = from.items.length - 1;
+    expect(shown.filter((index) => index === last)).toEqual([last]);
   });
 });
 
@@ -1184,6 +1588,78 @@ describe("generated stories", () => {
         machine.destroy();
       }
       expect(tried).toBeGreaterThan(50);
+    },
+    GENERATOR_TIMEOUT_MS,
+  );
+
+  // What a reader does on the way, each kind of move by itself and all
+  // together; `reread`, how many more items such walks show for each one a
+  // straight reading does. Up to 15 stories in 10,000 still lose an item
+  // under the wheel, the map and a bookmark (docs/progress.md, Phase 69 item
+  // 2d); none is among these seeds, and no walk without an end card is known.
+  const KINDS: readonly { kinds: readonly MoveKind[]; reread: number }[] = [
+    { kinds: ["back"], reread: 0.25 },
+    { kinds: ["reload"], reread: 0.01 },
+    { kinds: ["switch"], reread: 0.01 },
+    { kinds: ["switchreload"], reread: 0.01 },
+    { kinds: ["map"], reread: 0.65 },
+    { kinds: ["bookmark"], reread: 0.6 },
+    {
+      kinds: ["back", "reload", "switch", "switchreload", "map", "bookmark"],
+      reread: 0.3,
+    },
+  ];
+  for (const { kinds, reread } of KINDS)
+    it(
+      `lose nothing with these moves on the way: ${kinds.join(", ")}`,
+      () => {
+        const total = { shown: 0, straight: 0 };
+        for (let seed = 1; seed <= 250; seed += 1)
+          for (const goingBack of [false, true]) {
+            const made = smallStory(seed, goingBack);
+            const moves = movesFor(seed, kinds, made.items.length);
+            const { unread, ended, shown, straight } = compare(made, moves);
+            if (unread.length > 0 || !ended) {
+              const small = shrunk(made, moves, loses);
+              expect.fail(
+                `seed ${seed}, ${goingBack}:\n${told(small.story)}\n` +
+                  JSON.stringify([
+                    small.moves,
+                    compare(small.story, small.moves),
+                  ]),
+              );
+            }
+            total.shown += shown;
+            total.straight += straight;
+          }
+        expect(total.shown / total.straight - 1).toBeLessThan(reread);
+      },
+      GENERATOR_TIMEOUT_MS,
+    );
+
+  it(
+    "come to the end card whatever is done on the way",
+    () => {
+      const all: MoveKind[] = [
+        ...KINDS[KINDS.length - 1].kinds,
+        "switchread",
+        "scene",
+        "chapter",
+        "end",
+      ];
+      const walks: [number, boolean][] = [
+        [8987, true], // found going round for ever, by "chapter"
+        ...Array.from({ length: 800 }, (_, n): [number, boolean] => [
+          n + 1,
+          n % 2 === 0,
+        ]),
+      ];
+      for (const [seed, goingBack] of walks) {
+        const made = smallStory(seed, goingBack);
+        const kinds: MoveKind[] = seed === 8987 ? ["chapter"] : all;
+        const moves = movesFor(seed, kinds, made.items.length);
+        expect(walkWith(made, moves).ended, `seed ${seed}`).toBe(true);
+      }
     },
     GENERATOR_TIMEOUT_MS,
   );

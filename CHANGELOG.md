@@ -37,6 +37,16 @@ something more of an author.
   switch on the Esc screen, "Skip what you have read when going back" (on
   by default), turned off plays each route from the choice in full. In
   every language the player speaks.
+- **Moving about loses nothing with Play all routes on.** Reading on after
+  the wheel, a click on the branch map, a bookmark, a reload or turning
+  the setting off and on now comes to what was left unread on the way,
+  before the end card. Before, a click out of a route left half read, a
+  bookmark taken on a choice's screen, and the wheel back out of a route
+  that goes back to an earlier choice could each leave the rest of a route
+  out, in any story with choices. A bookmark on a choice's screen now
+  offers that choice on the next press with Play all routes off too.
+  Rarely an unread line can still be missed after several such moves.
+  docs/player.md, "Play all routes".
 - **`kinetic routes` says how far each choice reaches.** For every
   choice it prints the last item a later test of it holds, the decisions
   that test it, how many parts of the story differ on each of its routes,

@@ -59,6 +59,11 @@ interface Jump<I, D, R> {
   readonly detours: readonly Detour<I, D, R>[];
 }
 
+interface Parked<I, D, R> {
+  readonly at: I;
+  readonly picks?: readonly Frame<D, R>[];
+}
+
 /** `FollowRecord` with items `I`, decisions `D` and routes `R`. */
 export interface Following<I, D, R> {
   readonly turn: number;
@@ -70,6 +75,7 @@ export interface Following<I, D, R> {
   readonly jumps: readonly Jump<I, D, R>[];
   readonly over?: I;
   readonly asked?: Frame<D, R>;
+  readonly parked?: Parked<I, D, R>;
 }
 
 /** By ids; null where the machine's form has -1, for no item or no pick. */
@@ -124,8 +130,17 @@ export function mapFollowing<I, D, R, J, E, S>(
       stack,
     };
   };
+  const mapParked = (
+    was: Parked<I, D, R> | undefined,
+  ): Parked<J, E, S> | undefined => {
+    const at = was === undefined ? undefined : to.item(was.at);
+    if (was === undefined || at === undefined) return undefined;
+    const picks = was.picks && whole(was.picks, frame);
+    return { at, ...(picks === undefined ? {} : { picks }) };
+  };
   const over = record.over === undefined ? undefined : to.item(record.over);
   const asked = record.asked === undefined ? undefined : frame(record.asked);
+  const parked = mapParked(record.parked);
   return {
     turn: record.turn,
     reading: record.reading,
@@ -166,6 +181,7 @@ export function mapFollowing<I, D, R, J, E, S>(
     }),
     ...(over === undefined ? {} : { over }),
     ...(asked === undefined ? {} : { asked }),
+    ...(parked === undefined ? {} : { parked }),
   };
 }
 
@@ -224,6 +240,8 @@ export function sanitizeFollowing(raw: unknown): SavedFollowing | undefined {
   if (!isTurn(turn) || !isTurn(reading)) return undefined;
   const last = object(source.asked);
   const asked = last === undefined ? undefined : frame(last);
+  const parked = object(source.parked);
+  const inForce = every(parked?.picks, frame);
   return {
     turn,
     reading,
@@ -266,5 +284,13 @@ export function sanitizeFollowing(raw: unknown): SavedFollowing | undefined {
     }),
     ...(isText(over) ? { over } : {}),
     ...(asked === undefined ? {} : { asked }),
+    ...(isText(parked?.at)
+      ? {
+          parked: {
+            at: parked.at,
+            ...(inForce === undefined ? {} : { picks: inForce }),
+          },
+        }
+      : {}),
   };
 }

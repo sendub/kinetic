@@ -454,10 +454,14 @@ what you have read when going back** on the Esc screen (on by default,
 since 1.24.0). Only the pill for going back shows then.
 
 The wheel goes back over a jump the way you came, and forward again. Pick
-a route you have read already and it reads in full. You can turn Play all
-routes on or off part way: turned on, it follows whole routes from the
-next choice you meet, as it does in a story you began in an earlier
-version.
+a route you have read already and it reads in full. You can move about as
+you like on the way: what you had not finished reading, in the route you
+left by the wheel, a jump on the branch map or a bookmark, is come back to
+before the story ends. You can turn Play all routes off and on again part
+way too: on the same screen it goes on as if you had not, and further on
+it follows from there the choices that still matter there. One you read
+past for good with it off keeps your own answer. In a story you began in
+an earlier version it follows whole routes from the next choice you meet.
 
 A route that goes back to an earlier choice and has words of its own
 (since 1.19.0; before, Play all routes never picked one) is taken first

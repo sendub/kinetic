@@ -15112,7 +15112,29 @@ truthful: an unchecked box means nothing was accepted.
       join following a choice brought to item 2's order and passing;
       diff scanned, nothing met. Lead: an `--until` span might report an
       item that a route turned back short of (item 16).
-- [ ] Nothing lost on the way back (item 2d).
+- [x] Nothing lost on the way back (item 2d). Ten causes mended in
+      `machine.ts`, most older than this phase: a bookmark on a choice's
+      screen forgot the choice; a map jump out of a half-read route lost
+      its rest; the wheel back out of a route that goes back counted it
+      as read; turning Play all routes off dropped what was followed (now
+      kept, in saves too); a reload inside a scene of a nested choice
+      took the wrong way in. There is no sweep for unread items before
+      the end card. Generated walks (`machine/movewalk.testkit.ts`, with
+      a shrinker), 100,000 seeds of each of 16 kinds, all come to the end
+      card: plain reading, reloads and switching lose nothing; the wheel,
+      map clicks and bookmarks lose an item in at most 1.5 stories in
+      1,000, from up to 155. Decisions taken: that remaining rate, nested
+      shared scenes after several random moves, is left (`u` and the map
+      still find the line, and the CHANGELOG says so); switching off and
+      on goes on as before on the same screen, and elsewhere follows the
+      choices still in reach; picking a filler route still drops the rest
+      of the route left. With Play all routes off, 12,000 stories play as
+      before but for the bookmark. Tests: 250 seeds a kind in the suite
+      (4 s); 19 fail with the change backed out. Subagent: two finished
+      conversions, 17 walks each with moves of every kind, nothing lost
+      but the filler routes. Orchestrator: `npm test` 3211, `npm run
+      check`, `follows resume playall` 379/379 on both engines; diff
+      scanned, nothing met.
 - [ ] A line for every route on the branch map (item 3).
 - [ ] Too many routes at once (item 3b).
 - [ ] Skip shows each picture whole (item 4).

@@ -127,6 +127,26 @@ describe("the routes being followed, saved by ids", () => {
     expect(codec.fromSaved(viaStore(saved))?.following).toEqual(RECORD);
   });
 
+  it("come back with Play all routes off, where it was turned off and what was in force", () => {
+    const parked = { at: 4, picks: [{ decision: 1, route: -1 }] };
+    for (const off of [parked, { at: 4 }]) {
+      const saved = codec.toSaved(context({ ...RECORD, parked: off }));
+      expect(saved.following?.parked?.at).toBe("x0");
+      const back = codec.fromSaved(viaStore(saved))?.following;
+      expect(back).toEqual({ ...RECORD, parked: off });
+    }
+    // An item no longer there, or no text: only that piece goes.
+    const { following } = codec.toSaved(context({ ...RECORD, parked }));
+    const { parked: _, ...rest } = following as SavedFollowing;
+    for (const at of ["gone", 7]) {
+      const saved = {
+        ...codec.toSaved(context()),
+        following: { ...rest, parked: { at } },
+      };
+      expect(codec.fromSaved(viaStore(saved))?.following).toEqual(RECORD);
+    }
+  });
+
   it("are left out of a save that has none, and of one read from an older version", () => {
     const saved = codec.toSaved(context());
     expect(saved).not.toHaveProperty("following");

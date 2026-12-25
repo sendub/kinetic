@@ -1283,6 +1283,15 @@ export interface FollowRecord {
    * its end offers that choice.
    */
   readonly asked?: ContextFrame;
+  /**
+   * Set with Play all routes off: this is what it goes on with once it is
+   * on again. `at` is the item it was turned off on, and `picks`, there
+   * until reading moves, what its detours have in force.
+   */
+  readonly parked?: {
+    readonly at: number;
+    readonly picks?: readonly PickChange[];
+  };
 }
 
 /**
@@ -1374,9 +1383,10 @@ export interface MachineContext {
   choice?: number;
   /**
    * The routes Play all routes is following (docs/plan.md Phase 69 item 2),
-   * in a story where a decision tests an earlier one. Absent (an older
-   * save, or the setting off): the last picks are the picks in force, and
-   * following begins at the next choice met.
+   * in a story where a decision tests an earlier one; with the setting off,
+   * those it was following (`parked`). Absent (an older save): the last
+   * picks are the picks in force, and following begins at the next choice
+   * met.
    */
   following?: FollowRecord;
 }
