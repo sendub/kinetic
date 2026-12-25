@@ -15275,8 +15275,32 @@ truthful: an unchecked box means nothing was accepted.
       nothing met. Leads, in item 16:
       frame sounds during a wait, a layer's language switch, a
       load-sensitive check.
-- [ ] A test follows the choice behind it, wherever the value was set
-      (item 5).
+- [x] A test follows the choice behind it, wherever the value was set
+      (item 5). `kinetic_extract/choice_values.py` follows every way from
+      the story's start to a test, through jumps, calls and returns, and
+      ties the test to a menu when every way passes it and each choice, or
+      a menu inside one, decides the arm; a test only ever reached before
+      any choice sets its variable takes the default's arm, said in the
+      ledger. Tried when the older rule finds no tie. Decisions taken: of
+      two menus that both set the value in every choice the later one is
+      followed; `if` arms all count as possible; a choice that ends the
+      story before the test is in the first route's `when`; a test read
+      both before and after its choice asks; scenes called by a screen's
+      buttons count as one after another; 30 million steps for all tests,
+      then the rest ask. Four expectations in `test_conditions.py` now
+      follow, and three fixtures set their flag elsewhere to keep testing
+      what they were for. Tests: 23 new; 20 fail with the change backed
+      out. Subagent: random invented stories played by an interpreter of
+      its own, 105,212 readings of 1,265 new ties, no arm wrong; stories
+      with no new tie come out byte for byte as before; `run_pytest.py
+      --half rest` 4,261 passed with one speed limit missed under load,
+      passed alone; seven files and every walk file 368 passed.
+      Orchestrator: eight touched and follows files 224 passed; diff
+      scanned, nothing met. Not done: counts after the change on real
+      scripts, taken over the corpus in item 5d; that 14 of the random
+      stories' ties still asked, laid inside a route of the menu they
+      follow, is left to item 8. Leads: item 5d.
+- [ ] Every tie proven, and the counts (item 5d).
 - [ ] Values set by a test's own arms, counters and dictionaries (item
       5b).
 - [ ] A chain with every case covered (item 5c).

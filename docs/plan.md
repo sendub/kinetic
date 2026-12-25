@@ -8815,11 +8815,22 @@ The orchestrator's choices, told to the user or within those decisions:
    `call` or `jump` from the test's label when every path from it reaches
    the test. Tests: extract tests of each, of a value set after the
    routes meet (a question, as now), and of a set in a replay-only block
-   (ignored); the count of questions before and after on two
-   conversions' scripts.
-   In one conversion 31 tests stand in the story before the choice they
-   follow, so they still ask: find why, and lay them after it, or where
-   the game too tests before it asks, take the default value's arm.
+   (ignored); the count of questions before and after over the
+   corpus's scripts.
+   In one conversion 31 tests stood in the story before the choice they
+   follow, so they still asked: where the game too tests before it asks,
+   take the default value's arm; where it does not, item 8 lays the scene
+   after the choice.
+5d. Every tie proven, and the counts (leads of item 5; done before 5b).
+   The older rule, which ties a test to the one menu that sets its value,
+   does not look at ways to the test that miss the menu (their arm is
+   dropped and its lines lost) nor at a story that comes back through the
+   menu and picks a choice that sets nothing (a wrong arm). Item 5's walk
+   of every way checks those ties too; one it disproves takes what the
+   walk finds, or asks. A private script lays out the corpus's scripts
+   with no media, on the build before item 5 and now, and counts decisions,
+   questions by kind, ties, forks read in a row, lines and seconds. Tests:
+   extract tests of both faults, and near misses that keep their tie.
 5b. Values set by a test's own arms, counters and dictionaries. A value
    every arm of a chain sets is no question; one each arm sets
    differently follows that chain, and so its choice. A counter set or
@@ -8942,7 +8953,7 @@ The orchestrator's choices, told to the user or within those decisions:
    the player allows. Tests: an extract or unit test of each, and a time
    test.
 17. Measured on whole games. With items 1 to 16 done, the orchestrator
-   walks two conversions' scripts and records questions, forks read in a
+   walks the corpus's scripts and records questions, forks read in a
    row, items and waits before and after, then converts one in full in
    its own task folder, plays it with Play all routes on, looks at the
    map, and deletes the trial. What is still wrong becomes an item.
