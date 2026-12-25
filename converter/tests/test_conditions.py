@@ -479,7 +479,10 @@ def test_a_variable_set_at_nested_menus_follows_through_paths(
         "continueAt": "The end."}
     assert chain["routes"][1]["when"] == [
         [where["routes"][1]["id"], rooms["id"], rooms["routes"][0]["id"]]]
-    assert condition_reports(ledger) == []
+    # No problem: the case no choice leaves (Phase 69 item 5c).
+    assert condition_reports(ledger) == [
+        "if chain's missing else never taken: every choice it follows "
+        "gives spot a value an arm takes; it is no route"]
     record = ledger["conditions"][0]
     assert (record["kind"], record["follows"], record["followsThrough"]) == (
         "follows", where["id"], [rooms["id"]])
@@ -637,7 +640,10 @@ def test_a_menu_reached_by_jump_from_a_choice_is_followed_through(
     assert chain["routes"][1]["when"] == [
         feel["routes"][0]["id"],
         [feel["routes"][1]["id"], now["id"], now["routes"][0]["id"]]]
-    assert condition_reports(ledger) == []
+    # No problem: the case no choice leaves (Phase 69 item 5c).
+    assert condition_reports(ledger) == [
+        "if chain's missing else never taken: every choice it follows "
+        "gives mood a value an arm takes; it is no route"]
     (record,) = ledger["conditions"]
     assert (record["kind"], record["follows"], record["followsThrough"],
             record["startingValue"]) == (

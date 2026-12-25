@@ -2108,6 +2108,13 @@ def _line(source: str) -> tuple[str, int]:
     return rel, int(line) if line.isdigit() else 0
 
 
+# How a route the walk does not see end the story is said to end though
+# its result is `ending` (the `menu-close` marker's ``how``).
+IN_FILE_ORDER = ("read in file order (no label start): no walk proves a "
+                 "join")
+ELSEWHERE = "its paths end in other routes"
+
+
 def choice_marker(record: Any, k: int) -> Event:
     """The `choice-text` marker of choice ``k`` of a menu (its text, which
     Ren'Py translates in a `strings` block) or of arm ``k`` of a condition
@@ -2167,8 +2174,7 @@ def _in_file_order(parsed: FileParse, stream: list[Event],
                 "menu-close", event.source, name=str(flow.menu),
                 outcome={"linear": linear,
                          "results": ["ending"] * len(flow.bodies),
-                         "how": ["read in file order (no label start): no "
-                                 "walk proves a join"] * len(flow.bodies),
+                         "how": [IN_FILE_ORDER] * len(flow.bodies),
                          "join": None, "link": None})))
         elif event.kind not in _FLOW_KINDS \
                 and event.kind not in ("set", "assign"):
@@ -4871,8 +4877,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 else:
                     results.append("ending")
                     how.append("reaches the story's end"
-                               if "exit" in ends else
-                               "its paths end in other routes")
+                               if "exit" in ends else ELSEWHERE)
                 if linear is None and (fork, k) in then_of:
                     how[-1] = (f"goes on to the shared span at "
                                f"{then_of[(fork, k)][1]}, which for this "
@@ -4949,6 +4954,15 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                     k: key for (f, k), (key, _src) in then_of.items()
                     if f == fork},
             })
+            cond = parsed_of[ops[fork].file].menus[ops[fork].menu].condition
+            last = None if cond is None else cond.leftover()
+            if linear is None and last is not None and (
+                    results[last] != "continue" or (fork, last) in then_of
+                    or info["story"][last]):
+                # The case no arm tests ends the story, or reads lines of
+                # its own: a decision that follows keeps it as a route
+                # (docs/plan.md Phase 69 item 5c).
+                info["outcome"]["leftover_stays"] = True
 
         def move_span(plan: dict[str, Any]) -> None:
             """Cut the tail's run from where the walk first read it,

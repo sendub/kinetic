@@ -161,7 +161,7 @@ from .decoders import Decoder, DecoderError, load_decoder
 from .statement_hooks import (StatementHook, StatementHookError,
                               load_statement_hook)
 from .fill import fill_story
-from .flow import add_timeouts
+from .flow import ELSEWHERE, IN_FILE_ORDER, add_timeouts
 from .images import ImplicitImages
 from .language_file import (DEFAULT_LANGUAGE, canonical_tag,
                             write_language_file)
@@ -2028,6 +2028,36 @@ def condition_ledger(candidates: list[dict[str, Any]], base: str,
     return out
 
 
+def dead_end_ledger(result: TimelineResult) -> list[dict[str, Any]]:
+    """The ledger's `likelyDeadEnds` (docs/plan.md Phase 69 item 5c): each
+    route that is the case a chain with no `else` leaves over and only ends
+    the story, the converter's label its one line: its decision and route,
+    the chain's place and heads as written, and why the case is not known
+    never to come."""
+    lines = {record.item["id"]: record for record in result.items
+             if not record.skipped}
+    out: list[dict[str, Any]] = []
+    for cand in result.branch_candidates:
+        branch, cond = cand.get("branch"), cand["record"].condition
+        last = None if branch is None or cond is None else cond.leftover()
+        if last is None or last not in cand["arms"]:
+            continue
+        at = cand["arms"].index(last)
+        route, line = branch["routes"][at], lines.get(
+            branch["routes"][at]["start"])
+        if route["result"] != "ending" or route["start"] != route["end"] \
+                or "then" in route or line is None \
+                or line.condition_arm != (cond, last) \
+                or cand["how"][at].startswith((IN_FILE_ORDER, ELSEWHERE)):
+            continue
+        out.append({"decision": branch["id"], "route": route["id"],
+                    "label": route["label"],
+                    "source": cand["record"].source,
+                    "condition": list(cond.written),
+                    "why": cond.left_over})
+    return out
+
+
 def converter_words_ledger(result: TimelineResult, base: str,
                            written: list[str]) -> list[dict[str, Any]]:
     """The ledger's `converterWords`: each place the story shows the
@@ -2100,7 +2130,8 @@ def converter_words_ledger(result: TimelineResult, base: str,
     return out
 
 
-def condition_summary(record: list[dict[str, Any]]) -> list[str]:
+def condition_summary(record: list[dict[str, Any]], dead_ends: int
+                      ) -> list[str]:
     if not record:
         return []
     kinds = {kind: sum(r["kind"] == kind for r in record)
@@ -2112,6 +2143,8 @@ def condition_summary(record: list[dict[str, Any]]) -> list[str]:
     english = sorted({tag for r in record for tag in r["englishFor"]})
     if english:
         line += f"; English words for: {', '.join(english)}"
+    if dead_ends:
+        line += f"; likely dead ends: {dead_ends}"
     return [line]
 
 
@@ -2865,6 +2898,11 @@ def main(argv: list[str] | None = None) -> int:
         # "Conditions"): its chain, kind, labels, and the languages whose
         # words fell back to English.
         ledger["conditions"] = condition_record
+    dead_ends = dead_end_ledger(result)
+    if dead_ends:
+        # Each route that is the case a chain with no `else` leaves over
+        # and ends the story (docs/extracting.md, "Conditions").
+        ledger["likelyDeadEnds"] = dead_ends
     if converter_words:
         # Each place the story shows the converter's words, and the
         # languages whose words are English (items 9o3b, 9o3d).
@@ -2981,7 +3019,7 @@ def main(argv: list[str] | None = None) -> int:
                   + transform_lines
                   + text_boxes.summary(kept_items, list_length)
                   + hook_lines + tags_applied.summary()
-                  + condition_summary(condition_record)
+                  + condition_summary(condition_record, len(dead_ends))
                   + route_picture_summary(result)
                   + hubs_mod.summary(parses) + args.hints.summary()
                   + [(f"ep{n}: " if several else "") + line

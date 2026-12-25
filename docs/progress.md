@@ -15368,7 +15368,39 @@ truthful: an unchecked box means nothing was accepted.
       test, `test_shared_tails.py`'s chain after a shared tail, failed
       before this item too: its `if calm:` is now read in line, so the
       note it looks for is not written. Mended in item 5c. Leads: item 5e.
-- [ ] A chain with every case covered (item 5c).
+- [x] A chain with every case covered (item 5c). The case an `if` chain
+      with no `else` leaves over is dropped when no value, or no
+      combination of several variables' values, the script gives can come
+      to it, and the ledger says so; one that stays and only ends the
+      story is listed as a likely dead end in the ledger's
+      `likelyDeadEnds`, `kinetic report` and the extract summary. One that
+      a followed choice does take, and that ends the story or has lines of
+      its own, is a route again: it was left out and its readers went on
+      with the others. A value set by its name (`globals()["x"]`,
+      `setattr(store, name, ...)`, `exec`) counts as unseen.
+      Counts over the 74 games, item 5b's build and now: leftovers dropped
+      602 and 637, likely dead ends 31 (in ten games), leftover routes
+      11,366 and 11,350, questions about the past 18,993 and 18,999. No
+      game slower run back to back. Decisions taken: on several variables
+      only the leftover is ever dropped, never an arm the author wrote; a
+      name put together from parts keeps a leftover on several variables
+      but not one on a single variable; a dead end is listed also where
+      other arms end the story; at most 20,000 combinations are tried.
+      Tests: 38 new, 34 fail with the change backed out, 4 are guards; two
+      expectations in `test_conditions.py` gain the new ledger line; the
+      story of `test_shared_tails.py`'s failing test now rolls its value,
+      and the test passes. Subagent: 1,700 random invented stories played
+      60 times each by an interpreter of its own, none of 5,473 dropped
+      leftovers ever reached, a planted fault caught; in six of the 11
+      games with new drops the scripts' text was searched for other
+      places that set the variables, none found; `run_pytest.py --half
+      rest` 4,262 passed; the converter's browser files 1,255 passed and
+      the two expectations above failed, passing since. Orchestrator: ten
+      files 388 passed; the change read; diff scanned, nothing met. Leads:
+      ties misled by values set by name (item 5e), pictures with no line
+      in a leftover (item 6), an arm that jumps to a scene laid out in an
+      earlier route ending the story early (item 8), a label called from
+      two places misread (item 9).
 - [ ] A question answered once (item 5e).
 - [ ] A test straight after its menu (item 6).
 - [ ] No fork is read in a row for want of a reason (item 7).

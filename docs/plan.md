@@ -8850,14 +8850,17 @@ The orchestrator's choices, told to the user or within those decisions:
    alike is read in line, as a counter is since item 5b. A tie is not
    given on a value set before the `--label` a conversion starts at, and
    the plays that check ties do not take a variable a Python function sets
-   for known. Tests: extract tests of each, and near misses (set between,
+   for known. A test of a variable that code sets by its name (`setattr`,
+   `VariableValue`, `SetVariable (` with a space; a lead of item 5c) is
+   not tied. Tests: extract tests of each, and near misses (set between,
    an answer that decides only some arms); the counts again.
 6. A test straight after its menu. A chain directly after the menu that
    sets its variable, with nothing or only pictures and sounds between,
    continues each of the menu's routes through the arm its value takes,
    on through further such tests to where the ways meet. A join with no
    item of its own takes the next item, or the enclosing decision's join,
-   so no such chain is read in a row. Tests: extract tests of each, three
+   so no such chain is read in a row. The pictures of a missing `else`'s
+   case that has no line are shown too (a lead of item 5c). Tests: extract tests of each, three
    chained, a chain ending an arm; the corpus count of `no item of its
    own`.
 7. No fork is read in a row for want of a reason. A chain the converter
@@ -8870,7 +8873,9 @@ The orchestrator's choices, told to the user or within those decisions:
    from routes of one decision at any depth, is laid out once as a shared
    scene of the innermost decision around every way in, with an `if`
    chain as well as a menu at its head. Where several places run the same
-   fork, the fork is laid out once and each goes to it. Tests: extract
+   fork, the fork is laid out once and each goes to it. An arm that jumps
+   to a scene laid out in an earlier route goes there, and no more ends
+   the story (a lead of item 5c). Tests: extract
    tests with two, three and four ways in at different depths, walked to
    the end on each; no item laid out twice.
 8b. Routes that leave early or cross. A nested choice may go on to an
@@ -8887,7 +8892,9 @@ The orchestrator's choices, told to the user or within those decisions:
    its content at each: a short run of lines (a cry, a message) at every
    call with ids of its own, a longer scene once as a shared scene its
    routes go through, and again only where the same route calls it again.
-   A called label that never returns is read as a jump. Tests: extract
+   A called label that never returns is read as a jump. Random invented
+   stories with a label called from two places are played, as one is
+   misread (a lead of item 5c). Tests: extract
    tests of each and of a recursive call; the corpus count of `calls not
    repeated` and of items added, which may not grow a game by more than a
    tenth without a note.

@@ -139,6 +139,19 @@ something more of an author.
   the converter cannot settle asks as before. docs/extracting.md,
   "Conditions". **Upgrading:** convert the game again, with `--previous`
   to keep its ids.
+- **No question about a case the game never gives.** An `if` chain with
+  no `else` used to offer one more answer, "Otherwise", for the case none
+  of its tests covers, sometimes an ending nobody can reach. Where the
+  tests cover every value, or every combination of values, the script
+  gives the variables, that answer is gone and the ledger says so. Where
+  the converter cannot tell and the answer ends the story at once, it
+  stays, and the ledger and `kinetic report` list it as a likely dead end
+  with its place in the script. And where the reader's choice does lead
+  to that case, the lines only those readers see, or their ending, are now
+  in the game: before, they were left out and the readers went on with the
+  others. docs/extracting.md, "Conditions". **Upgrading:** convert the
+  game again, with `--previous` to keep its ids, then look at the likely
+  dead ends.
 - **The hook engine adapter is told the game's functions.** The hints
   file's `"adapter": "hooks"` now needs `"hooks": {"register": NAME,
   "autorun": NAME}`, the game's function that registers a scene on an

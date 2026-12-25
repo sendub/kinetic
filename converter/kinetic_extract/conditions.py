@@ -67,7 +67,10 @@ An arm no value takes (every place that sets the variable read; for a
 take, or no value its lines give, is dropped, reported (`if arm never
 taken`), as is one no value on a way to the test takes and one the
 variable's `default` does not take where the story comes to the test
-before any choice that sets it; a chain left with one arm is read in line. An
+before any choice that sets it; a chain left with one arm is read in line.
+So is the case a chain with no `else` leaves over, in a chain named whole
+when each combination of its variables' values takes an arm (`if chain's
+missing else never taken`; docs/plan.md Phase 69 item 5c: _uncovered). An
 ordinary decision's absent `else` is a route whose one line is its label
 in parentheses. The prompt
 is "Which fits your story so far?". The words are the `converter.*`
@@ -86,9 +89,11 @@ import ast
 import json
 import operator
 import re
+import warnings
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
-from math import gcd
+from itertools import product
+from math import gcd, prod
 from pathlib import Path
 from typing import Any, Callable
 
@@ -391,6 +396,38 @@ def item_name(node: ast.AST, variables: dict[str, list[Assignment]]
 def is_item(var: str) -> bool:
     """Whether ``var`` names a dictionary's part (item_name)."""
     return var.endswith(("]", ")")) and not var.endswith(ITEMS)
+
+
+@dataclass
+class NameSets:
+    """Where Python or a screen sets variables by their names, which no
+    Assignment holds (docs/plan.md Phase 69 item 5c)."""
+
+    # A variable whose name is written there -> the place:
+    # `globals()["x"] = ...`, `VariableValue("x", 5)`, `(x := 3)`.
+    written: dict[str, str] = field(default_factory=dict)
+    # The first place given the name in a variable (`setattr(store, name,
+    # value)`), and the first that puts one together or runs code
+    # (`setattr(store, who + "_met", True)`, `exec(line)`).
+    handed: str | None = None
+    built: str | None = None
+    # Every name the script has in quotes.
+    quoted: set[str] = field(default_factory=set)
+
+    def add(self, other: "NameSets") -> None:
+        self.written = {**other.written, **self.written}
+        self.handed = self.handed or other.handed
+        self.built = self.built or other.built
+        self.quoted |= other.quoted
+
+    def why(self, var: str, named: bool = False) -> str | None:
+        """Why ``var`` may hold a value no Assignment gives it, else
+        None; with ``named``, only where a line has its name."""
+        name = re.split(r"[.\[]", var)[0]
+        at = self.written.get(name) or (
+            self.handed if name in self.quoted else None) or (
+            None if named else self.built)
+        return f"{var} may be set by its name at {at}" if at else None
 
 
 def sets_of(var: str, variables: dict[str, list[Assignment]]
@@ -1198,6 +1235,17 @@ class ChainCondition:
     # Whether an arm leaves the chain by a `jump`, `call` or `return`
     # (the parser sets it; item 9p).
     leaves: bool = False
+    # A chain named whole: each arm's test as Python, None for an `else`.
+    texts: list[str | None] = field(default_factory=list)
+    # Why the case a chain with no `else` leaves over may come (prepare;
+    # docs/plan.md Phase 69 item 5c), None when it may not.
+    left_over: str | None = None
+
+    def leftover(self) -> int | None:
+        """The arm that is the case no arm written tests, None for a chain
+        with an `else` or whose every case is covered."""
+        return len(self.heads) - 1 if self.heads and not self.heads[-1] \
+            else None
 
     def leaves_untaken(self, arms: list[int]) -> bool:
         """Whether some way through the followed menus takes none of
@@ -1331,7 +1379,8 @@ def named_chain(conditions: list[str | None],
                    is not None), None)
     return ChainCondition(", ".join(reads), [None] * len(conditions), [],
                           [], False, unread=unread, named=phrases,
-                          named_else=otherwise, reads=list(reads))
+                          named_else=otherwise, reads=list(reads),
+                          texts=list(conditions))
 
 
 def _held_unread(var: str, sets: list[Assignment]) -> str | None:
@@ -2275,10 +2324,12 @@ def pick(cond: ChainCondition, values: list[Any]) -> list[int]:
     return [k for k in range(count) if k not in taken]
 
 
-def named(cond: ChainCondition) -> list[int]:
+def named(cond: ChainCondition, variables: dict[str, list[Assignment]],
+          name_sets: NameSets) -> list[int]:
     """Word a chain named whole (named_chain): kind ``words``, each arm
-    its test, an `else` its phrase there or "Otherwise"; no arm is
-    dropped, as the converter does not weigh such tests (item 9p)."""
+    its test, an `else` its phrase there or "Otherwise"; no arm written is
+    dropped, as the converter does not weigh such tests (item 9p), but the
+    case none tests is when no values take it (_uncovered)."""
     cond.kind = "words"
     cond.drop_when_following = [False] * len(cond.tests)
     count = len(cond.tests)
@@ -2286,7 +2337,167 @@ def named(cond: ChainCondition) -> list[int]:
     cond.phrases = [p if p is not None else
                     cond.named_else or ("otherwise",)
                     for p in given[:count]]
-    return []
+    last = cond.leftover()
+    if last is None:
+        return []
+    cond.left_over, tried = _uncovered(cond.texts, variables)
+    if cond.left_over is None:
+        cond.left_over = next(filter(None, map(name_sets.why, cond.reads)),
+                              None)
+    if cond.left_over is not None:
+        return []
+    names = " and ".join(cond.reads)
+    cond.no_value[last] = (
+        f"each of the {tried} {'combinations of ' * (len(cond.reads) > 1)}"
+        f"values the script gives {names} takes an arm")
+    return [last]
+
+
+# How many combinations of values a chain named whole is tried with.
+COMBINATIONS_MAX = 20_000
+
+
+def _uncovered(texts: list[str | None],
+               variables: dict[str, list[Assignment]]
+               ) -> tuple[str | None, int]:
+    """Why the tests ``texts`` may all be false, or (None, how many
+    combinations of values were tried) when each combination of values the
+    script gives their variables, a `default` among them, takes one
+    (docs/plan.md Phase 69 item 5c). A counter counts as one value for each
+    stretch of whole numbers no test tells apart, where it is only compared
+    with whole numbers."""
+    tests = [ast.parse(text.strip(), mode="eval").body
+             for text in texts if text is not None]
+    names: dict[str, str] = {}   # a variable -> the name it is tried as
+    against: dict[str, set[int] | None] = {}   # the numbers it is tested by
+
+    def number(node: ast.AST) -> set[int] | None:
+        value = literal_node(node)
+        return {value} if _whole(value) else None
+
+    def read(node: ast.AST, by: set[int] | None) -> ast.AST:
+        """``node`` with each variable as the name it is tried as."""
+        var = item_name(node, variables)
+        if var is None and isinstance(node, (ast.Name, ast.Attribute)):
+            var, why = _variable(node)
+            if var is None:
+                raise _Unnamed(f"it {why}")
+        if var is not None:
+            seen = against.setdefault(var, set())
+            against[var] = None if seen is None or by is None else seen | by
+            return ast.Name(names.setdefault(var, f"v{len(names)}"),
+                            ast.Load())
+        if isinstance(node, ast.Constant):
+            return node
+        if isinstance(node, ast.BoolOp):
+            return ast.BoolOp(node.op, [read(v, {0}) for v in node.values])
+        if isinstance(node, ast.UnaryOp):
+            return ast.UnaryOp(node.op, read(
+                node.operand, {0} if isinstance(node.op, ast.Not) else None))
+        if isinstance(node, ast.BinOp) and isinstance(node.op, _ARITHMETIC):
+            return ast.BinOp(read(node.left, None), node.op,
+                             read(node.right, None))
+        if isinstance(node, ast.Compare):
+            sides = [node.left, *node.comparators]
+            beside = [[*sides[max(k - 1, 0):k], *sides[k + 1:k + 2]]
+                      for k in range(len(sides))]
+            plain = all(type(op) in _OPS and _OPS[type(op)] in _FLIPPED
+                        for op in node.ops)
+            got = [read(side, set().union(*found) if plain and None not in (
+                found := [number(n) for n in near]) else None)
+                for side, near in zip(sides, beside)]
+            return ast.Compare(got[0], node.ops, got[1:])
+        if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+            return type(node)(**{
+                name: [read(e, None) for e in value]
+                if name == "elts" else value
+                for name, value in ast.iter_fields(node)})
+        if isinstance(node, ast.Call) and _dotted(node.func) in _PURE:
+            return ast.Call(node.func, [read(a, None) for a in node.args],
+                            [])
+        raise _Unnamed("its tests read a part of a value")
+
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")   # `x is "red"`
+            tried = [compile(ast.fix_missing_locations(
+                ast.Expression(read(test, {0}))), "<test>", "eval")
+                for test in tests]
+        values = [_values_of(var, sets_of(var, variables), against[var])
+                  for var in names]
+    except _Unnamed as exc:
+        return str(exc), 0
+    except (RecursionError, SyntaxError, ValueError):
+        return "its tests are too deep to weigh", 0
+    count = prod(map(len, values))
+    if count > COMBINATIONS_MAX:
+        return "the values its tests read have too many combinations", 0
+    pure = {"__builtins__": {}, "len": len, "abs": abs, "min": min,
+            "max": max}
+    for given in product(*values):
+        state = dict(zip(names.values(), given))
+        said = " and ".join(f"{var} {value!r}"
+                            for var, value in zip(names, given))
+        try:
+            if not any(eval(test, pure, state) for test in tried):
+                return f"{said} would take no arm", 0
+        except (TypeError, ValueError, ArithmeticError):
+            return f"its tests cannot be weighed for {said}", 0
+    return None, count
+
+
+def _values_of(var: str, sets: list[Assignment], numbers: set[int] | None
+               ) -> list[Any]:
+    """The values the script gives ``var``, one for each stretch of whole
+    numbers between ``numbers`` for a counter; _Unnamed (why) when they are
+    not all seen, or a counter is tested by more than such ``numbers``
+    (None)."""
+    why = unread_reason(var, sets)
+    if why is not None or not sets:
+        raise _Unnamed(why or f"{var} is not set by the script")
+    if all(a.op in ("=", "default", "define") for a in sets):
+        return list({(type(v), v): v for v in (a.literal() for a in sets)}
+                    .values())
+    given = _given_numbers(sets)
+    if given is None or numbers is None:
+        raise _Unnamed(f"{var} is a counter whose values the tests do not "
+                       "show")
+    cuts: Ranges = [(n, n) for n in sorted(numbers)]
+    return [lo if lo is not None else hi if hi is not None else 0
+            for lo, hi in [*cuts, *complement(cuts)] if given([(lo, hi)])]
+
+
+def _by_values(cond: ChainCondition, last: int) -> bool:
+    """Whether the case no arm of a chain on one variable tests, arm
+    ``last``, is dropped for the values the script gives the variable, not
+    for its tests, which leave none over, or the choices it follows."""
+    return cond.named is None and not cond.when and (
+        cond.kind == "words" or cond.kind == "ranges"
+        and last in cond.no_value)
+
+
+def _why_left_over(cond: ChainCondition, sets: list[Assignment]) -> str:
+    """Why the case no arm of a chain on one variable tests may come."""
+    var, last = cond.variable, len(cond.tests) - 1
+    if cond.unread:
+        return cond.unread
+    if cond.kind == "follows" and cond.when[last]:
+        choices = [repr(cond.tree.menu_at(path).whole_choice(path[-1]))
+                   for path in cond.when[last]]
+        return (f"the choice{'s' if len(choices) > 1 else ''} "
+                f"{', '.join(choices)} give{'s' * (len(choices) == 1)} {var} "
+                "a value no arm tests")
+    for a in sets:
+        value = a.literal()
+        if value is not UNKNOWN and cond.arm_of(value) == last:
+            return f"{var} is {value!r} from {a.source}, which no arm tests"
+    return f"the lines that add to {var} may give it a number no arm tests"
+
+
+# How the ledger's `report` starts for the case a chain with no `else`
+# leaves over that no value takes (docs/plan.md Phase 69 item 5c). Its
+# source is the chain's first line, which is an arm of its own.
+NO_LEFTOVER = "if chain's missing else never taken"
 
 
 def never_taken(cond: ChainCondition, places: int, k: int) -> str:
@@ -2297,6 +2508,9 @@ def never_taken(cond: ChainCondition, places: int, k: int) -> str:
     the variable (item 9k)."""
     if k in cond.no_value:
         return cond.no_value[k]
+    if cond.kind == "follows" and not cond.traced and k == cond.leftover():
+        return (f"every choice it follows gives {cond.variable} a value an "
+                "arm takes")
     if cond.kind == "ranges":
         return "the arms before it take every whole number it tests"
     if cond.kind == "pick":
@@ -2439,6 +2653,10 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
             made.append(Ties(parses, start_label))
         return made[0]
 
+    name_sets = NameSets()
+    for _rel, parsed in parses:
+        name_sets.add(getattr(parsed, "name_sets", None) or NameSets())
+
     def process(events: list[Any], parsed: Any) -> list[Any]:
         out: list[Any] = []
         for event in events:
@@ -2462,15 +2680,32 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
                 if isinstance(values, str):
                     cond.unread, values = values, None
                 if cond.named is not None:
-                    dead = named(cond)
+                    dead = named(cond, every, name_sets)
                 elif values is not None:
                     dead = pick(cond, values)
                 else:
                     dead = classify(
                         cond, sets, choice_of, before, jumped,
                         None if cond.variable in copied else ties)
+                over = cond.leftover()
+                if dead == [over] and _by_values(cond, over):
+                    # Every value seen takes an arm, but not every value
+                    # may be seen. A name put together might be any
+                    # variable's: too little to go by here.
+                    cond.left_over = name_sets.why(cond.variable, True)
+                    if cond.left_over is not None:
+                        dead = []
+                        cond.no_value.pop(over, None)
+                        cond.phrases[over] = _arm_words(cond, over)
                 cond.kept = [k for k in range(len(cond.tests))
                              if k not in dead]
+                if over in dead:
+                    parsed.reports.append(Report(
+                        cond.sources[over], cond.written[0],
+                        f"{NO_LEFTOVER}: {never_taken(cond, len(sets), over)}"
+                        "; it is no route"))
+                elif over is not None and cond.left_over is None:
+                    cond.left_over = _why_left_over(cond, sets)
                 for k in reversed(dead):
                     if cond.heads[k]:
                         parsed.reports.append(Report(

@@ -6796,8 +6796,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
 
     def follows_menu(ms: dict[str, Any]) -> None:
         """A chain following a decision (followed_for) leaves out the
-        absent `else` such a decision passes; else the chain is an
-        ordinary decision, every arm a route."""
+        absent `else` such a decision passes, unless that ends the story
+        or reads lines of its own (docs/plan.md Phase 69 item 5c); else the
+        chain is an ordinary decision, every arm a route."""
         followed = followed_for(ms["record"])
         if followed is None:
             return
@@ -6806,8 +6807,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             return
         ms["follows"] = followed
         ms["follows_nested"] = nested
-        ms["drop"] = {k for k, drop in enumerate(
-            ms["record"].condition.drop_when_following) if drop}
+        if not ms["outcome"].get("leftover_stays"):
+            ms["drop"] = {k for k, drop in enumerate(
+                ms["record"].condition.drop_when_following) if drop}
 
     def end_route(ms: dict[str, Any]) -> None:
         """Close the route block (or shared span) before the boundary

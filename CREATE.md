@@ -952,6 +952,24 @@ kinetic report novel-play --json
   renpy.random.randint at game/script.rpy:12: the reader picks`), and
   the languages whose words are English because the catalogue lacks
   them (`English words for: de`).
+- Likely dead ends (since 1.24.0, only when there are any): each route
+  that is the case an `if` chain with no `else` leaves over and that ends
+  the story with no line of its own, from the build ledger, with the
+  decision's id, the chain's place in the script, the route, the chain as
+  written and why the converter could not leave the case out. `--json` has
+  them under `likelyDeadEnds` (`[]` when none), each with `decision`,
+  `route`, `label`, `source`, `condition` and `why`:
+
+  ```text
+  Likely dead ends: 1
+    if-start-21 at game/script.rpy:21: route Otherwise-4 "Otherwise" ends the story with no line of its own
+      no else after: if road == "hill" and sky == "clear": / elif road == "lake":
+      road 'hill' and sky 'grey' would take no arm
+  ```
+
+  Look at the script: if the game can never come to that case, take the
+  route and its line out of the manifest; if it can, the story does end there
+  (docs/extracting.md, "Conditions").
 - Choices made on a screen: each decision the converter made from a
   `call screen` and the `_return` chain after it, with its id, the
   screen, the chain's and the prompt line's sources, and per route the

@@ -628,9 +628,10 @@ class IdMap:
         """Rewrite the build ledger in place: `items` re-keyed, each
         item's notes (the converter's records hold the same lists), the
         report's reasons, the `branchDetection` notes and the id fields
-        of `interpolations`, `conditions`, `converterWords`,
-        `screenChoices`, `followFirst`, `followFirstNearMisses` and
-        `timedChoices`, and the ids of `coverage`'s placed lines."""
+        of `interpolations`, `conditions`, `likelyDeadEnds`,
+        `converterWords`, `screenChoices`, `followFirst`,
+        `followFirstNearMisses` and `timedChoices`, and the ids of
+        `coverage`'s placed lines."""
         items = ledger.get("items", {})
         for entry in items.values():
             notes = entry.get("notes")
@@ -664,8 +665,9 @@ class IdMap:
             for line, ids in lines.items():
                 lines[line] = " ".join(self.decisions.get(x) or self.item(x)
                                        for x in ids.split())
-        for section in ("converterWords", "screenChoices", "followFirst",
-                        "followFirstNearMisses", "timedChoices"):
+        for section in ("likelyDeadEnds", "converterWords", "screenChoices",
+                        "followFirst", "followFirstNearMisses",
+                        "timedChoices"):
             for entry in ledger.get(section, []):
                 self._fields(entry)
                 if "joinItem" in entry:

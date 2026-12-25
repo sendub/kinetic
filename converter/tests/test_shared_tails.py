@@ -410,10 +410,12 @@ FOLLOWS = conditions.Words("en").say("menu.follows")
 def after_tail(decision: str) -> str:
     """Fight and Run go on to `lose`, a shared tail that reaches the join,
     `after`, whose `if` shows nothing (it stays linear) before
-    ``decision``."""
+    ``decision``: a test of a roll, which no value known on the way to it
+    has read in line (docs/plan.md Phase 69 item 5b)."""
     return (
         'default brave = 0\n'
         'default calm = 0\n' + LEAD +
+        '    $ calm = renpy.random.randint(0, 1)\n'
         '    menu:\n'
         '        "Be brave":\n'
         '            $ brave = 1\n'
@@ -465,7 +467,7 @@ def test_a_chain_after_a_shared_tail_hangs_off_a_line(tmp_path: Path
     assert [r[1] for r in decisions[2]["routes"]] == ["Brave.", "Timid."]
     assert decisions[2]["continueAt"] == "After."
     note = next(n["note"] for n in detection(ledger)
-                if n["source"] == "game/script.rpy:30")
+                if n["source"] == "game/script.rpy:31")
     assert ("opens right after a shared span's last item, which no "
             "decision hangs off: a line before it, the converter's words"
             in note), note

@@ -323,6 +323,24 @@ _UNPACK_RE = re.compile(
     r"(?:,\s*(?:(?:renpy\.)?store\.)?[A-Za-z_]\w*\s*)+),?\s*\)?\s*=(?!=)")
 _SETATTR_RE = re.compile(
     r"""\bsetattr\(\s*(?:renpy\.)?store\s*,\s*["']([A-Za-z_]\w*)["']""")
+# A variable set by its name (docs/plan.md Phase 69 item 5c), the name as
+# written: an action or a bar's value given it, `setattr(store, name,
+# ...)`, a part of `globals()`, `store.__dict__` or `vars(store)` set.
+_STORE = r"(?:renpy\s*\.\s*)?store"
+_NAME_SET_RE = re.compile(
+    r"\b(?:(?:SetVariable|ToggleVariable|CycleVariable|IncrementVariable|"
+    r"VariableInputValue|VariableValue)\s*\(|(?:SetField|ToggleField|"
+    r"CycleField|IncrementField|FieldInputValue|FieldValue|setattr)"
+    r"\s*\(\s*" + _STORE + r"\s*,)\s*([^,()]*)([,()]|$)")
+_GLOBALS = (r"\b(?:globals\s*\(\s*\)|" + _STORE + r"\s*\.\s*__dict__|"
+            r"vars\s*\(\s*" + _STORE + r"\s*\))\s*")
+_GLOBALS_SET_RE = re.compile(
+    _GLOBALS + r"\[\s*([^\]]*)\]\s*(?:[-+*/%|&]|//|\*\*)?=(?!=)")
+# One that may set any variable: `globals().update(...)`, `exec(...)`; and
+# one set inside an expression, `(name := value)`.
+_ANY_SET_RE = re.compile(
+    _GLOBALS + r"\.\s*update\s*\(|(?<![\w.])exec\s*\(")
+_WALRUS_RE = re.compile(r"(?<![\w.])([A-Za-z_]\w*)\s*:=")
 # A named menu, `menu name:`, which is also a label.
 _NAMED_MENU_RE = re.compile(r"menu\s+(" + _LABEL_NAME_RE.pattern + r")\s*:")
 # `$ renpy.jump("x")` and `$ renpy.call("x")` with a literal label.
@@ -2527,6 +2545,9 @@ class FileParse:
         default_factory=list)
     known_variables: dict[str, list[conditions.Assignment]] = field(
         default_factory=dict)
+    # Where this file sets variables by their names (_scan_name_sets).
+    name_sets: conditions.NameSets = field(
+        default_factory=conditions.NameSets)
     # Item 9k: each label's parameters (full name -> conditions.Param,
     # in order) and each `call` or `jump` of a literal label, ``(label,
     # its argument list or None, source)`` (_scan_labels).
@@ -5985,6 +6006,36 @@ def function_references(raw_lines: list[str], names: set[str]
     return out
 
 
+def _scan_name_sets(raw_lines: list[str], relname: str
+                    ) -> conditions.NameSets:
+    """Where Python or a screen sets variables by their names
+    (FileParse.name_sets)."""
+    out = conditions.NameSets()
+    for n, raw in enumerate(raw_lines):
+        if '"' not in raw and "'" not in raw and "(" not in raw \
+                and "[" not in raw:
+            continue
+        text = strip_comment(raw)
+        out.quoted.update(_QUOTED_NAME_RE.findall(text))
+        source = f"{relname}:{n + 1}"
+        for m in _WALRUS_RE.finditer(text):
+            out.written.setdefault(m.group(1), source)
+        if _ANY_SET_RE.search(text):
+            out.built = out.built or source
+        for m in (*_NAME_SET_RE.finditer(text),
+                  *_GLOBALS_SET_RE.finditer(text)):
+            name = m.group(1).strip().replace("\\", "")
+            written = _QUOTED_NAME_RE.fullmatch(name)
+            if written:
+                out.written.setdefault(written.group(1), source)
+            elif re.fullmatch(r"[\w.]+", name) \
+                    and not m.group(0).endswith("("):
+                out.handed = out.handed or source
+            elif not re.fullmatch(r"""["'][\w.]*["']""", name):
+                out.built = out.built or source
+    return out
+
+
 def _scan_attr_writes(raw_lines: list[str], relname: str
                       ) -> tuple[list[tuple[str, str, str]], list[str]]:
     """Every attribute a line writes and the lines writing ones the
@@ -6045,6 +6096,7 @@ def parse_file(text: str, relname: str,
     raw_lines = parser_lines(text, replay_notes, settled, folded, answers,
                              folds=folds)
     result.assignment_scan = _scan_assignments(raw_lines, relname)
+    result.name_sets = _scan_name_sets(raw_lines, relname)
     result.attribute_sets = _scan_attribute_sets(raw_lines, relname)
     result.py_defs = _scan_py_defs(raw_lines, relname)
     result.attr_writes, result.dynamic_attrs = _scan_attr_writes(

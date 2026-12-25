@@ -148,6 +148,15 @@ the `--json` object:
   languages whose words fell back to English (`[]` for a folder without
   a ledger or such decisions). The text report says "follows D through
   N" for such a decision.
+- `likelyDeadEnds`: each route that is the case an `if` chain with no
+  `else` leaves over and that ends the story with no line of its own
+  (docs/plan.md Phase 69 item 5c; docs/extracting.md, "Conditions"), often
+  a value the author's tests forgot, or one the game never gives: from
+  the build ledger's `likelyDeadEnds` for the decisions the manifest still
+  has, its `decision`, `route` and `label`, the chain's `source` and heads
+  as written (`condition`) and `why` the converter cannot leave the case
+  out (`[]` as `conditions`). The text report lists them only when there
+  are any.
 - `screenChoices`: each decision the converter made from a choice on a
   screen (docs/extracting.md, "Choices made on a screen"), from the
   build ledger's `screenChoices` for the decisions the manifest still
@@ -1434,6 +1443,16 @@ def conditions_section(folder: Path, manifest: dict[str, Any]
             for record in _ledger_decisions(folder, manifest, "conditions")]
 
 
+def dead_ends_section(folder: Path, manifest: dict[str, Any]
+                      ) -> list[dict[str, Any]]:
+    """The build ledger's likely dead ends in decisions the manifest still
+    has (docs/plan.md Phase 69 item 5c), as the ledger records them."""
+    keys = ("decision", "route", "label", "source", "condition", "why")
+    return [{key: record.get(key) for key in keys}
+            for record in _ledger_decisions(folder, manifest,
+                                            "likelyDeadEnds")]
+
+
 def screen_choices_section(folder: Path, manifest: dict[str, Any]
                            ) -> list[dict[str, Any]]:
     """The build ledger's decisions made from choices on a screen that
@@ -1648,6 +1667,7 @@ def build_report(folder: Path) -> dict[str, Any]:
         "coverage": validate_content.language_coverage(manifest, folder),
         "pictures": pictures_section(manifest, languages),
         "conditions": conditions_section(folder, manifest),
+        "likelyDeadEnds": dead_ends_section(folder, manifest),
         "screenChoices": screen_choices_section(folder, manifest),
         "followFirst": follow_first_section(folder, manifest),
         "followFirstNearMisses": follow_first_near_misses_section(
@@ -1894,6 +1914,17 @@ def format_text(report: dict[str, Any]) -> str:
             add(f"    {c['readerPicks']}: the reader picks")
         if c["englishFor"]:
             add(f"    English words for: {', '.join(c['englishFor'])}")
+
+    dead_ends = report.get("likelyDeadEnds") or []
+    if dead_ends:
+        add("")
+        add(f"Likely dead ends: {len(dead_ends)}")
+    for c in dead_ends:
+        add(f"  {c['decision']} at {c['source']}: route {c['route']} "
+            f"\"{_one_line(c['label'] or '')}\" ends the story with no line "
+            "of its own")
+        add("    no else after: " + " / ".join(c["condition"] or []))
+        add(f"    {c['why']}")
 
     screens = report.get("screenChoices") or []
     add("")

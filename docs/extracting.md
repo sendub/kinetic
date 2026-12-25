@@ -2075,7 +2075,11 @@ What the decision is depends on where the variable is set:
   chose: Wake Robin` (several choices `A or B`). A missing `else` that
   some choice takes has no route: those choices pass the decision at its
   `continueAt`, unless the decision needs it as its second route (a
-  one-arm chain), when it is a route like any other. When the menu did
+  one-arm chain), when it is a route like any other, or that case ends
+  the story, reads lines of its own or goes on somewhere the other arms
+  do not: then it is a route with those choices as its `when` (before
+  1.24.0 its lines were left out and its readers went on with the
+  others). When the menu did
   not become a decision before the chain (it stayed linear, it holds the
   chain, the asset pass withdrew it) the chain is an ordinary decision
   with the same labels, every arm a route, or is withdrawn too when it
@@ -2335,15 +2339,56 @@ give it, whatever the way: `$ x += 2` from 0 leaves out `x == 1` and `x <
 0` (`no value the game gives x takes it`). A chain left with one arm is
 read in line, `skipped` in `branchDetection` with the arm it took.
 
+The case a chain with no `else` leaves over, when no arm's test holds,
+is dropped the same way, and never becomes a route, when the converter
+can show that it never comes (docs/plan.md Phase 69 item 5c): every
+choice the chain follows gives a value an arm takes, no literal of the
+variable's assignments, its `default` among them, is left for it, or, in
+a chain named whole (below), every combination of its variables' values
+takes an arm. `report` then has, at the chain's first line, `if chain's
+missing else never taken: every choice it follows gives road a value an
+arm takes; it is no route` (or `all 3 places that set road are read,
+...`, or `each of the 4 combinations of values the script gives road and
+sky takes an arm`). It cannot show that where a value is set by code it
+does not read or work out: a Python block or function, a screen's button,
+`renpy.input`, `persistent`, a roll. Nor where a variable may be set by
+its name (`sky may be set by its name at game/script.rpy:5`):
+`globals()["sky"] = ...` or `VariableValue("sky", 5)` names it; a game
+with `setattr(store, name, value)` may set any variable whose name some
+script line has in quotes. One that puts names together (`setattr(store,
+who + "_met", True)`) or runs code (`exec(line)`) may set any at all,
+which keeps the case of a chain named whole; on one variable it is not
+taken to be that variable's name. The case is then an ordinary route, as
+any that may come.
+
+Such a route may end the story with no line of its own: the script runs
+on past the chain into a `return`, or off the end. Often the author
+forgot a value, or knows it never comes, so the ledger lists each one
+under `likelyDeadEnds`: `decision` and `route` (their ids), `label`,
+`source` (the chain's first line), `condition` (its heads as written) and
+`why` the converter could not leave it out, such as `road 'lake' and sky
+'grey' would take no arm`, `the choice 'Home' gives road a value no arm
+tests` or `sky is set in Python code at game/script.rpy:4`. The summary's
+`conditions` line counts them (`likely dead ends: 2`) and `kinetic report`
+prints them. One that the game never reaches can be mended by hand, by
+taking the route and its line out of the manifest; one it does reach is
+where the game ends. A project with no `label start` has none listed, as
+no walk shows where its story ends.
+
 A chain whose tests are not all on one variable as above is named whole
 (item 9p): each test is said in words and the chain is a words decision
-the reader picks, every arm a route (none dropped as never taken: the
-converter does not weigh such tests), each labelled by its own test, an
+the reader picks, every arm written a route (none dropped as never
+taken: the converter does not weigh such tests against each other), each
+labelled by its own test, an
 `else` (or missing `else`) by the one test before it negated, else
-`Otherwise`. A test may join tests with `and`, `or` and `not` (`not (a
-and b)` is said `a is not set or b is not set`); name a value by a
-variable the script sets, an attribute of one (`p.love`, as written), a
-pure built-in of such values (`len`, `abs`, `min`, `max`: `len(seen)`)
+`Otherwise`. Only a missing `else` may be dropped: each combination of
+the values the script gives the variables is tried on the tests (a
+counter by the whole numbers its lines can give it, where it is only
+compared with whole numbers), up to 20,000 combinations; an attribute's
+values (`p.love`) are not seen. A test may join tests with `and`, `or`
+and `not` (`not (a and b)` is said `a is not set or b is not set`); name
+a value by a variable the script sets, an attribute of one (`p.love`, as
+written), a pure built-in of such values (`len`, `abs`, `min`, `max`: `len(seen)`)
 or arithmetic on them and numbers (`love + trust`); compare such a
 value with a literal as above (`love + trust 3 or more`), with another
 such value (`love is more than trust`, `love is less than trust`, `love
@@ -4822,9 +4867,9 @@ folder takes that folder's ids for everything that matches:
   `follows`, each route's and span's `start`, `end`, `then` and `when`,
   `chapters`, the language files' `items`, `decisions`, `chapters` and
   `voice.items`, and the build ledger (its `items`, the id fields of
-  `conditions`, `converterWords`, `screenChoices`, `followFirst`,
-  `followFirstNearMisses`, `timedChoices` and `interpolations`, and the
-  ids in its notes).
+  `conditions`, `likelyDeadEnds`, `converterWords`, `screenChoices`,
+  `followFirst`, `followFirstNearMisses`, `timedChoices` and
+  `interpolations`, and the ids in its notes).
 - The new manifest keeps the previous folder's `storyId` (readers'
   progress is stored under it) unless `--story-id` is given; the summary
   says `story id: ... (from --previous)`.
@@ -5016,7 +5061,7 @@ with the current schema.
 ignore it. Besides the walk's record (`inputs`, `items`, `report`,
 `branchDetection`, the `rpyc*`/`rpa*` source lists, `slice`, `walk`:
 The walk follows labels, above, `coverage`: Coverage of the script,
-above, `conditions` and `converterWords`:
+above, `conditions`, `likelyDeadEnds` and `converterWords`:
 Conditions, above, `screenChoices`: Choices made on a screen, above,
 `hubs`: Screen hubs, above, `scenes`: The scene model, above,
 `followFirst` and `followFirstNearMisses`: Which path to follow first,
