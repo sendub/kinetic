@@ -62,6 +62,16 @@ something more of an author.
   however many choices are in play at once. A map of choices nothing later
   depends on is as it was. In every language the player speaks.
   docs/player.md, "Routes later scenes depend on".
+- **A skip shows each picture whole.** In the Mac app and Safari a picture
+  that took longer to load than a skip stays on it came up black and was
+  gone before it was seen: most of them, on a busy or slower Mac. In every
+  player one that fades in showed nothing. Each now goes in loaded, with
+  no dissolve or fade and any motion already where it ends, and the skip
+  waits for one still loading. A black screen with no line is passed (not
+  where a browser plays a folder from your disk, nor in the Windows app,
+  which cannot tell it is black), and one picture shows of several that
+  move on by themselves. A skip is as quick as before where the pictures
+  load in time. docs/player.md, "Skip".
 - **`kinetic routes` says how far each choice reaches.** For every
   choice it prints the last item a later test of it holds, the decisions
   that test it, how many parts of the story differ on each of its routes,

@@ -225,8 +225,8 @@ screen.
 
 ## Skip
 
-- **Tab**: skip through content you have already seen, showing only
-  first frames. It stops on the last seen item, and Space stops it on
+- **Tab**: skip through content you have already seen, showing one still
+  of each picture. It stops on the last seen item, and Space stops it on
   the current one.
 
 A brief pill says "Skip on" when it starts and "Skip off" whenever it
@@ -235,8 +235,17 @@ the story, does nothing and shows nothing. A skip stops at a choice; Tab
 on a choice screen turns skip on (or off) without answering it, and once
 you pick, it skips through the route if you have read it before (or says
 "Skip off" if there is nothing seen to skip). Skip changes no sound
-until it stops. It passes a screen that moves on by itself (Reading) in
-no time, and shows a line that comes in parts whole.
+until it stops, and shows a line that comes in parts whole.
+
+Each picture shows whole and at once: no dissolve or fade, a picture
+that fades or moves in already in place, an animation or a video as one
+still. A picture still loading is waited for, up to a second, with the
+one before it left on screen. A black screen with no line is passed
+without being shown (a browser playing a folder from your disk, and the
+Windows app, cannot tell that a picture is black and show it as any
+other). Of pictures that move on by themselves one after another
+(Reading) you see one, and of one that shows for no time none. Where a
+skip stops the picture stays whole, and the next Space plays on as ever.
 
 Two settings under "When Tab skips" on the Esc screen change how it
 skips: "Skip unseen content too" lets it run through unseen content, and

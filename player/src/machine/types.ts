@@ -1524,6 +1524,13 @@ export interface MachineState {
    */
   readonly skipVideo?: true;
   /**
+   * Present (true) while a skip burst passes the item under the cursor in no
+   * time, showing nothing of it (a plain line, a timed item of no time or
+   * after its run's first, a blank picture): the stage leaves what it shows
+   * alone (docs/plan.md Phase 69 item 4).
+   */
+  readonly passed?: true;
+  /**
    * Present while a segment of the video on screen is active (docs/plan.md
    * Phase 49, docs/content-format.md "Video segments"): a manual Space on
    * the last item of the video's chain stepped to it, and the stage plays

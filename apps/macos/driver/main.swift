@@ -241,6 +241,63 @@ let pageShim = """
 
 struct DriverError: Error, CustomStringConvertible { let description: String }
 
+/// The window's picture as the window server composites it, read about every
+/// 8 ms while a test watches, each kept (made small, sRGB) with its time when
+/// it differs from the one before. `takeSnapshot` has the page paint itself
+/// afresh, waiting for each picture to decode, so it never shows what the
+/// reader sees meanwhile; this does. A process may read its own windows with
+/// no permission asked.
+final class FrameWatch {
+    private typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+    private let queue = DispatchQueue(label: "kinetic.driver.frames", qos: .userInteractive)
+    private var timer: DispatchSourceTimer?
+    private var kept: [[String: Any]] = []
+    private var last = Data()
+    private var reads = 0
+
+    func start(window: NSWindow, width: Int, height: Int) throws {
+        _ = stop()
+        // By name: the SDK marks it obsolete, for apps reading others' windows.
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else {
+            throw DriverError(description: "watch: this macOS has no CGWindowListCreateImage")
+        }
+        let capture = unsafeBitCast(symbol, to: Capture.self)
+        let number = UInt32(window.windowNumber)
+        let source = DispatchSource.makeTimerSource(queue: queue)
+        source.schedule(deadline: .now(), repeating: .milliseconds(8), leeway: .milliseconds(1))
+        source.setEventHandler { [weak self] in
+            // The window alone (1 << 3), its bounds without framing at 1x (1 | 16).
+            let at = Date().timeIntervalSince1970 * 1000
+            guard let self, let image = capture(.null, 1 << 3, number, 1 | 16)?.takeRetainedValue() else { return }
+            var pixels = Data(count: width * height * 4)
+            pixels.withUnsafeMutableBytes { bytes in
+                let context = CGContext(
+                    data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                    bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+                context?.interpolationQuality = .low
+                context?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            }
+            self.reads += 1
+            if pixels == self.last { return }
+            self.last = pixels
+            self.kept.append(["at": at, "pixels": pixels.base64EncodedString()])
+        }
+        timer = source
+        source.resume()
+    }
+
+    /// Ends the watch: the pictures kept, and how many were read.
+    func stop() -> [String: Any] {
+        timer?.cancel()
+        timer = nil
+        return queue.sync {
+            defer { kept = []; last = Data(); reads = 0 }
+            return ["frames": kept, "reads": reads]
+        }
+    }
+}
+
 final class Driver: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler,
     WKUIDelegate, WKDownloadDelegate
 {
@@ -252,6 +309,7 @@ final class Driver: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScr
     var pendingChooser: (([URL]?) -> Void)?
     var bridge: KineticHostBridge?
     var voice: VoiceEngine?
+    let frames = FrameWatch()
 
     // MARK: placement
 
@@ -450,6 +508,14 @@ final class Driver: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScr
             ) { self.reply(id, $0.map { $0 as Any }) }
         case "screenshot":
             screenshot(r["clip"] as? [String: Double]) { self.reply(id, $0) }
+        case "watch":
+            // The screen as the window server has it, frame by frame.
+            do {
+                try frames.start(window: window, width: r["width"] as? Int ?? 32, height: r["height"] as? Int ?? 18)
+                reply(id, .success(true))
+            } catch { reply(id, .failure(error)) }
+        case "watched":
+            reply(id, .success(frames.stop()))
         case "key":
             key(r) { self.reply(id, $0) }
         case "mouse":

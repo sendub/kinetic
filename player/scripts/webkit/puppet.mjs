@@ -560,6 +560,18 @@ class Page {
     if (options.path) writeFileSync(options.path, buffer);
     return options.encoding === "base64" ? base64 : buffer;
   }
+  /**
+   * Starts keeping the screen as the window server composites it, made
+   * `width` x `height` (scenarios/screenwatch.mjs); `watched` ends that and
+   * answers `{ frames: [{ at, pixels }], reads }`: each picture that
+   * differed from the one before, base64 RGBX rows, with its epoch ms.
+   */
+  watch(width, height) {
+    return this.rpc.send("watch", { width, height });
+  }
+  watched() {
+    return this.rpc.send("watched");
+  }
   waitForFileChooser(options = {}) {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(

@@ -463,6 +463,82 @@ export function reducedPose(
   return poseFrom(tracks, reducedValue, base);
 }
 
+/** How much of a picture `pose` shows: 0 nothing, 1 all, as it is. */
+function shownBy(pose: Pose): number {
+  const size =
+    Math.min(1, Math.abs(pose.zoom * pose.xzoom)) *
+    Math.min(1, Math.abs(pose.zoom * pose.yzoom));
+  const tint = (pose.color ?? IDENTITY_COLOR).reduce(
+    (sum, n, i) => sum + Math.abs(n - IDENTITY_COLOR[i]),
+    0,
+  );
+  return (pose.alpha * size) / (1 + pose.blur) / (1 + tint);
+}
+
+/** Whether `pose` shows nothing of a picture on black. */
+function showsNothing(pose: Pose): boolean {
+  const [r, g, b, a] = applyColor(pose.color ?? IDENTITY_COLOR, [1, 1, 1, 1]);
+  const size = Math.abs(pose.zoom) * Math.min(1, Math.abs(pose.xzoom));
+  return pose.alpha * a * Math.max(r, g, b) * size < 0.05;
+}
+
+/** The first time in [`from`, `to`] where `tracks` show most. */
+function mostShown(tracks: MotionTracks, from: number, to: number): number {
+  const corners = new Set<number>([from, to]);
+  for (const property of MOTION_PROPERTIES) {
+    const track = tracks[property];
+    if (track === undefined) continue;
+    for (const at of trackBreaks(track, from, to)) corners.add(at);
+  }
+  // Between two corners too: a jump's old value ends at its corner.
+  const times = [...corners]
+    .sort((a, b) => a - b)
+    .flatMap((at, i, all) =>
+      i + 1 < all.length ? [at, (at + all[i + 1]) / 2] : [at],
+    );
+  let best = from;
+  let most = -1;
+  for (const at of times) {
+    const shown = shownBy(poseAt(tracks, at));
+    if (shown > most + 1e-6) {
+      most = shown;
+      best = at;
+    }
+  }
+  return best;
+}
+
+/**
+ * The time on the clock of `tracks` where a skip shows their picture
+ * (docs/plan.md Phase 69 item 4): the end of a motion that ends; for one
+ * that repeats for ever, once its lead-ins and every track that ends are
+ * over, the first moment that shows most of it. `picture`: the motion of an
+ * item's own picture, which shows nothing but black where it ends unseen (a
+ * fade-out), so it stands where it shows most; a layer that goes is gone.
+ */
+export function wholeSeconds(tracks: MotionTracks, picture = false): number {
+  const end = motionSeconds(tracks);
+  if (end !== Number.POSITIVE_INFINITY) {
+    return picture && showsNothing(poseAt(tracks, end))
+      ? mostShown(tracks, 0, end)
+      : end;
+  }
+  let settled = 0;
+  let pass = 0;
+  for (const property of MOTION_PROPERTIES) {
+    const track = tracks[property];
+    if (track === undefined) continue;
+    const plan = planOf(track);
+    if (plan.passes === Number.POSITIVE_INFINITY) {
+      settled = Math.max(settled, plan.leadSeconds);
+      pass = Math.max(pass, plan.passSeconds);
+    } else {
+      settled = Math.max(settled, trackSeconds(track));
+    }
+  }
+  return mostShown(tracks, settled, settled + pass);
+}
+
 /**
  * Where a pose puts a picture in its box, as CSS draws it about the box's
  * centre: `tx` and `ty` a translation in fractions of the box's width and

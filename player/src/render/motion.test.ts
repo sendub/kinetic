@@ -30,6 +30,7 @@ import {
   trackValue,
   usableMotion,
   warp,
+  wholeSeconds,
 } from "./motion";
 import { clockSeconds, createMotionRun, startClock } from "./motionrun";
 
@@ -884,5 +885,60 @@ describe("a run's clock", () => {
     );
     expect(pose.zoom).toBe(1.2);
     close(pose.alpha, 0.5);
+  });
+});
+
+describe("wholeSeconds: where a skip shows a motion (Phase 69 item 4)", () => {
+  const track = (
+    from: number,
+    steps: MotionTrack["steps"],
+    more: Partial<MotionTrack> = {},
+  ): MotionTrack => ({ from, steps, ...more }) as MotionTrack;
+
+  it("is the end of one that ends", () => {
+    close(wholeSeconds({ alpha: track(0, [{ to: 1, seconds: 2 }]) }), 2);
+    close(
+      wholeSeconds({
+        alpha: track(0, [{ to: 1, seconds: 2 }]),
+        zoom: track(1, [{ to: 1.2, seconds: 30 }]),
+      }),
+      30,
+    );
+  });
+
+  it("is where one that repeats shows most, its lead-ins over", () => {
+    const pulse = track(
+      0,
+      [
+        { to: 1, seconds: 1 },
+        { to: 0, seconds: 1 },
+      ],
+      { repeat: true },
+    );
+    close(wholeSeconds({ alpha: pulse }), 1);
+    const sway = track(
+      0,
+      [
+        { to: 20, seconds: 2 },
+        { to: 0, seconds: 2 },
+      ],
+      { repeat: true },
+    );
+    const at = wholeSeconds({
+      alpha: track(0, [{ to: 1, seconds: 3 }]),
+      xoffset: sway,
+    });
+    close(at, 3);
+  });
+
+  it("is where a picture showed most when it ends unseen; a layer that goes is gone", () => {
+    const flash = {
+      alpha: track(0, [
+        { to: 1, seconds: 1 },
+        { to: 0, seconds: 2 },
+      ]),
+    };
+    close(wholeSeconds(flash, true), 1);
+    close(wholeSeconds(flash), 3);
   });
 });

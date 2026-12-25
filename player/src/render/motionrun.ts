@@ -73,6 +73,8 @@ export interface MotionRun {
   pose(): Pose;
   /** Starts the clock again from now. */
   restart(): void;
+  /** Moves the clock to `seconds` from its start, standing there or not. */
+  moveTo(seconds: number, still: boolean): void;
   /** A menu's hold: the clock stops where it is. */
   pause(): void;
   /** The hold's end: the clock goes on from where it stopped. */
@@ -403,6 +405,13 @@ export function createMotionRun(
       if (stopped) return;
       clock.origin = now();
       if (clock.pausedAt !== null) clock.pausedAt = clock.origin;
+      play();
+    },
+    moveTo(seconds, still) {
+      if (stopped) return;
+      const at = now();
+      clock.origin = at - seconds * 1000;
+      clock.pausedAt = still ? at : null;
       play();
     },
     pause() {

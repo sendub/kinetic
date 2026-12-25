@@ -15183,8 +15183,35 @@ truthful: an unchecked box means nothing was accepted.
       with many routes meets others at a join two lines can run 1 to 2 px
       apart for a short way; that conversion's Full size is tall, 244,000
       px at 1,280.
-- [ ] Skip shows each picture whole (item 4).
+- [x] Skip shows each picture whole (item 4). Cause: a skip moved on
+      after its dwell whether or not the picture was decoded, and WebKit
+      paints nothing for one that is not; on both engines each step also
+      started motions again, so a fade-in showed nothing. Now a picture
+      goes in once its files are decoded, the one before staying until
+      then, its motion at the pose where it is most in view, a video as
+      its poster, and the dwell counts from when it was painted
+      (`Machine.setSkipStage`, `render/skipstill.ts`). Black pictures with
+      no line, `moveOn: 0` items and a flip-book past its first picture
+      are passed. Decisions taken: a picture is waited for at most 1 s
+      (4K JPEG XL took up to 0.6 s in WebKit), then the skip goes on; it
+      stays at least 8 ms once painted; three pictures load ahead, as in
+      reading; a line with sprites of its own takes a dwell; black under a
+      line still shows; a black picture still shows where the page may not
+      read pixels (Chrome from disk, the Windows app). Tests: scenario
+      `skippictures` on the screen as painted (`screenwatch.mjs`, the
+      WebKit driver's new `watch` request); 20 unit tests and 5 of its 9
+      checks an engine fail with the change backed out. Subagent: items a
+      second within about 5% of before on two finished conversions; WebKit
+      slowed to background priority paints 58 to 75 pictures where it
+      painted 8 to 12, taking as long as they load. Orchestrator: `npm
+      test` 3363 (a speed limit in `choicereach.test.ts` missed at load
+      44, passed on rerun), `npm run check`, `skippictures timed
+      presentation follows videosound audio` 824/825 on both engines (a
+      timed hold ran long in Chrome; `timed` then 29/29 three times); diff
+      scanned, nothing met. Not checked: a skip in the Mac app itself.
+      Lead: item 4c.
 - [ ] No engine's own names in Kinetic (item 4b).
+- [ ] Space never flashes black (item 4c).
 - [ ] A test follows the choice behind it, wherever the value was set
       (item 5).
 - [ ] Values set by a test's own arms, counters and dictionaries (item

@@ -8792,6 +8792,13 @@ The orchestrator's choices, told to the user or within those decisions:
    line. The code, docs, fixture and older notes use invented names.
    Tests: the hook engine's tests on invented names given by hints; a
    hints file without them refused.
+4c. Space never flashes black (a lead of item 4). Outside a skip, Space
+   pressed quickly onto pictures not yet decoded may paint black in
+   WebKit, as a skip did: the stage takes a loaded picture for a decoded
+   one. Measure it with item 4's screen watch; if it does, the picture
+   before stays until the next is decoded, as in a skip. Tests: a
+   scenario on both engines pressing Space quickly through large
+   pictures, no frame black.
 5. A test follows the choice behind it, wherever the value was set. Today
    a choice decides a test only when its own block sets the variable
    before any jump. Follow also a value set in the scene the choice jumps

@@ -292,7 +292,7 @@ function harness(items: Item[], cached: readonly string[] = []) {
       skipping = false,
       segment,
     }: {
-      kind?: "read" | "nav" | "walk" | "jump";
+      kind?: "read" | "nav" | "walk" | "jump" | "skip";
       transition?: "advance" | "nav";
       skipping?: boolean;
       segment?: number;
@@ -448,16 +448,17 @@ describe("a video with layers", () => {
     expect(video.paused).toBe(false);
   });
 
-  it("a still (skip) holds the video paused at its start under the layers", async () => {
-    const { show, byId, settleAll, videos } = harness([
+  it("a still (skip) is the poster's picture under the layers, no video made", async () => {
+    const { show, byId, drawn, settleAll, videos } = harness([
       clip({ startSeconds: 2 }),
     ]);
     show(0, { skipping: true });
-    await settleAll();
-    expect(byId("visual-layers")?.children[0]?.children[0]).toBe(videos[0]);
-    expect(videos[0].paused).toBe(true);
-    expect(videos[0].plays).toBe(0);
-    expect(videos[0].currentTime).toBe(2);
+    expect(byId("visual-layers")).toBeUndefined();
+    await settleAll(); // the pictures held off the page,
+    await settleAll(); // then the stack's own, not cached on this page
+    expect(byId("visual-layers")).toBeDefined();
+    expect(drawn()[0]).toBe("clip.poster.jpg");
+    expect(videos).toHaveLength(0);
   });
 
   it("a video segment stepped to seeks once to the segment, the layers staying", async () => {
@@ -914,7 +915,7 @@ describe("a video that plays on (continues)", () => {
     expect(byId("visual-video")).not.toBe(other);
   });
 
-  it("a video not playing (a skip's still) starts as before", async () => {
+  it("a video a skip showed the still of starts from its start", async () => {
     const { show, byId, settleAll, videos } = harness([
       clip({ layers: [ines] }),
       line("l-1"),
@@ -923,9 +924,12 @@ describe("a video that plays on (continues)", () => {
     show(0, { skipping: true });
     show(1, { skipping: true });
     await settleAll();
+    expect(videos).toHaveLength(0);
     show(2);
     await settleAll();
-    expect(byId("visual-video")).not.toBe(videos[0]);
+    expect(videos).toHaveLength(1);
+    expect(byId("visual-video")).toBe(videos[0]);
+    expect(videos[0].currentTime).toBe(0);
   });
 
   it("a dissolve takes out a still of the frame in the stack going out, the video playing on in the new one", async () => {
@@ -1389,5 +1393,123 @@ describe("a text item's sprites over the picture on screen", () => {
     show(3);
     await settleAll();
     expect(drawn()).toEqual(["hall.jpg", "mei.png"]);
+  });
+});
+
+// --- a skip (docs/plan.md Phase 69 item 4) --------------------------------
+
+describe("a skip draws a picture whole or not yet", () => {
+  const picture = (id: string, fields: Partial<Item> = {}): Item =>
+    ({ id, type: "image", file: `${id}.jpg`, ...fields }) as Item;
+  const skip = { kind: "skip", transition: "nav", skipping: true } as const;
+
+  it("keeps the picture before until the next has decoded, then says so", async () => {
+    const { layer, show, drawn, settleAll, told } = harness([
+      picture("yard"),
+      picture("pier"),
+    ]);
+    show(0);
+    await settleAll();
+    show(1, skip);
+    expect(drawn()).toEqual(["yard.jpg"]);
+    expect(layer.stackPending()).toBe(true);
+    expect(layer.skipStage.coming()).toBe(true);
+    await settleAll();
+    expect(drawn()).toEqual(["pier.jpg"]);
+    expect(layer.stackPending()).toBe(false);
+    expect(layer.skipStage.coming()).toBe(false);
+    expect(told()).toBe(1);
+  });
+
+  it("draws at once what was decoded ahead, and decodes ahead only what it shows", async () => {
+    const { layer, show, drawn, decodes, settleAll } = harness([
+      picture("yard"),
+      picture("flash", { moveOn: 0 }),
+      line("l-1"),
+      picture("flip-1", { moveOn: 0.1 }),
+      picture("flip-2", { moveOn: 0.1 }),
+      picture("pier"),
+    ]);
+    show(0);
+    await settleAll();
+    layer.preloadSkip(0);
+    expect(decodes.map((d) => d.img.src)).toEqual(["flip-1.jpg", "pier.jpg"]);
+    await settleAll();
+    show(5, skip);
+    expect(drawn()).toEqual(["pier.jpg"]);
+  });
+
+  it("gives way to a picture that cannot be decoded, and to a later one", async () => {
+    const { show, drawn, decodes, settleAll } = harness([
+      picture("yard"),
+      picture("torn"),
+      picture("pier"),
+      picture("quay"),
+    ]);
+    show(0);
+    await settleAll();
+    show(1, skip);
+    for (const d of decodes.splice(0)) d.reject();
+    await flush();
+    expect(drawn()).toEqual(["torn.jpg"]);
+    show(2, skip);
+    show(3, skip);
+    await settleAll();
+    expect(drawn()).toEqual(["quay.jpg"]);
+  });
+
+  it("any other arrival draws at once, the wait given up", async () => {
+    const { layer, show, drawn, settleAll } = harness([
+      picture("yard"),
+      picture("pier"),
+    ]);
+    show(0);
+    await settleAll();
+    show(1, skip);
+    show(0, { kind: "walk", transition: "nav" });
+    expect(layer.stackPending()).toBe(false);
+    await settleAll();
+    expect(drawn()).toEqual(["yard.jpg"]);
+  });
+
+  it("an item passed in no time leaves the stage alone", async () => {
+    const { layer, drawn, show, settleAll } = harness([
+      picture("yard"),
+      picture("flash", { moveOn: 0 }),
+    ]);
+    show(0);
+    await settleAll();
+    layer.update(
+      picture("flash", { moveOn: 0 }),
+      { cursor: 1, frontier: 2, skipping: true, passed: true } as never,
+      { number: 9, kind: "skip" } as never,
+    );
+    expect(drawn()).toEqual(["yard.jpg"]);
+    expect(layer.stackPending()).toBe(false);
+  });
+
+  it("shows an animated layer's still, then leaves a counted one there where it stops", async () => {
+    const wave = {
+      frames: ["wave.0.png", "wave.1.png"],
+      fps: 10,
+      loopCount: 1,
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+    };
+    const { show, drawn, settleAll } = harness([
+      picture("yard"),
+      picture("pier", { layers: [wave] } as Partial<Item>),
+    ]);
+    show(0);
+    await settleAll();
+    show(1, skip);
+    await settleAll(); // the pictures held off the page,
+    await settleAll(); // then the stack's own, not cached on this page
+    expect(drawn()).toEqual(["pier.jpg", "wave.1.png"]);
+    show(1, { ...skip, skipping: false });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(drawn()).toEqual(["pier.jpg", "wave.1.png"]);
   });
 });

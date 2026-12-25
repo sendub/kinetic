@@ -442,12 +442,15 @@ export function mountShell({
     // A layered stack that held the screen back went in: the rest of the
     // screen follows in the same task (`render`).
     onStackDrawn: () => paintScreen(machine.getState()),
+    // Skip moves on once its picture has been painted, and passes a blank.
+    onSkipPainted: (at) => machine.skipPainted(at),
     ...(pictures === undefined ? {} : { pictures }),
   });
   // The machine's segment step reads where the stage's video is (docs/
   // plan.md Phase 49): its time while the stage plays the video of the
   // item on screen (a menu's hold counts), null for a still or no video.
   machine.setVideoClock(() => visuals.videoTime(visualItem()));
+  machine.setSkipStage(visuals.skipStage);
   // An item's shake moves the stage, the text boxes and the band still
   // (docs/content-format.md, "Shakes"; render/shake.ts).
   let reducedMotionQuery: MediaQueryList | null | undefined;
@@ -666,12 +669,17 @@ export function mountShell({
         };
 
   function schedulePreload(state: MachineState): void {
+    if (state.skipping) {
+      // A burst leaves no idle time: at each picture it stops on.
+      if (state.passed !== true) visuals.preloadSkip(state.cursor);
+      return;
+    }
     // A timed item, and the item before one, does not wait for the reader:
     // the items after it are warmed as it shows (`moveOn`).
     const timed =
       isTimed(manifest.items[state.cursor]) ||
       isTimed(manifest.items[state.cursor + 1]);
-    if (!(state.settled || state.skipping || timed) || preloadQueued) return;
+    if (!(state.settled || timed) || preloadQueued) return;
     preloadQueued = true;
     requestIdle(() => {
       preloadQueued = false;

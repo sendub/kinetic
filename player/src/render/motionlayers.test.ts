@@ -177,7 +177,8 @@ function harness(items: Item[], { reduced = false } = {}) {
   let arrival = 0;
   const show = (
     index: number,
-    kind: "read" | "walk" | "jump" = "read",
+    kind: "read" | "walk" | "jump" | "skip" = "read",
+    skipping = false,
   ): void => {
     let visual = index;
     while (items[visual].type === "text") visual -= 1;
@@ -188,7 +189,7 @@ function harness(items: Item[], { reduced = false } = {}) {
         cursor: index,
         frontier: items.length,
         settled: false,
-        skipping: false,
+        skipping,
         transition: kind === "read" ? "advance" : "nav",
       } as never,
       { number: arrival, kind } as never,
@@ -564,5 +565,70 @@ describe("a shake over a timed item", () => {
     show(1, "walk");
     const running = layerImg("eve.png")?.running() ?? [];
     expect(running.map((p) => Math.round(p.options.duration))).toEqual([300]);
+  });
+});
+
+describe("a skip's picture stands whole (docs/plan.md Phase 69 item 4)", () => {
+  const flushed = async () => {
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+  };
+  /** Its opacity as plain style, none set being all of it. */
+  const opacity = (el: El | undefined) => Number(el?.style.opacity || 1);
+  const FADE_IN: Motion = {
+    tracks: { alpha: { from: 0, steps: [{ to: 1, seconds: 2 }] } },
+  };
+  const YARD: ImageItem = { id: "yard", type: "image", file: "yard.jpg" };
+
+  it("a fade-in is at its end, still, and stays there where the burst stops", async () => {
+    const { show, background } = harness([
+      YARD,
+      room({ motion: FADE_IN }),
+      line("l-3"),
+    ]);
+    show(0);
+    show(1, "skip", true);
+    await flushed();
+    expect(background()?.src).toBe("room.jpg");
+    expect(opacity(background())).toBe(1);
+    expect(background()?.running()).toHaveLength(0);
+    show(2, "skip", false); // the burst's last step
+    expect(opacity(background())).toBe(1);
+    expect(background()?.running()).toHaveLength(0);
+  });
+
+  it("a pulse from nothing stands where it is all in view, and goes on from there", async () => {
+    const pulse: Motion = {
+      tracks: {
+        alpha: {
+          from: 0,
+          steps: [
+            { to: 1, seconds: 1 },
+            { to: 0, seconds: 1 },
+          ],
+          repeat: true,
+        },
+      },
+    };
+    const { show, background } = harness([YARD, room({ motion: pulse })]);
+    show(0);
+    show(1, "skip", true);
+    await flushed();
+    expect(opacity(background())).toBe(1);
+    expect(background()?.running()).toHaveLength(0);
+    clock += 60_000;
+    show(1, "skip", true);
+    show(1, "skip", false);
+    expect(background()?.running()).toHaveLength(1);
+    expect(background()?.running()[0].keyframes[0].opacity).toBeCloseTo(1, 5);
+  });
+
+  it("the wheel back to it starts its motion again as before", async () => {
+    const { show, background } = harness([YARD, room({ motion: FADE_IN })]);
+    show(0);
+    show(1, "skip", true);
+    await flushed();
+    show(1, "skip", false);
+    show(1, "walk");
+    expect(background()?.running()[0].keyframes[0].opacity).toBe(0);
   });
 });

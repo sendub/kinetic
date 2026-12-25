@@ -1263,11 +1263,11 @@ and forth, a fade-in and a flash:
   reading on: a shake on a timed picture goes on into the next item
   with the same picture and motion, so it plays once (Ren'Py's `show x
   at shake`, `pause 0.2`, `show x`, a line). Reaching an item
-  any way but reading on (the wheel either way, going back, a skip
-  step, a bookmark, a map jump, `e`, `u`, `#start`, a resume or a
-  reload) starts its motion again, as a Ren'Py rollback does, even where
-  the picture stays on screen. The Esc screen and the branch map pause
-  the clock, and a motion first drawn under one (the help screen of a
+  any way but reading on (the wheel either way, going back, a bookmark, a
+  map jump, `e`, `u`, `#start`, a resume or a reload) starts its motion
+  again, as a Ren'Py rollback does, even where the picture stays on
+  screen; a skip step shows it whole instead (Timing). The Esc screen and
+  the branch map pause the clock, and a motion first drawn under one (the help screen of a
   story's first load) waits there and starts as it closes.
 - **The clock across a new picture.** An item with `motion` may set
   `motionContinues: true`, and so may a layer with `motion` (since
@@ -2717,7 +2717,20 @@ content:
   can stop on a line (a decision
   hanging off it, the last seen item) and that line then shows
   normally. An animation contributes `frames[0]` and a video its
-  `poster`; both show that still and never play. A video holds for
+  `poster`; both show that still and never play. A `text` item with
+  `layers` of its own shows a new picture, so it takes the dwell too.
+  Each picture goes in whole (since 1.24.0): every file of it decoded,
+  the picture before it staying until then; no transition; a `motion`
+  that ends at its end, one that repeats for ever at the first moment it
+  is most in view (its layers' motions too); an animated layer at the
+  frame it rests on; an animation whose first frame is black at its last.
+  The dwell counts from when it is drawn, and the burst waits for a
+  picture not painted yet, at most 1 s. An image, animation or video with
+  no line of its own or under it, no `layers` and nothing but black in its
+  still is passed in no time, not drawn (where the page may read a
+  picture's pixels: not from a folder opened from disk in Chrome, nor in
+  the Windows app). Where the burst stops the picture stays whole, and a
+  motion that repeats goes on from there. A video holds for
   `min(skipDwell, gate)`, the media gate above standing in for the
   file's duration. With "skip plays videos" on, a video plays its
   whole gate instead and its chain's lines still take zero time.
@@ -2750,9 +2763,11 @@ content:
     folder the same way.
   - Space on a timed item ends it at once and goes to the next item (in
     auto-forward the press also turns auto-forward off, as any Space
-    there does), one made from a Ren'Py `hard` pause too. Skip passes it in no time,
-    as a line, and marks it seen; a burst that ends on one hands it its
-    clock. The Esc screen and the branch map pause the clock, and
+    there does), one made from a Ren'Py `hard` pause too. Skip shows the
+    first of a run of them that is not black for a dwell and passes the
+    rest, and any with `moveOn` 0, in no time, as a line, marking each
+    seen (before 1.24.0 it showed none); a burst that ends on one hands it
+    its clock. The Esc screen and the branch map pause the clock, and
     closing them runs the rest of it.
   - A timed item is never a place to stop. A landing goes to "the stop
     before": the nearest item before it on the reader's path back (the

@@ -78,6 +78,7 @@ import {
   animationFrameSeconds,
   animationStillFrame,
   isTimed,
+  type SkipStage,
   videoStillFrame,
 } from "../machine/machine";
 import type {
@@ -110,6 +111,7 @@ import {
   layerFrames,
   layerParts,
   layerPlays,
+  layerStill,
   overLayers,
   paintable,
   type StackPart,
@@ -128,9 +130,18 @@ import {
   type Pose,
   pictureClockGoesOn,
   STILL_POSE,
+  wholeSeconds,
 } from "./motion";
 import { createMotionRun, type MotionClock, type MotionRun } from "./motionrun";
 import { BASE_PICTURES, type PictureResolver } from "./pictures";
+import {
+  type BlankPicture,
+  isBlack,
+  mayPass,
+  skipFiles,
+  skipStill,
+  upcomingSkipFiles,
+} from "./skipstill";
 import {
   type StepAnimation,
   type TransitionBox,
@@ -728,6 +739,13 @@ export interface VisualLayer {
    */
   preloadUpcoming(cursor: number): void;
   /**
+   * The same for a skip burst (render/skipstill.ts `upcomingSkipFiles`):
+   * only the one picture it will show of each of the next few items.
+   */
+  preloadSkip(cursor: number): void;
+  /** What a skip burst asks of the stage (`Machine.setSkipStage`). */
+  readonly skipStage: SkipStage;
+  /**
    * The `<img>` or `<video>` currently painted, or the layered picture's
    * stack (render/layers.ts), for thumbnail capture (render/capture.ts).
    * Null while a notice is on screen — nothing is drawable then, and the
@@ -788,7 +806,8 @@ export interface VisualLayer {
    * decoding off the page, the picture before it on screen meanwhile
    * (render/layers.ts). The shell holds the item's line and `data-item`
    * back while it is, and puts them in when `onStackDrawn` says the stack
-   * went in, so no frame pairs one item's screen with another's id.
+   * went in, so no frame pairs one item's screen with another's id. So too
+   * for any picture a skip waits for, and a blank one it passes.
    */
   stackPending(): boolean;
   /** Stop all playback and drop the video element. Idempotent. */
@@ -812,6 +831,12 @@ export interface VisualLayerOptions {
    * frame paints. Never called for a stack drawn within `update`.
    */
   onStackDrawn?: () => void;
+  /**
+   * During a skip: the picture that went in at `at` (`Date.now()`) has been
+   * painted, or the item under the cursor proved blank
+   * (`Machine.skipPainted`).
+   */
+  onSkipPainted?: (at: number) => void;
 }
 
 /**
@@ -831,6 +856,15 @@ interface AnimationRun {
   startedAt: number;
   /** The step last shown, `loop * frames + frame`; -1 before the first. */
   shown: number;
+}
+
+/** A picture held decoded (`warmFile`). */
+interface WarmPicture {
+  img: HTMLImageElement;
+  /** Its decode is over, done or failed: drawn now, it paints at once. */
+  ready: boolean;
+  /** Resolves when `ready` turns true; null where nothing is waited for. */
+  decoded: Promise<void> | null;
 }
 
 const now = (): number => globalThis.performance.now();
@@ -1086,7 +1120,7 @@ export function createVisualLayer(
   // to hold the files ahead and those on screen, so warming the next items
   // never evicts what they or the stage need.
   let warmCap = PRELOAD_CAP;
-  const warm = new Map<string, HTMLImageElement>();
+  const warm = new Map<string, WarmPicture>();
   // Route pictures (docs/plan.md Phase 61 item 7): the rows of a choice
   // that may open within ROUTE_PICTURES_AHEAD items, warmed apart from the
   // stage's LRU so a many-row choice evicts no upcoming stage picture, and
@@ -1119,12 +1153,12 @@ export function createVisualLayer(
   }
 
   /** Fetch+decode `file` (or touch it if already warm) and mark it newest. */
-  function warmFile(file: string): void {
+  function warmFile(file: string): WarmPicture {
     const held = warm.get(file);
     if (held !== undefined) {
       warm.delete(file); // Map iteration order is insertion order: a
       warm.set(file, held); // delete+set re-places the file at the newest end.
-      return;
+      return held;
     }
     const img = doc.createElement("img"); // off-DOM: fetches + decodes, paints nowhere
     img.src = file;
@@ -1135,13 +1169,38 @@ export function createVisualLayer(
     // result; Chrome keeps the same contract (docs/plan.md Phase 43). The
     // promise is caught, so a failed decode is left to that `<img>`, and an
     // entry evicted mid-decode needs nothing more than dropping its ref.
-    if (typeof img.decode === "function") img.decode().catch(() => undefined);
-    warm.set(file, img);
+    const entry: WarmPicture = { img, ready: true, decoded: null };
+    if (typeof img.decode === "function") {
+      entry.ready = false;
+      const over = (): void | Promise<void> => {
+        entry.ready = true;
+        if (blanks.has(file)) return lookAt(file, entry);
+      };
+      entry.decoded = img.decode().then(over, over);
+    }
+    warm.set(file, entry);
     while (warm.size > warmCap) {
       const oldest = warm.keys().next().value;
       if (oldest === undefined) break;
       warm.delete(oldest); // drop the ref; GC frees the decoded bitmap
     }
+    return entry;
+  }
+
+  /** Finds out whether `file`, decoded in `entry`, is black (`isBlank`). */
+  function lookAt(file: string, entry: WarmPicture): Promise<void> | undefined {
+    if (unreadable || blanks.get(file) !== undefined) return undefined;
+    if (entry.img.naturalWidth === 0) {
+      blanks.set(file, null); // it failed to load
+      return undefined;
+    }
+    entry.ready = false;
+    entry.decoded = isBlack(entry.img, doc).then((black) => {
+      if (black === null) unreadable = true;
+      blanks.set(file, black);
+      entry.ready = true;
+    });
+    return entry.decoded;
   }
 
   function dropImage(): void {
@@ -1298,6 +1357,12 @@ export function createVisualLayer(
     children: LayerClocks[];
   }
 
+  /**
+   * A skip's picture (`standWhole`): `still` while the burst runs, `on` once
+   * it has stopped there.
+   */
+  type Whole = "still" | "on";
+
   interface LayeredStage {
     /** What it draws (`layeredKey` for a still; the item for media). */
     key: string;
@@ -1331,6 +1396,8 @@ export function createVisualLayer(
     waitFor: HTMLImageElement[];
     /** A media stack's key under the pictures drawn now (`setPictures`). */
     rekey: (() => string) | null;
+    /** It stands whole, or plays on from there (`standWhole`). */
+    whole: Whole | null;
   }
 
   // The stack on screen, and one decoding before it goes in, with the
@@ -1348,6 +1415,8 @@ export function createVisualLayer(
     motionOn: boolean;
     /** The stack before it may play its leave tracks as it goes. */
     leave: boolean;
+    /** A skip brought it (`standWhole`). */
+    whole: Whole | null;
     timer: ReturnType<typeof setTimeout>;
   } | null = null;
   // Each stack by its wrapper, so a transition's outgoing picture stops
@@ -1441,6 +1510,7 @@ export function createVisualLayer(
       layers: drawn,
       waitFor,
       rekey: null,
+      whole: null,
     };
   }
 
@@ -1457,7 +1527,11 @@ export function createVisualLayer(
   ): DrawnLayer {
     const frames = layerFrames(layer);
     const inner = childLayers(layer, depth);
-    const first = layer.file ?? frames?.[0] ?? null;
+    const first =
+      (wholeOn === "still" ? layerStill(layer) : null) ??
+      layer.file ??
+      frames?.[0] ??
+      null;
     let element: HTMLElement;
     let img: HTMLImageElement | null = null;
     if (frames === null && inner.length === 0 && first !== null) {
@@ -1610,6 +1684,8 @@ export function createVisualLayer(
   // stack before may leave.
   let motionOn = false;
   let leaveOn = false;
+  // Set too: a skip brought it, so it stands whole (`standWhole`).
+  let wholeOn: Whole | null = null;
   let drawing: Item | undefined;
   // Stacks committed so far: `update` restarts the clocks of a stack that
   // stayed.
@@ -1918,6 +1994,48 @@ export function createVisualLayer(
   }
 
   /**
+   * Stands every part of `stack` where a skip shows it (docs/plan.md Phase
+   * 69 item 4): each motion where it is all in view (render/motion.ts
+   * `wholeSeconds`), an animated layer at its still (`layerStill`). `still`
+   * keeps them there; `on`, the burst stopped, plays them on from there: a
+   * motion that ends and frames that play a counted time stay as they are.
+   */
+  function standWhole(stack: LayeredStage, whole: Whole): void {
+    if (stack.whole === whole) return;
+    stack.whole = whole;
+    const still = whole === "still" || held;
+    stack.runs.forEach((run, i) => {
+      run?.moveTo(wholeSeconds(run.tracks, i === 0), still);
+    });
+    for (const node of nodesOf(stack.layers)) {
+      node.run?.moveTo(wholeSeconds(node.run.tracks), still);
+      if (layerFrames(node.def) === null) continue;
+      stopPlay(node);
+      const rest = layerStill(node.def);
+      if (whole === "still") {
+        if (node.picture !== null && rest !== null) {
+          node.picture.src = picture(rest);
+        }
+        continue;
+      }
+      startPlay(node, playedOut(node.def));
+    }
+  }
+
+  /** The clock of `layer`'s frames once a counted run of them is over. */
+  function playedOut(layer: Layer): LayerClocks["frames"] {
+    const frames = layerFrames(layer);
+    if (frames === null || layer.loopCount === undefined) return null;
+    const loopMs =
+      layer.frameSeconds?.reduce((sum, s) => sum + s * 1000, 0) ??
+      (frames.length * 1000) / (layer.fps ?? 1);
+    return {
+      origin: now() - loopMs * layer.loopCount - 1,
+      shown: frames.length * layer.loopCount - 1,
+    };
+  }
+
+  /**
    * Which parts of `gone` leave as `next` replaces it: a part with leave
    * tracks that `next` does not show; null when none does.
    */
@@ -2041,6 +2159,7 @@ export function createVisualLayer(
     carry: string | null = null,
     goesOn = false,
     leave = false,
+    whole: Whole | null = null,
   ): void {
     const before = layered;
     // Copies: the stack before keeps its own while it goes.
@@ -2087,6 +2206,7 @@ export function createVisualLayer(
     layered = built;
     commits += 1;
     startRuns(built, before, goesOn, clocks, inner);
+    if (whole !== null) standWhole(built, whole);
     raiseLeaving();
     if (built.media === "animation") {
       // The frames are drawn on the stack's background from now on.
@@ -2126,7 +2246,7 @@ export function createVisualLayer(
     const next = build();
     const decoded = stageDecoded(next);
     if (decoded === null) {
-      commitLayered(next, transition, carry, motionOn, leaveOn);
+      commitLayered(next, transition, carry, motionOn, leaveOn, wholeOn);
       then?.();
       carriedRun = null;
       return;
@@ -2140,9 +2260,11 @@ export function createVisualLayer(
         entry.carry,
         entry.motionOn,
         entry.leave,
+        entry.whole,
       );
       entry.then?.();
       carriedRun = null;
+      if (entry.whole === "still") notePainted();
       options.onStackDrawn?.();
     };
     const entry = {
@@ -2152,6 +2274,7 @@ export function createVisualLayer(
       carry,
       motionOn,
       leave: leaveOn,
+      whole: wholeOn,
       timer: setTimeout(goIn, STACK_WAIT_MS),
     };
     pending = entry;
@@ -3579,6 +3702,17 @@ export function createVisualLayer(
       state.skipVideo === true,
     );
     const onText = manifest.items[state.cursor]?.type === "text";
+    if (wholeOn === "still") {
+      // A skip shows one picture of each item, a video's too: no `<video>`
+      // is made for a poster gone in a moment.
+      const still = skipStill(item, onText, isBlank);
+      if (still !== null) {
+        if (isLayered(item)) {
+          showStillStack(item, usableLayers(item), still, null);
+        } else showImage(picture(still));
+        return;
+      }
+    }
     switch (item.type) {
       case "image": {
         const layers = usableLayers(item);
@@ -3617,8 +3751,161 @@ export function createVisualLayer(
     }
   }
 
-  return {
-    update(item, state, arrival) {
+  // --- skipping (docs/plan.md Phase 69 item 4) ----------------------------
+  //
+  // A skip shows each picture for a moment, so what a cut leaves to the next
+  // frame or two would be all the reader sees of it: a picture not decoded
+  // (WebKit paints nothing in its place, so the stage's black), a motion at
+  // its start (a fade-in's nothing). So a picture a skip step brings is
+  // drawn only once every file of it has decoded (`skipFiles`, held by
+  // `warmFile`), the one before it staying meanwhile; it goes in still and
+  // whole (`standWhole`); and the machine, which moves the burst on, hears
+  // when it has been painted (`notePainted`). A blank picture with no line
+  // is not drawn at all. The burst's last picture is waited for in the same
+  // way, and then plays on from where it stands.
+
+  // A skip step's picture still decoding, as last asked for.
+  let awaited: {
+    item: Item;
+    state: MachineState;
+    arrival: Arrival | undefined;
+    timer: ReturnType<typeof setTimeout>;
+  } | null = null;
+  // The skip is on a blank picture: the one before it stays on screen.
+  let passedBlank = false;
+  // A skip's picture went in and has not been painted; `paints` tells its
+  // own signal from an earlier one's.
+  let unpainted = false;
+  let paints = 0;
+  // Whether a picture is all black, by the path drawn: undefined until it has
+  // been looked at, once decoded (`lookAt`); null: the page may not read it.
+  const blanks = new Map<string, boolean | null | undefined>();
+  // The page may read none (`isBlack`): no more are looked at.
+  let unreadable = false;
+
+  /**
+   * Known to be all black. A picture asked about for the first time is looked
+   * at as soon as it has decoded, before it counts as ready to draw.
+   */
+  const isBlank: BlankPicture = (path) => {
+    if (unreadable) return false;
+    const file = picture(path);
+    if (!blanks.has(file)) {
+      blanks.set(file, undefined);
+      const entry = warm.get(file);
+      if (entry?.ready === true) lookAt(file, entry);
+    }
+    return blanks.get(file) === true;
+  };
+
+  /** Whether item `index` shows nothing: blank, with no line. */
+  function blankItem(index: number): boolean {
+    if (!mayPass(manifest.items, index)) return false;
+    const still = skipStill(manifest.items[index], false, isBlank);
+    return still !== null && isBlank(still);
+  }
+
+  /**
+   * A skip's picture went in, in this task: `onSkipPainted` once the frame
+   * that shows it has been drawn, a message posted from that frame's
+   * callback being heard after it. A hidden page draws none.
+   */
+  function notePainted(): void {
+    const at = Date.now();
+    paints += 1;
+    const paint = paints;
+    const painted = (): void => {
+      if (paint !== paints) return;
+      unpainted = false;
+      options.onSkipPainted?.(at);
+    };
+    unpainted = true;
+    const raf = globalThis.requestAnimationFrame;
+    if (typeof raf !== "function" || doc.hidden) {
+      queueMicrotask(painted);
+      return;
+    }
+    raf(() => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => {
+        channel.port1.close();
+        painted();
+      };
+      channel.port2.postMessage(null);
+    });
+  }
+
+  function forgetAwaited(): void {
+    if (awaited !== null) clearTimeout(awaited.timer);
+    awaited = null;
+    passedBlank = false;
+  }
+
+  /** Draws the picture a skip step brought, once it has decoded. */
+  function updateSkipped(
+    item: Item,
+    state: MachineState,
+    arrival: Arrival | undefined,
+  ): void {
+    if (awaited !== null && awaited.item === item) {
+      awaited.state = state; // still decoding: it goes in as now asked
+      awaited.arrival = arrival;
+      return;
+    }
+    forgetAwaited();
+    const fresh = item.id !== shownVisualId;
+    if (fresh) {
+      const onText = manifest.items[state.cursor]?.type === "text";
+      const waits = skipFiles(item, onText, picture, isBlank)
+        .map(warmFile)
+        .filter((entry) => !entry.ready);
+      if (waits.length > 0) {
+        const goIn = (): void => {
+          if (awaited !== wait) return;
+          const { state: asked, arrival: by } = wait;
+          forgetAwaited();
+          updateSkipped(item, asked, by);
+          if (awaited === null && pending === null && !passedBlank) {
+            options.onStackDrawn?.();
+          }
+        };
+        const wait = {
+          item,
+          state,
+          arrival,
+          // As a stack's: past it the picture draws when it arrives.
+          timer: setTimeout(() => {
+            for (const entry of waits) entry.ready = true;
+            goIn();
+          }, STACK_WAIT_MS),
+        };
+        awaited = wait;
+        void Promise.all(waits.map((entry) => entry.decoded)).then(goIn);
+        return;
+      }
+      if (state.skipping && blankItem(state.cursor)) {
+        passedBlank = true;
+        paints += 1;
+        unpainted = false;
+        const at = Date.now();
+        queueMicrotask(() => {
+          if (passedBlank) options.onSkipPainted?.(at);
+        });
+        return;
+      }
+    }
+    drawUpdate(item, state, arrival);
+    if (fresh && state.skipping && pending === null) notePainted();
+  }
+
+  /** `VisualLayer.update` for a picture that need not wait. */
+  function drawUpdate(
+    item: Item | undefined,
+    state: MachineState,
+    arrival: Arrival | undefined,
+  ): void {
+    // A skip runs no transition: the masks wait for where it stops.
+    if (!state.skipping) {
       for (const file of upcomingMasks(
         manifest.items,
         state.cursor,
@@ -3626,121 +3913,153 @@ export function createVisualLayer(
       )) {
         warmMask(file);
       }
-      const fresh = arrival !== undefined && arrival.number !== lastArrival;
-      // Motion (docs/content-format.md, "Motion"): reading on lets the
-      // picture's motion go on and the stack before leave; any other fresh
-      // arrival starts the motion on screen again and ends the leaves.
-      const restart = motionRestarts(arrival, lastArrival, state.skipping);
-      motionOn = readOn(arrival, lastArrival, state.skipping);
-      leaveOn = motionOn && !held && !reducedMotion();
-      drawing = item;
-      if (restart || state.skipping) endLeaving();
-      const committed = commits;
-      // A transition under way ends on any other picture, on skip, and on
-      // an arrival that is not reading on; reading on over the same
-      // picture (a line of its text chain) leaves it running.
-      if (
-        run !== null &&
-        (item?.id !== run.itemId ||
-          state.skipping ||
-          (fresh && arrival.kind !== "read"))
-      ) {
-        endTransition();
-      }
-      // A stack still decoding brings in its transition only while reading
-      // on: skip, a menu's hold or another kind of arrival cuts it in.
-      if (
-        pending !== null &&
-        (state.skipping || held || (fresh && arrival.kind !== "read"))
-      ) {
-        pending.transition = null;
-      }
-      // Nor does it play on (docs/content-format.md, "Playing on"), nor
-      // its motion, nor does the stack before leave.
-      if (
-        pending !== null &&
-        (state.skipping || (fresh && arrival.kind !== "read"))
-      ) {
-        pending.carry = null;
-        pending.motionOn = false;
-        pending.leave = false;
-      }
-      // Items by id are looked up only for an item that may play on.
-      const mayPlayOn =
-        (item?.type === "video" || item?.type === "animation") &&
-        item.continues === true;
-      const carry =
-        mayPlayOn &&
-        playsOn({
-          visual: item,
-          shown: shownVisual,
-          arrival,
-          lastArrival,
-          skipping: state.skipping,
-        })
-          ? shownVisualId
-          : null;
-      const transition = transitionFor({
+    }
+    const fresh = arrival !== undefined && arrival.number !== lastArrival;
+    // Motion (docs/content-format.md, "Motion"): reading on lets the
+    // picture's motion go on and the stack before leave; any other fresh
+    // arrival starts the motion on screen again and ends the leaves.
+    // A picture a skip brings stands whole, and plays on from there where
+    // the burst stops (`standWhole`).
+    const stood = layered?.whole === "still" && item?.id === shownVisualId;
+    wholeOn =
+      state.skipVideo === true
+        ? null
+        : state.skipping
+          ? "still"
+          : arrival?.kind === "skip" || (stood && !fresh)
+            ? "on"
+            : null;
+    const restart =
+      wholeOn === null && motionRestarts(arrival, lastArrival, state.skipping);
+    motionOn = readOn(arrival, lastArrival, state.skipping);
+    leaveOn = motionOn && !held && !reducedMotion();
+    drawing = item;
+    if (restart || wholeOn !== null) endLeaving();
+    const committed = commits;
+    // A transition under way ends on any other picture, on skip, and on
+    // an arrival that is not reading on; reading on over the same
+    // picture (a line of its text chain) leaves it running.
+    if (
+      run !== null &&
+      (item?.id !== run.itemId ||
+        state.skipping ||
+        (fresh && arrival.kind !== "read"))
+    ) {
+      endTransition();
+    }
+    // A stack still decoding brings in its transition only while reading
+    // on: skip, a menu's hold or another kind of arrival cuts it in.
+    if (
+      pending !== null &&
+      (state.skipping || held || (fresh && arrival.kind !== "read"))
+    ) {
+      pending.transition = null;
+    }
+    // Nor does it play on (docs/content-format.md, "Playing on"), nor
+    // its motion, nor does the stack before leave.
+    if (
+      pending !== null &&
+      (state.skipping || (fresh && arrival.kind !== "read"))
+    ) {
+      pending.carry = null;
+      pending.motionOn = false;
+      pending.leave = false;
+    }
+    // Items by id are looked up only for an item that may play on.
+    const mayPlayOn =
+      (item?.type === "video" || item?.type === "animation") &&
+      item.continues === true;
+    const carry =
+      mayPlayOn &&
+      playsOn({
         visual: item,
-        cursorItem: manifest.items[state.cursor],
-        shownId: shownVisualId,
+        shown: shownVisual,
         arrival,
         lastArrival,
         skipping: state.skipping,
-        reducedMotion: reducedMotion(),
-        held,
-      });
-      if (arrival !== undefined) lastArrival = arrival.number;
-      const settle = (): void => {
-        // A stack that stayed on screen starts its motion again on any
-        // arrival but reading on.
-        if (restart && commits === committed && layered !== null) {
-          for (const run of layered.runs) run?.restart();
-          for (const run of innerRuns(layered)) run.restart();
-          for (const node of nodesOf(layered.layers)) {
-            if (node.play === null) continue;
-            stopPlay(node);
-            startPlay(node, null);
-          }
+      })
+        ? shownVisualId
+        : null;
+    const transition = transitionFor({
+      visual: item,
+      cursorItem: manifest.items[state.cursor],
+      shownId: shownVisualId,
+      arrival,
+      lastArrival,
+      skipping: state.skipping,
+      reducedMotion: reducedMotion(),
+      held,
+    });
+    if (arrival !== undefined) lastArrival = arrival.number;
+    const settle = (): void => {
+      // A stack that stayed on screen starts its motion again on any
+      // arrival but reading on.
+      if (wholeOn !== null && commits === committed && layered !== null) {
+        standWhole(layered, wholeOn);
+      }
+      if (restart && commits === committed && layered !== null) {
+        layered.whole = null;
+        for (const run of layered.runs) run?.restart();
+        for (const run of innerRuns(layered)) run.restart();
+        for (const node of nodesOf(layered.layers)) {
+          if (node.play === null) continue;
+          stopPlay(node);
+          startPlay(node, null);
         }
-        raiseLeaving();
-        motionOn = false;
-        leaveOn = false;
-      };
-      if (item === undefined) {
-        shownVisualId = null;
-        shownVisual = undefined;
-        showNotice("empty-state", emptyStateNoticeText(manifest.items.length));
-        settle();
-        return;
       }
-      if (transition === null) {
-        if (carry !== null && !isLayered(item)) liftFor(item, carry, false);
-        draw(item, state, null, carry);
-        settleCarry();
-        shownVisualId = item.type === "text" ? null : item.id;
-        shownVisual = item.type === "text" ? undefined : item;
-        settle();
-        return;
-      }
-      if (isLayered(item)) {
-        // Its outgoing picture is taken once the stack has decoded.
-        draw(item, state, transition, carry);
-        shownVisualId = item.id;
-        shownVisual = item;
-        settle();
-        return;
-      }
-      // Playing on, the picture going out shows the frame it is at.
-      const through = carry === null || liftFor(item, carry, true);
-      const outgoing = takeOutgoing(item, leaveOn);
+      raiseLeaving();
+      motionOn = false;
+      leaveOn = false;
+      wholeOn = null;
+    };
+    if (item === undefined) {
+      shownVisualId = null;
+      shownVisual = undefined;
+      showNotice("empty-state", emptyStateNoticeText(manifest.items.length));
+      settle();
+      return;
+    }
+    if (transition === null) {
+      if (carry !== null && !isLayered(item)) liftFor(item, carry, false);
       draw(item, state, null, carry);
       settleCarry();
+      shownVisualId = item.type === "text" ? null : item.id;
+      shownVisual = item.type === "text" ? undefined : item;
+      settle();
+      return;
+    }
+    if (isLayered(item)) {
+      // Its outgoing picture is taken once the stack has decoded.
+      draw(item, state, transition, carry);
       shownVisualId = item.id;
       shownVisual = item;
-      if (through) startTransition(item.id, transition, outgoing);
-      else releaseOutgoing(outgoing);
       settle();
+      return;
+    }
+    // Playing on, the picture going out shows the frame it is at.
+    const through = carry === null || liftFor(item, carry, true);
+    const outgoing = takeOutgoing(item, leaveOn);
+    draw(item, state, null, carry);
+    settleCarry();
+    shownVisualId = item.id;
+    shownVisual = item;
+    if (through) startTransition(item.id, transition, outgoing);
+    else releaseOutgoing(outgoing);
+    settle();
+  }
+
+  return {
+    update(item, state, arrival) {
+      if (state.passed === true) return;
+      const skipped =
+        state.skipVideo !== true &&
+        (state.skipping || arrival?.kind === "skip");
+      if (skipped && item !== undefined) {
+        updateSkipped(item, state, arrival);
+        return;
+      }
+      forgetAwaited();
+      drawUpdate(item, state, arrival);
     },
 
     preloadUpcoming(cursor) {
@@ -3761,6 +4080,27 @@ export function createVisualLayer(
       );
       for (const file of files) warmFile(file);
       warmRoutePictures(cursor);
+    },
+
+    preloadSkip(cursor) {
+      const files = upcomingSkipFiles(
+        manifest.items,
+        cursor,
+        PRELOAD_AHEAD,
+        picture,
+        isBlank,
+      );
+      warmCap = Math.max(
+        PRELOAD_CAP,
+        files.length + (layered?.parts.length ?? 1),
+      );
+      for (const file of files) warmFile(file);
+      warmRoutePictures(cursor);
+    },
+
+    skipStage: {
+      coming: () => awaited !== null || pending !== null || unpainted,
+      blank: blankItem,
     },
 
     currentVisual() {
@@ -3797,7 +4137,7 @@ export function createVisualLayer(
       const moving = layered === null ? [] : innerRuns(layered);
       for (const run of [...(layered?.runs ?? []), ...moving]) {
         if (paused) run?.pause();
-        else run?.resume();
+        else if (layered?.whole !== "still") run?.resume();
       }
       if (video === null || videoPlan === null || videoMode === "still") {
         return;
@@ -3869,7 +4209,7 @@ export function createVisualLayer(
     },
 
     stackPending() {
-      return pending !== null;
+      return pending !== null || awaited !== null || passedBlank;
     },
 
     videoTime(item) {
@@ -3887,6 +4227,8 @@ export function createVisualLayer(
     },
 
     destroy() {
+      forgetAwaited();
+      paints += 1;
       endTransition();
       endLeaving();
       dropLayered(false);

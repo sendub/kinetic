@@ -5,8 +5,8 @@ import { DEFAULT_SETTINGS } from "./types";
 
 // Timed items (docs/content-format.md "Items" and "Timing", `moveOn`;
 // docs/plan.md Phase 66 item 1): reading on plays one for its time and
-// steps on as Space would; Space ends it at once; skip passes it in no
-// time; and no landing stops on one: the wheel, `e`, `u`, bookmarks, a
+// steps on as Space would; Space ends it at once; skip shows one of a run
+// of them (Phase 69 item 4); and no landing stops on one: the wheel, `e`, `u`, bookmarks, a
 // map jump, `#start`, a resume and a reload go to the stop before it.
 
 const SETTINGS: MachineSettings = { ...DEFAULT_SETTINGS, playAllRoutes: false };
@@ -183,13 +183,16 @@ describe("reading on plays a timed item for its time", () => {
     m.destroy();
   });
 
-  it("skip passes timed items in no time, marking them seen", () => {
+  it("skip shows the first of a run of timed items and passes the rest in no time, marking them seen", () => {
     const m = machine(RUN, { resumeFrontier: RUN.length });
     m.goTo(0);
     m.toggleSkip();
     vi.advanceTimersByTime(SETTINGS.skipDwellMs);
-    // t1..t3 and the line s4 take no time: the burst is on s5.
+    expect(at(m)).toBe(1);
+    vi.advanceTimersByTime(SETTINGS.skipDwellMs);
+    // t2, t3 and the line s4 take no time: the burst is on s5.
     expect(at(m)).toBe(5);
+    expect(m.visitedList()).toEqual([0, 1, 2, 3, 4, 5]);
     m.destroy();
   });
 

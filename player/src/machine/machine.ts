@@ -712,6 +712,21 @@ export interface Machine {
    */
   setVideoClock(clock: (() => number | null) | null): void;
   /**
+   * What the stage tells a skip burst (docs/plan.md Phase 69 item 4), set by
+   * the visual layer once it exists; null or never set, a burst paces by the
+   * dwell alone. A burst whose dwell is over waits while the picture under
+   * the cursor is still `coming`, at most `SKIP_PICTURE_WAIT_MS` from its
+   * arrival, and passes a `blank` item in no time. Changes no state.
+   */
+  setSkipStage(stage: SkipStage | null): void;
+  /**
+   * The picture under the cursor of a skip burst went in at `at`
+   * (`Date.now()`) and has been painted, or proved blank: its dwell counts
+   * from there, some of it at least still to come. Nothing outside a
+   * burst.
+   */
+  skipPainted(at: number): void;
+  /**
    * Settings on the Esc screen (docs/plan.md Phase 9; `c` is retired):
    * replace the pacing settings with a full snapshot; the machine copies
    * it and never reads storage.
@@ -1045,6 +1060,32 @@ export function moveOnMs(item: Item | undefined): number | null {
   return typeof moveOn === "number" && Number.isFinite(moveOn) && moveOn >= 0
     ? moveOn * 1000
     : null;
+}
+
+/**
+ * How long a skip burst waits for a picture to be loaded, decoded and
+ * painted (`Machine.setSkipStage`), from its arrival: the pictures ahead are
+ * decoded as a burst runs, so one that takes longer has stalled, and the
+ * burst goes on without it, the picture before it still on screen.
+ */
+export const SKIP_PICTURE_WAIT_MS = 1000;
+
+/**
+ * What a skip burst leaves a picture at least once it has been painted: half
+ * a frame at 60 Hz. A large one can take its whole dwell to paint, and the
+ * next, drawn at once, would replace it before a screen showed it.
+ */
+const SKIP_PAINTED_MS = 8;
+
+/** What the stage tells a skip burst (`Machine.setSkipStage`). */
+export interface SkipStage {
+  /** The picture under the cursor is not painted yet. */
+  coming(): boolean;
+  /**
+   * Item `index` is known to show nothing, its picture all black and no line
+   * over it (render/skipstill.ts `mayPass`).
+   */
+  blank(index: number): boolean;
 }
 
 /** Whether `item` moves on by itself (`moveOnMs` is not null). */
@@ -2496,6 +2537,13 @@ export function createMachine(options: MachineOptions): Machine {
   let partShownAt = Date.now();
   /** The stage's video clock (`Machine.setVideoClock`); null: none plays. */
   let videoClock: (() => number | null) | null = null;
+  /** `Machine.setSkipStage`; null: a burst paces by its dwell alone. */
+  let skipStage: SkipStage | null = null;
+  /**
+   * The burst has shown one picture of the run of timed items the cursor is
+   * in (`moveOn`), so it passes the rest of the run (`skipStopsAt`).
+   */
+  let timedShown = false;
   let timer: unknown = null;
   // When the timer now running was armed for the item under the cursor.
   // setSettings() re-arms from this instant, so the new settings act as
@@ -2664,6 +2712,7 @@ export function createMachine(options: MachineOptions): Machine {
       ...(choice === null ? {} : { choice }),
       ...(endCard === null ? {} : { endCard }),
       ...(skipPlaysVideo() ? { skipVideo: true as const } : {}),
+      ...(skipping && !skipStopsAt(cursor) ? { passed: true as const } : {}),
       ...(segment === null ? {} : { segment: segmentView(segment) }),
       ...(linePart === null || linePart.parts.length < 2 || skipping
         ? {}
@@ -2898,9 +2947,11 @@ export function createMachine(options: MachineOptions): Machine {
     if (skipping) {
       // Skip mode paces by pictures (docs/plan.md Phase 18): a `text` item
       // takes zero time (its caption is hidden while skipping), so a chain of
-      // lines over one picture costs that picture's dwell alone. A media
-      // item takes one fixed `settings.skipDwellMs`. Media never gates and never plays to completion; the machine
-      // only times (docs/content-format.md, "Timing"). A video's dwell is
+      // lines over one picture costs that picture's dwell alone; so does
+      // what shows no picture of its own (`skipStopsAt`). A media item takes
+      // one fixed `settings.skipDwellMs`. Media never gates and never plays
+      // to completion; the machine only times (docs/content-format.md,
+      // "Timing"). A video's dwell is
       // clamped to its own gate, so a short clip is not shown longer than
       // the content describes. The `minPlaySeconds` floor NEVER enters here:
       // a reader in skip mode chose speed, and manual advance and skip stay
@@ -2913,10 +2964,9 @@ export function createMachine(options: MachineOptions): Machine {
       // line, so the burst moves on as soon as the plan has played (the
       // lines' captions were hidden under it anyway).
       const item = items[cursor];
-      // A timed item takes no time in a skip (`moveOn`).
-      if (item.type === "text" || timedAt[cursor]) return 0;
+      if (!skipStopsAt(cursor)) return 0;
       if (item.type === "video") {
-        if (settings.skipPlaysVideos) return videoGateMs(item);
+        if (skipPlaysVideo()) return videoGateMs(item);
         return Math.min(settings.skipDwellMs, videoGateMs(item));
       }
       return settings.skipDwellMs;
@@ -2988,6 +3038,22 @@ export function createMachine(options: MachineOptions): Machine {
   }
 
   /**
+   * Whether a skip burst shows item `index` for a dwell, rather than passing
+   * it in no time: a picture, or a line with sprites of its own over the
+   * picture. A plain line shows no new picture. A timed item of no time
+   * (`moveOn: 0`) is never on screen in reading either, and of a run of
+   * timed items, a flip-book, one picture shows (`timedShown`). A blank item
+   * shows nothing (`SkipStage.blank`).
+   */
+  function skipStopsAt(index: number): boolean {
+    const item = items[index];
+    if (item === undefined) return false;
+    if (item.type === "text") return hasOverLayers(item);
+    if (timedAt[index] && (item.moveOn === 0 || timedShown)) return false;
+    return skipStage?.blank(index) !== true;
+  }
+
+  /**
    * Whether skip mode is playing the video on screen (`skipPlaysVideos`,
    * docs/plan.md Phase 18): skipping, the setting on, and the visual under
    * the cursor a video — the video item itself or a line of its text chain.
@@ -2996,6 +3062,7 @@ export function createMachine(options: MachineOptions): Machine {
    */
   function skipPlaysVideo(): boolean {
     if (!skipping || !settings.skipPlaysVideos || count === 0) return false;
+    if (timedAt[cursor]) return false; // a timed item shows one still
     return items[visualAt(cursor)]?.type === "video";
   }
 
@@ -3003,8 +3070,21 @@ export function createMachine(options: MachineOptions): Machine {
     timer = null;
     // `skipping` can only have changed through a re-arm, so dispatching
     // here matches the mode the timer was armed under.
-    if (skipping) runSkip();
-    else onHoldElapsed();
+    if (!skipping) onHoldElapsed();
+    else if (!waitForPicture()) runSkip();
+  }
+
+  /**
+   * Skip's dwell is over but the picture is still on its way
+   * (`SkipStage.coming`): waits for `skipPainted`, or for what is left of
+   * `SKIP_PICTURE_WAIT_MS`. False when there is nothing to wait for.
+   */
+  function waitForPicture(): boolean {
+    if (skipStage?.coming() !== true || !skipStopsAt(cursor)) return false;
+    const left = SKIP_PICTURE_WAIT_MS - (Date.now() - itemShownAt);
+    if (left <= 0) return false;
+    timer = scheduler.schedule(onTimerElapsed, left);
+    return true;
   }
 
   /**
@@ -3040,8 +3120,11 @@ export function createMachine(options: MachineOptions): Machine {
     // item's clock runs in manual mode too (`clockRuns`).
     if (paused || (!skipping && !autoAdvance && !clockRuns())) return;
     timerArmedAt = anchor;
-    const delay = Math.max(0, currentDelayMs() - (Date.now() - anchor));
-    if (skipping && delay === 0 && skipStepping) {
+    const whole = currentDelayMs();
+    const delay = Math.max(0, whole - (Date.now() - anchor));
+    // A picture's dwell already spent (its drawing took that long) is still
+    // the timer's, which waits until it has been painted.
+    if (skipping && whole === 0 && skipStepping) {
       zeroStepDue = true; // `runSkip()` takes the next step at once
       return;
     }
@@ -3632,6 +3715,7 @@ export function createMachine(options: MachineOptions): Machine {
     if (skipArmed && pendingChoice === null) {
       skipArmed = false;
       skipping = skipCanStart();
+      timedShown = false;
       spanSkip = skipping && spanSkipArm;
     }
     spanSkipArm = false;
@@ -5085,7 +5169,7 @@ export function createMachine(options: MachineOptions): Machine {
 
   /**
    * Skip-mode dwell elapsed. One step forward: a media item consumes one
-   * dwell, a `text` line none (`currentDelayMs`), but every line is still
+   * dwell, a plain `text` line none (`skipStopsAt`), but every line is still
    * stepped onto here, one at a time, so each is shown, marked seen and
    * recorded, and every stop rule below applies to it. A decision reached is
    * NOT auto-resolved any more: its overlay opens and the burst ends
@@ -5097,6 +5181,7 @@ export function createMachine(options: MachineOptions): Machine {
    */
   function skipTick(): void {
     if (destroyed || count === 0) return;
+    timedShown = timedAt[cursor] && (timedShown || skipStopsAt(cursor));
     if (skipWouldReveal()) {
       exitSkip(); // stop ON the last seen item (docs/plan.md Phase 18)
       emit();
@@ -9239,6 +9324,7 @@ export function createMachine(options: MachineOptions): Machine {
         // item) or nothing ahead at all: the press does nothing.
         if (!skipCanStart()) return;
         skipping = true;
+        timedShown = false;
         spanSkip = false; // the reader's own burst
         beginItem(); // the current item gets a fresh dwell too
       }
@@ -9404,6 +9490,16 @@ export function createMachine(options: MachineOptions): Machine {
 
     setVideoClock(clock) {
       videoClock = clock;
+    },
+
+    setSkipStage(stage) {
+      skipStage = stage;
+    },
+
+    skipPainted(at) {
+      if (!skipping || timer === null) return;
+      const spent = Math.max(0, settings.skipDwellMs - SKIP_PAINTED_MS);
+      armTimer(Math.max(at, Date.now() - spent));
     },
 
     setSettings(next) {

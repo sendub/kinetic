@@ -1199,7 +1199,7 @@ describe("what cuts", () => {
     fwd.shell.unmount();
   });
 
-  it("skip, in every skip mode", () => {
+  it("skip, in every skip mode", async () => {
     vi.useFakeTimers();
     for (const skipAll of [false, true]) {
       const view = mount(ITEMS);
@@ -1219,7 +1219,8 @@ describe("what cuts", () => {
       view.machine.subscribe(() => seen.push(view.line()));
       view.machine.toggleSkip();
       for (let i = 0; i < 10; i += 1) {
-        vi.advanceTimersByTime(DEFAULT_SETTINGS.skipDwellMs + 1);
+        // Its pictures decode, and tell the burst they are drawn, meanwhile.
+        await vi.advanceTimersByTimeAsync(DEFAULT_SETTINGS.skipDwellMs + 1);
       }
       expect(seen).toContain("b line");
       expect(view.machine.getState().cursor).toBe(2);
