@@ -8933,8 +8933,14 @@ The orchestrator's choices, told to the user or within those decisions:
    values `gui.init` sets; a translucent colour shown over a picture is
    drawn; two motions on one picture are both applied, in order. The end
    card and `u` find unseen items without checking each against every
-   decision (0.5 s at 14,000 unseen items and 4,000 decisions). Tests:
-   an extract test of each, and a time test.
+   decision (0.5 s at 14,000 unseen items and 4,000 decisions). While the
+   next picture decodes, an animation still on screen plays no more of
+   its `frameSounds`; a layer drawn over a playing video or animation
+   changes its language's picture only once that has decoded (leads of
+   item 4d). `skippictures` part `space` holds on a loaded Mac: a black
+   frame counts only where the picture had not been waited for as long as
+   the player allows. Tests: an extract or unit test of each, and a time
+   test.
 17. Measured on whole games. With items 1 to 16 done, the orchestrator
    walks two conversions' scripts and records questions, forks read in a
    row, items and waits before and after, then converts one in full in

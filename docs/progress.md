@@ -15253,7 +15253,28 @@ truthful: an unchecked box means nothing was accepted.
       navigation playall bookmarkmap resume textpauses videosound audio
       fileend shared continueroute` 861/861 on both engines; diff
       scanned, nothing met. Leads: item 4d.
-- [ ] What still belongs to the picture before (item 4d).
+- [x] What still belongs to the picture before (item 4d). While a stack
+      decodes, the end of the video still on screen counts for no other
+      item and a bookmark takes no thumbnail. Measured: on a fresh page
+      WebKit painted black before nearly every frame of a 12-frame
+      flip-book of 4K pictures, on every loop, since only eight decoded
+      files were held; Chrome none. Now a frame not yet decoded leaves the
+      frame before on screen and the clock and sounds go on; a frame whose
+      time is over is passed, the last always shows. Decisions taken: a
+      flip-book on screen keeps all its frames held (the preload before it
+      did already; the longest in two finished conversions is 37 frames;
+      memory not measured); a late frame has no wait limit; playing on
+      starts from the frame on screen; a language switch waits for the new
+      frame. Tests: 19 unit tests and both of WebKit's fresh-page checks
+      in `skippictures` fail with the change backed out. Subagent: five
+      scenario files on both engines 696/696; perf p95 42.6 ms at load 60,
+      then 34.8 (budget 41). Orchestrator: `npm test` 3400, `npm run
+      check`, `skippictures presentation timed follows` 622/622 on both
+      engines; perf in turns with the build before, nine runs each: p95
+      27.0 to 43.8 ms against 29.9 to 41.7, so no slower; diff scanned,
+      nothing met. Leads, in item 16:
+      frame sounds during a wait, a layer's language switch, a
+      load-sensitive check.
 - [ ] A test follows the choice behind it, wherever the value was set
       (item 5).
 - [ ] Values set by a test's own arms, counters and dictionaries (item

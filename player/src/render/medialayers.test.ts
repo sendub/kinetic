@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { layersIndexFor } from "../machine/machine";
 import type {
   AnimationItem,
+  ImageItem,
   Item,
   Manifest,
   TextItem,
@@ -65,7 +66,8 @@ class El {
   complete = false;
   naturalWidth = 0;
   decode?: () => Promise<void>;
-  animations: { keyframes: unknown; cancelled: boolean }[] = [];
+  animations: { keyframes: unknown; options: unknown; cancelled: boolean }[] =
+    [];
   private readonly attributes = new Map<string, string>();
   private readonly listeners = new Map<string, (() => void)[]>();
 
@@ -149,8 +151,8 @@ class El {
     return [...this.listeners.values()].reduce((n, fns) => n + fns.length, 0);
   }
 
-  animate(keyframes: unknown): Animation {
-    const record = { keyframes, cancelled: false };
+  animate(keyframes: unknown, options?: unknown): Animation {
+    const record = { keyframes, options, cancelled: false };
     this.animations.push(record);
     return {
       cancel() {
@@ -1724,4 +1726,256 @@ describe("a picture not decoded yet never goes in over the one before", () => {
     await settleAll();
     expect(drawn()).toEqual(["pier.jpg", "ines.png"]);
   });
+});
+
+// --- the picture before's own (docs/plan.md Phase 69 item 4d) -------------
+
+describe("while a layered picture decodes, the one before is still its own item's", () => {
+  const plain = (id: string): Item =>
+    clip({ id, file: `${id}.mp4`, poster: `${id}.jpg`, layers: undefined });
+  const pier = {
+    id: "pier",
+    type: "image",
+    file: "pier.jpg",
+    layers: [ines],
+  } as Item;
+
+  it.each([
+    ["a layered picture", pier],
+    ["a layered video", clip()],
+  ])(
+    "%s: the end of the video before is not told as its own",
+    async (_kind, next) => {
+      const { layer, show, videos, settleAll, ended } = harness([
+        plain("rain"),
+        next,
+      ]);
+      show(0);
+      await settleAll();
+      show(1);
+      expect(layer.stackPending()).toBe(true);
+      expect(videos[0].isConnected).toBe(true);
+      videos[0].ended = true;
+      videos[0].fire("ended");
+      expect(ended()).toBe(0);
+      await settleAll();
+      if (next.type !== "video") return;
+      videos[1].ended = true;
+      videos[1].fire("ended");
+      expect(ended()).toBe(1); // its own is
+    },
+  );
+
+  it("a bookmark made meanwhile has no thumbnail", async () => {
+    const { layer, show, settleAll } = harness([
+      { id: "yard", type: "image", file: "yard.jpg" },
+      pier,
+    ]);
+    show(0);
+    await settleAll();
+    expect(layer.currentVisual()).not.toBeNull();
+    show(1);
+    expect(layer.currentVisual()).toBeNull();
+    await settleAll();
+    expect(layer.currentVisual()).toMatchObject({ kind: "layers" });
+  });
+});
+
+describe("a flip-book's frame not decoded yet is not drawn: the one before stays", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const FRAMES = ["f0.jpg", "f1.jpg", "f2.jpg", "f3.jpg"];
+  const flips = (fields: Partial<AnimationItem> = {}): Item =>
+    spin({
+      id: "flips",
+      frames: FRAMES,
+      frameSounds: [["a"], ["b"], ["c"], ["d"]],
+      layers: undefined,
+      ...fields,
+    } as Partial<AnimationItem>);
+  /** The same frames as a layer over a picture. */
+  const layered = (fields: object = {}): Item =>
+    ({
+      id: "flips",
+      type: "image",
+      file: "room.jpg",
+      layers: [
+        {
+          frames: FRAMES,
+          fps: 10,
+          loopCount: 1,
+          frameSounds: [["a"], ["b"], ["c"], ["d"]],
+          x: 0,
+          y: 0,
+          width: 960,
+          height: 540,
+          ...fields,
+        },
+      ],
+    }) as Item;
+
+  /** On `flip`, its first frame alone decoded. */
+  async function started(
+    flip: Item,
+    more: Item[] = [],
+    cached: readonly string[] = [],
+  ) {
+    const whole = ["f0.jpg", "room.jpg", "ines.png", "mei.png", ...cached];
+    const made = harness([flip, ...more], whole);
+    const heard: number[] = [];
+    made.layer.watchFrames((_item, frame) => heard.push(frame));
+    const decoded = async (...files: string[]): Promise<void> => {
+      whole.push(...files); // for any other element too
+      for (const d of made.decodes) if (files.includes(d.img.src)) d.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    /** The frames on the stage, the one going out last. */
+    const frames = (): string[] =>
+      made.drawn().filter((file) => /f\d\.jpg$/.test(file));
+    made.show(0);
+    await vi.advanceTimersByTimeAsync(0);
+    return { ...made, heard, decoded, frames };
+  }
+
+  const kinds = [
+    ["an animation", flips],
+    ["an animation under layers", (f = {}) => flips({ layers: [ines], ...f })],
+    ["an animated layer", layered],
+  ] as const;
+
+  describe.each(kinds)("%s", (_kind, flip) => {
+    it("shows a late frame for what is left of its time, the clock and the sounds not moved", async () => {
+      const { decoded, frames, heard } = await started(flip());
+      await decoded("f2.jpg");
+      await vi.advanceTimersByTimeAsync(140);
+      expect(frames()).toEqual(["f0.jpg"]);
+      expect(heard).toEqual([0, 1]);
+      await decoded("f1.jpg");
+      expect(frames()).toEqual(["f1.jpg"]);
+      await vi.advanceTimersByTimeAsync(59);
+      expect(frames()).toEqual(["f1.jpg"]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(frames()).toEqual(["f2.jpg"]);
+      expect(heard).toEqual([0, 1, 2]);
+    });
+
+    it("passes one whose time is over when it has decoded, and holds the last whenever it comes", async () => {
+      const { decoded, frames, heard } = await started(flip());
+      await decoded("f2.jpg");
+      await vi.advanceTimersByTimeAsync(200);
+      expect(frames()).toEqual(["f2.jpg"]);
+      await decoded("f1.jpg");
+      expect(frames()).toEqual(["f2.jpg"]);
+      await vi.advanceTimersByTimeAsync(900);
+      expect(frames()).toEqual(["f2.jpg"]);
+      expect(heard).toEqual([0, 1, 2, 3]);
+      await decoded("f3.jpg");
+      expect(frames()).toEqual(["f3.jpg"]);
+      expect(heard).toEqual([0, 1, 2, 3]);
+    });
+
+    it("a late frame's dissolve is as far on as its time", async () => {
+      const { decoded, frames, stage } = await started(
+        flip({ frameDissolveSeconds: [0, 0.08, 0.02, 0] }),
+      );
+      await vi.advanceTimersByTimeAsync(130);
+      expect(frames()).toEqual(["f0.jpg"]);
+      await decoded("f1.jpg");
+      expect(frames()).toEqual(["f1.jpg", "f0.jpg"]);
+      const copy = stage.all().find((el) => el.src === "f0.jpg");
+      expect(copy?.animations).toHaveLength(1);
+      expect(copy?.animations[0]).toMatchObject({ options: { delay: -30 } });
+      await vi.advanceTimersByTimeAsync(150); // into f2's time, 80 ms late
+      await decoded("f2.jpg");
+      expect(frames()).toEqual(["f2.jpg"]); // its dissolve is over: a cut
+    });
+
+    it("a frame still late when the item is left is never drawn", async () => {
+      const { show, decoded, drawn } = await started(
+        flip(),
+        [{ id: "quay", type: "image", file: "quay.jpg" }],
+        ["quay.jpg"],
+      );
+      await vi.advanceTimersByTimeAsync(120);
+      show(1);
+      await decoded("f1.jpg");
+      expect(drawn()).toEqual(["quay.jpg"]);
+    });
+  });
+
+  it.each([
+    ["an animation", flips({ loopCount: 9 })],
+    ["an animation under layers", flips({ loopCount: 9, layers: [ines] })],
+    [
+      "an animated layer over an animation",
+      spin({ layers: (layered({ loopCount: 9 }) as ImageItem).layers }),
+    ],
+  ])(
+    "%s in another language: the frame on screen stays until its own has decoded",
+    async (_kind, flip) => {
+      const { layer, decoded, frames } = await started(flip, [], spin().frames);
+      await decoded(...FRAMES);
+      await vi.advanceTimersByTimeAsync(110);
+      layer.setPictures((path) => `de/${path}`);
+      expect(frames()).toEqual(["f1.jpg"]);
+      await decoded("de/f1.jpg", "de/f2.jpg");
+      expect(frames()).toEqual(["de/f1.jpg"]);
+      await vi.advanceTimersByTimeAsync(90);
+      expect(frames()).toEqual(["de/f2.jpg"]);
+    },
+  );
+
+  it.each([
+    [
+      "an animation",
+      (id: string, over: object[] | undefined) =>
+        flips({ id, loopCount: 9, layers: over, continues: true } as never),
+    ],
+    [
+      "an animated layer",
+      (id: string) => ({ ...layered({ loopCount: 9 }), id }),
+    ],
+  ] as const)(
+    "%s played on from another item: the frame on screen stays until the one due has decoded",
+    async (_kind, make) => {
+      const { show, decoded, frames } = await started(
+        make("a", undefined) as Item,
+        [make("b", [mei]) as Item, make("c", undefined) as Item],
+      );
+      await decoded("f1.jpg");
+      await vi.advanceTimersByTimeAsync(210); // f2 is due and late
+      expect(frames()).toEqual(["f1.jpg"]);
+      show(1);
+      expect(frames()).toEqual(["f1.jpg"]);
+      show(2);
+      expect(frames()).toEqual(["f1.jpg"]);
+      await decoded("f2.jpg");
+      expect(frames()).toEqual(["f2.jpg"]);
+    },
+  );
+
+  it.each([
+    ["an animation", flips],
+    ["an animated layer", layered],
+  ] as const)(
+    "%s of many frames keeps them all decoded while it plays",
+    async (_kind, flip) => {
+      const many = Array.from({ length: 12 }, (_, i) => `f${i}.jpg`);
+      const quiet = { frames: many, frameSounds: undefined, loopCount: 9 };
+      const { layer, decodes } = await started(flip(quiet), [
+        { id: "quay", type: "image", file: "quay.jpg" },
+      ]);
+      layer.preloadUpcoming(0);
+      for (const d of decodes) d.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      const asked = decodes.length;
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(decodes).toHaveLength(asked);
+    },
+  );
 });

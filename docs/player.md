@@ -104,6 +104,8 @@ Any picture you reach before it has loaded, by pressing Space quickly,
 say, comes in with its line once it has (since 1.24.0): the picture and
 line before stay until then, for a second at most, so no black shows
 between them. Another Space meanwhile goes on to the next line at once.
+An animation whose frames load slower than it plays keeps the frame
+before on screen in the same way, and stays in time.
 A picture can dissolve in over the one before, or fade through black,
 and an animation's frames can dissolve one into the next (under a
 reduced-motion setting they cut) and play a sound as a frame shows

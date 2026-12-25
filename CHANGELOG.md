@@ -80,6 +80,14 @@ something more of an author.
   before stays, with its line, until the next is ready; its dissolve or
   motion starts then, and a press meanwhile goes on to the next item at
   once. docs/content-format.md, "Timing".
+- **No black between an animation's frames.** Opened from a bookmark or
+  after a reload, an animation of more than eight large pictures could
+  show black before each frame in the Mac app and Safari, and a layer that
+  is one the picture under it. The frame before now stays until the next
+  has loaded, and the animation and its sounds keep their time. While a
+  scene of several layers loads, a bookmark no longer takes the screen
+  before as its thumbnail, and the end of the video before no longer
+  counts for a video in that scene. docs/content-format.md, "Timing".
 - **`kinetic routes` says how far each choice reaches.** For every
   choice it prints the last item a later test of it holds, the decisions
   that test it, how many parts of the story differ on each of its routes,

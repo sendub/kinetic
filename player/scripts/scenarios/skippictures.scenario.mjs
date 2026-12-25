@@ -20,7 +20,10 @@
 // `space` is no skip (Phase 69 item 4c): Space pressed quickly, then the
 // wheel both ways on a fresh page, through a story of its own of such
 // pictures, faster than they decode. No frame is black, no press is lost,
-// and a Space at an ordinary pace waits for nothing.
+// and a Space at an ordinary pace waits for nothing. Then two flip-books of
+// such pictures (item 4d), an animation and an animated layer, opened afresh,
+// where their later frames are not decoded yet, and read at an ordinary
+// pace: no frame is black, and they show in order.
 
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -600,6 +603,93 @@ async function space({ check, open }) {
       on.runs.at(-1).name === "after",
     { back: inWords(back.runs), on: inWords(on.runs) },
   );
+  await flipBooks({ check, open });
+}
+
+/** The frames of a flip-book: more than are decoded ahead of a picture. */
+const FRAMES = [
+  "cut",
+  "dissolve",
+  "fade",
+  "fadeIn",
+  "fromBlack",
+  "sway",
+  "flip1",
+  "under",
+  "poster",
+  "over",
+  "stop",
+  "route2",
+];
+const flipBook = {
+  frames: FRAMES.map((name) => `media/${name}.png`),
+  fps: 5,
+  loopCount: 1,
+};
+// Three pictures between the two, as far as is decoded ahead: the second's
+// frames, the same files, are not kept decoded for the first.
+const FLIP_BOOKS = [
+  picture("start", { text: "The boats come in." }),
+  { id: "flips", type: "animation", ...flipBook },
+  picture("route1"),
+  picture("route3"),
+  picture("before", { file: "media/start.png" }),
+  picture("layer", {
+    file: "media/next.png",
+    layers: [{ ...flipBook, x: 0, y: 0, width: 1920, height: 1080 }],
+  }),
+  picture("after", { text: "The bridge." }),
+];
+
+/**
+ * Each flip-book opened on a fresh page, where a frame not decoded in time
+ * comes late, or is passed, the one before staying; then each read on to with
+ * Space once what is ahead has decoded.
+ */
+async function flipBooks({ check, open }) {
+  const folder = writeFolder("flipbooks");
+  writeStory(folder, "flipbooks", FLIP_BOOKS);
+  const { page, cdp } = await open("flipbooks", { folder, closeHelp: true });
+  await page.setViewport(
+    onWebKit ? { width: 1280, height: 720 } : CHROME_SCREEN,
+  );
+  const url = await page.evaluate(() => location.href);
+  const loopMs = (FRAMES.length * 1000) / flipBook.fps;
+  /** What the screen showed of the flip-book `go` brings, from its first frame. */
+  const watch = async (go) => {
+    const stop = await watchScreen(page, cdp);
+    const from = Date.now();
+    await go();
+    await sleep(loopMs + 1000);
+    const runs = runsOf(await stop(), from, Date.now());
+    return runs.slice(runs.findIndex(({ name }) => name === FRAMES[0]));
+  };
+  const openAt = (id) => page.goto(`${url}?at-${id}#start=${id}`);
+  const seen = [
+    ["an animation, opened afresh", await watch(() => openAt("flips"))],
+    ["a layer, opened afresh", await watch(() => openAt("layer"))],
+  ];
+  for (const [kind, before] of [
+    ["an animation", "start"],
+    ["a layer", "before"],
+  ]) {
+    await openAt(before);
+    await sleep(2500);
+    const runs = await watch(() => pressSpace(cdp));
+    seen.push([`${kind}, at an ordinary pace`, runs]);
+  }
+  for (const [name, runs] of seen) {
+    const shown = runs.map((run) => run.name);
+    // Every frame where all were decoded ahead; else none out of its place.
+    const want = name.endsWith("pace")
+      ? FRAMES
+      : FRAMES.filter((frame) => shown.includes(frame));
+    check(
+      `a flip-book of large frames (${name}): no frame is black, and they show in order to the last`,
+      shown.join() === want.join() && shown.at(-1) === FRAMES.at(-1),
+      { shown: inWords(runs) },
+    );
+  }
 }
 
 export const parts = [unseen, seen, space];

@@ -2722,7 +2722,15 @@ content:
   made meanwhile goes on to the next item at once. The screen waits 1 s
   at most, steps made meanwhile included (2 s for a layered picture);
   then the picture goes in as it is. The first picture after the game
-  opens has none before it and draws at once.
+  opens has none before it and draws at once. While the screen waits, the
+  picture on it is the item before's: the end of its video counts for no
+  other item, and a bookmark made then has no thumbnail.
+- An animation goes in once its first frame has decoded; so does an
+  animated layer. A later frame not decoded when its time comes (since
+  1.24.0) leaves the frame before on screen until it has. The clock and
+  `frameSounds` do not wait: a late frame shows for what is left of its
+  time, its dissolve as far on as that, and one whose time is over is
+  passed. The last frame of the last loop shows whenever it comes.
 - Skip mode paces by pictures: each media item shows for a fixed
   player dwell, and a `text` item takes zero time with its line
   hidden. Every line is still stepped onto and marked seen, so skip

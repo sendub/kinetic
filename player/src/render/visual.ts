@@ -776,7 +776,8 @@ export interface VisualLayer {
    * The `<img>` or `<video>` currently painted, or the layered picture's
    * stack (render/layers.ts), for thumbnail capture (render/capture.ts).
    * Null while a notice is on screen — nothing is drawable then, and the
-   * caller falls back or skips.
+   * caller falls back or skips — and while the picture `update` last asked
+   * for decodes, when the one on screen is the item before's.
    */
   currentVisual(): HTMLImageElement | HTMLVideoElement | LayeredPicture | null;
   /**
@@ -889,8 +890,10 @@ interface AnimationRun {
   /** Loops it plays: Infinity for a chain's looping visual. */
   loops: number;
   startedAt: number;
-  /** The step last shown, `loop * frames + frame`; -1 before the first. */
+  /** The step last come to, `loop * frames + frame`; -1 before the first. */
   shown: number;
+  /** The frame on screen: an earlier one while that step's decodes. */
+  drawn: number;
 }
 
 /** A picture held decoded (`warmFile`). */
@@ -1156,8 +1159,9 @@ export function createVisualLayer(
   const PRELOAD_AHEAD = 3;
   const PRELOAD_CAP = 8;
   // A layered picture is several files (render/layers.ts): the cap grows
-  // to hold the files ahead and those on screen, so warming the next items
-  // never evicts what they or the stage need.
+  // to hold the files ahead and those on screen, every frame of a flip-book
+  // included, so warming the next items never evicts what they or the stage
+  // need.
   let warmCap = PRELOAD_CAP;
   const warm = new Map<string, WarmPicture>();
   // Route pictures (docs/plan.md Phase 61 item 7): the rows of a choice
@@ -1232,6 +1236,37 @@ export function createVisualLayer(
       warm.delete(oldest); // drop the ref; GC frees the decoded bitmap
     }
     return entry;
+  }
+
+  /** What the picture on screen plays from: each frame, and its layers'. */
+  function stageFiles(): string[] {
+    return [
+      ...(animation?.item.frames ?? []).map(picture),
+      ...(layered === null ? [] : treeFiles(layered.layerDefs, picture)),
+    ];
+  }
+
+  /** Warms what a flip-book is about to play from, no frame evicting another. */
+  function warmFrames(files: readonly string[]): void {
+    const layers = layered === null ? [] : treeFiles(layered.layerDefs);
+    warmCap = Math.max(warmCap, files.length + layers.length);
+    for (const file of files) warmFile(file);
+  }
+
+  /**
+   * Draws (`draw`) a flip-book's frame, `file`, once it has decoded: now, or,
+   * the frame before staying on screen until then, as soon as it has, if it
+   * is still the one `due`. The flip-book's clock and sounds do not wait
+   * (docs/content-format.md, "Timing").
+   */
+  function whenWhole(file: string, due: () => boolean, draw: () => void): void {
+    const { whole, decoded } = warmFile(file);
+    if (whole) draw();
+    else {
+      void decoded?.then(() => {
+        if (due()) draw();
+      });
+    }
   }
 
   /**
@@ -1396,9 +1431,9 @@ export function createVisualLayer(
     sounds: FrameSounds;
     loops: number;
     origin: number;
-    /** The step on screen (loop x frames + frame); -1 before the first. */
+    /** The step it has come to (loop x frames + frame); -1 before the first. */
     shown: number;
-    /** The manifest frame its picture shows. */
+    /** The manifest frame its picture shows: an earlier one while that decodes. */
     drawn: string | null;
     timer: ReturnType<typeof setTimeout> | null;
     fade: {
@@ -1413,7 +1448,7 @@ export function createVisualLayer(
    */
   interface LayerClocks {
     motion: MotionClock | null;
-    frames: { origin: number; shown: number } | null;
+    frames: { origin: number; shown: number; drawn: string | null } | null;
     children: LayerClocks[];
   }
 
@@ -1839,6 +1874,11 @@ export function createVisualLayer(
       timer: null,
       fade: null,
     };
+    // Played on while its frame decodes: the one on screen stays.
+    if (from != null && from.drawn !== null) {
+      putPicture(node.picture, picture(from.drawn));
+      node.play.drawn = from.drawn;
+    }
     playTick(node.play);
   }
 
@@ -1880,18 +1920,11 @@ export function createVisualLayer(
    */
   function playTick(play: LayerPlay): void {
     play.timer = null;
-    const img = play.node.picture;
-    if (img === null || play.node.play !== play) return;
+    if (play.node.picture === null || play.node.play !== play) return;
     const pace = layerPace(play);
     const elapsed = now() - play.origin;
     const step = animationStepAt(pace, play.loops, elapsed);
     const index = step.loop * play.frames.length + step.frame;
-    const frame = play.frames[step.frame];
-    const from = play.drawn;
-    if (frame !== from) {
-      putPicture(img, picture(frame));
-      play.drawn = frame;
-    } else warmFile(picture(frame));
     if (index !== play.shown) {
       const first = play.shown < 0;
       const passed = passedSoundFrame(
@@ -1902,6 +1935,39 @@ export function createVisualLayer(
       );
       play.shown = index;
       const fadeMs = frameDissolveMs(pace, step.frame, first);
+      showLayerFrame(play, fadeMs, step.startMs);
+      if (!held) {
+        if (passed !== null) frameListener?.(play.sounds, passed);
+        frameListener?.(play.sounds, step.frame);
+      }
+    } else if (play.frames[step.frame] !== play.drawn) {
+      showLayerFrame(play, 0, step.startMs);
+    } else warmFile(picture(play.frames[step.frame]));
+    if (step.nextMs === null) return;
+    const due = play.origin + step.nextMs;
+    play.timer = setTimeout(() => playTick(play), Math.max(0, due - now()));
+  }
+
+  /**
+   * Draws the frame `play` has come to, once it has decoded (`whenWhole`),
+   * dissolving in over `fadeMs` from `startMs`, when its time began.
+   */
+  function showLayerFrame(
+    play: LayerPlay,
+    fadeMs: number,
+    startMs: number,
+  ): void {
+    const { node, shown } = play;
+    const frame = play.frames[shown % play.frames.length];
+    const file = picture(frame);
+    const draw = (): void => {
+      const from = play.drawn;
+      const img = node.picture;
+      if (img === null) return;
+      if (frame !== from || img.getAttribute("src") !== file) {
+        putPicture(img, file);
+        play.drawn = frame;
+      }
       if (
         fadeMs > 0 &&
         from !== null &&
@@ -1909,18 +1975,15 @@ export function createVisualLayer(
         run === null &&
         !reducedMotion()
       ) {
-        startLayerFade(play, picture(from), fadeMs, elapsed - step.startMs);
+        const late = now() - play.origin - startMs;
+        startLayerFade(play, picture(from), fadeMs, late);
       } else {
         endLayerFade(play);
       }
-      if (!held) {
-        if (passed !== null) frameListener?.(play.sounds, passed);
-        frameListener?.(play.sounds, step.frame);
-      }
-    }
-    if (step.nextMs === null) return;
-    const due = play.origin + step.nextMs;
-    play.timer = setTimeout(() => playTick(play), Math.max(0, due - now()));
+    };
+    const due = (): boolean =>
+      node.play === play && play.shown === shown && picture(frame) === file;
+    whenWhole(file, due, draw);
   }
 
   /** A copy of the frame going out laid over `play`'s picture, fading out. */
@@ -1959,7 +2022,11 @@ export function createVisualLayer(
       frames:
         node.play === null
           ? null
-          : { origin: node.play.origin, shown: node.play.shown },
+          : {
+              origin: node.play.origin,
+              shown: node.play.shown,
+              drawn: node.play.drawn,
+            },
       children: node.children.map((child) => clocksOf(child, child.run)),
     };
   }
@@ -2115,6 +2182,7 @@ export function createVisualLayer(
     return {
       origin: now() - loopMs * layer.loopCount - 1,
       shown: frames.length * layer.loopCount - 1,
+      drawn: null,
     };
   }
 
@@ -2410,11 +2478,7 @@ export function createVisualLayer(
     // frame on screen now.
     const from = carry === null || still ? null : runPlayingFrom(carry);
     const first = picture(
-      still
-        ? animationStillFrame(item, onText)
-        : from !== null && from.shown >= 0
-          ? item.frames[from.shown % item.frames.length]
-          : item.frames[0],
+      still ? animationStillFrame(item, onText) : item.frames[from?.drawn ?? 0],
     );
     for (const file of [first, ...layerFiles(item, picture)]) warmFile(file);
     const key = mediaStackKey("animation", item, layers);
@@ -2622,21 +2686,8 @@ export function createVisualLayer(
       const first = anim.shown < 0;
       const passed = passedSoundFrame(anim.item, anim.shown, index, elapsed);
       anim.shown = index;
-      const from = drawnFile;
-      const file = picture(anim.item.frames[step.frame]);
-      setFrame(file);
       const fadeMs = frameDissolveMs(anim.item, step.frame, first);
-      if (
-        fadeMs > 0 &&
-        from !== null &&
-        from !== file &&
-        run === null &&
-        !reducedMotion()
-      ) {
-        startFrameDissolve(from, fadeMs, elapsed - step.startMs);
-      } else {
-        endFrameDissolve();
-      }
+      showFrame(anim, fadeMs, step.startMs);
       if (!held) {
         // A frame a late timer passed over still sounds (passedSoundFrame).
         if (passed !== null) frameListener?.(anim.item, passed);
@@ -2646,6 +2697,41 @@ export function createVisualLayer(
     if (step.nextMs === null) return; // stopped on the final frame
     const due = anim.startedAt + step.nextMs;
     animationTimer = setTimeout(animationTick, Math.max(0, due - now()));
+  }
+
+  /**
+   * Draws the frame `anim` has come to, once it has decoded (`whenWhole`),
+   * dissolving in over `fadeMs` from `startMs`, when its time began.
+   */
+  function showFrame(
+    anim: AnimationRun,
+    fadeMs: number,
+    startMs: number,
+  ): void {
+    const { shown } = anim;
+    const frame = shown % anim.item.frames.length;
+    const file = picture(anim.item.frames[frame]);
+    const draw = (): void => {
+      const from = drawnFile;
+      setFrame(file);
+      anim.drawn = frame;
+      if (
+        fadeMs > 0 &&
+        from !== null &&
+        from !== file &&
+        run === null &&
+        !reducedMotion()
+      ) {
+        startFrameDissolve(from, fadeMs, now() - anim.startedAt - startMs);
+      } else {
+        endFrameDissolve();
+      }
+    };
+    const due = (): boolean =>
+      animation === anim &&
+      anim.shown === shown &&
+      picture(anim.item.frames[frame]) === file;
+    whenWhole(file, due, draw);
   }
 
   /**
@@ -2687,11 +2773,12 @@ export function createVisualLayer(
     }
     // Warm the decode cache so looped swaps never wait on the file (the
     // same LRU the Phase 12 preload uses).
-    for (const frame of item.frames) warmFile(picture(frame));
+    warmFrames(item.frames.map(picture));
     const at =
       from !== null && sameMedia(from.item, item) ? playOnAt(from) : null;
     // A run's first paint is frame 0; playing on, the frame on screen.
-    setFrame(picture(item.frames[at?.frame ?? 0]));
+    const drawn = at === null ? 0 : (from?.drawn ?? 0);
+    setFrame(picture(item.frames[drawn]));
     animation = {
       id: item.id,
       mode: runMode,
@@ -2699,7 +2786,9 @@ export function createVisualLayer(
       loops: runMode === "loop-forever" ? Infinity : item.loopCount,
       startedAt: now() - (at?.intoLoopMs ?? 0),
       shown: at?.frame ?? -1,
+      drawn,
     };
+    if (at !== null) showFrame(animation, 0, 0);
     animationTick();
   }
 
@@ -3051,9 +3140,9 @@ export function createVisualLayer(
    */
   function reportEnd(plan: VideoPlan): boolean {
     videoEndedCount += 1;
-    // One staying on screen until the next picture has decoded is the item
-    // before's: the machine has moved on.
-    if (awaited === null) options.onVideoEnded();
+    // One staying on screen until the next picture, or the next stack, has
+    // decoded is the item before's: the machine has moved on.
+    if (awaited === null && pending === null) options.onVideoEnded();
     return videoPlan === plan;
   }
 
@@ -3853,6 +3942,7 @@ export function createVisualLayer(
   // ahead (`preloadUpcoming`), as at any ordinary pace, goes in at once, and
   // so does one with nothing before it on screen. A later step gives the
   // wait up for the item it reaches; its picture goes on decoding, warm.
+  // A flip-book's later frames wait frame by frame (`whenWhole`, item 4d).
   //
   // A skip shows each picture for a moment, so what a cut leaves to the next
   // frame or two would be all the reader sees of it: a picture not decoded
@@ -4229,11 +4319,9 @@ export function createVisualLayer(
         PRELOAD_AHEAD + timedRunAfter(manifest.items, cursor),
         picture,
       );
-      warmCap = Math.max(
-        PRELOAD_CAP,
-        files.length + (layered?.parts.length ?? 1),
-      );
-      for (const file of files) warmFile(file);
+      const playing = stageFiles();
+      warmCap = Math.max(PRELOAD_CAP, files.length + playing.length + 1);
+      for (const file of [...playing, ...files]) warmFile(file);
       warmRoutePictures(cursor);
     },
 
@@ -4262,9 +4350,10 @@ export function createVisualLayer(
       // Exactly one surface is visible at a time: showVideo hides the <img>
       // and showImage/showAnimation/showNotice hide the <video>; a stack
       // (`showStack`) drops both, or hosts the frames or the video it
-      // draws, and every other draw drops it. A picture still awaited is not
-      // the one on screen, which would be another item's thumbnail.
-      if (awaited !== null) return null;
+      // draws, and every other draw drops it. A picture or a stack still
+      // awaited is not the one on screen, which would be another item's
+      // thumbnail.
+      if (awaited !== null || pending !== null) return null;
       if (layered !== null) {
         return { kind: "layers", ...stageSize(), parts: layered.parts };
       }
@@ -4331,9 +4420,8 @@ export function createVisualLayer(
       const anim = animation;
       if (anim !== null && anim.shown >= 0) {
         endFrameDissolve();
-        setFrame(
-          picture(anim.item.frames[anim.shown % anim.item.frames.length]),
-        );
+        warmFrames(anim.item.frames.map(picture));
+        showFrame(anim, 0, 0);
       }
       // A video keeps playing; its poster (shown while it loads, and as a
       // still) is the new language's.
@@ -4350,9 +4438,13 @@ export function createVisualLayer(
       const stack = layered;
       if (stack !== null && stack.rekey !== null) {
         for (const node of nodesOf(stack.layers)) {
-          const shown = node.play?.drawn ?? node.file;
-          if (node.picture === null || shown === null) continue;
-          const src = picture(shown);
+          if (node.play !== null) {
+            warmFrames(node.play.frames.map(picture));
+            showLayerFrame(node.play, 0, 0);
+            continue;
+          }
+          if (node.picture === null || node.file === null) continue;
+          const src = picture(node.file);
           if (node.picture.getAttribute("src") !== src) {
             putPicture(node.picture, src);
           }
