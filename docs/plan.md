@@ -8843,6 +8843,15 @@ The orchestrator's choices, told to the user or within those decisions:
    made an ending; where that cannot be shown and the leftover ends the
    story, the ledger and `kinetic report` list it as a likely dead end.
    Tests: extract tests of one and two variables, and of a case left.
+5e. A question answered once (leads of item 5b; done before 6). A test of
+   a value the converter cannot read asks, and a second test of it asks
+   again though nothing set it between and the first answer decides: the
+   second follows the first. A plain flag that every way to a test leaves
+   alike is read in line, as a counter is since item 5b. A tie is not
+   given on a value set before the `--label` a conversion starts at, and
+   the plays that check ties do not take a variable a Python function sets
+   for known. Tests: extract tests of each, and near misses (set between,
+   an answer that decides only some arms); the counts again.
 6. A test straight after its menu. A chain directly after the menu that
    sets its variable, with nothing or only pictures and sounds between,
    continues each of the menu's routes through the arm its value takes,

@@ -41,6 +41,8 @@ FIRST = ('    menu:\n'
 SECOND = ('    menu:\n'
           '        "North":\n            "North."\n'
           '        "South":\n            "South."\n')
+# So that no choice decides CHAIN's test (docs/plan.md Phase 69 item 5b).
+ROLL = '    $ points = renpy.random.randint(0, 3)\n'
 CHAIN = ('    if points > 1:\n'
          '        "Strong."\n'
          '    else:\n'
@@ -101,7 +103,8 @@ def test_a_menu_caption_after_a_join_through_a_return(tmp_path: Path
 
 
 def test_a_chain_after_a_join_through_a_return(tmp_path: Path) -> None:
-    out, manifest, ledger = extract(tmp_path, called(CHAIN))
+    out, manifest, ledger = extract(
+        tmp_path, called(CHAIN).replace(LEAD, LEAD + ROLL))
     assert texts(manifest) == ["Lead.", "You drink tea.",
                                "You drink coffee.", NEXT, "Strong.", "Weak.",
                                "After."]
@@ -168,7 +171,8 @@ def test_a_menu_after_a_pure_choice_hangs_off_a_line(tmp_path: Path
 
 def test_a_chain_after_a_pure_choice_hangs_off_a_line(tmp_path: Path
                                                       ) -> None:
-    out, manifest, _ledger = extract(tmp_path, candidates(CHAIN))
+    out, manifest, _ledger = extract(
+        tmp_path, candidates(CHAIN).replace(LEAD, LEAD + ROLL))
     assert texts(manifest)[3:6] == [NEXT, "Strong.", "Weak."]
     decisions = shape(manifest)
     assert decisions[0]["continueAt"] is None

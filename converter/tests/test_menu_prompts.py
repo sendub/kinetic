@@ -419,10 +419,12 @@ def test_a_following_chain_past_an_if_that_shows_nothing(tmp_path: Path
 
 def test_an_ordinary_chain_past_a_return_keeps_its_line(tmp_path: Path
                                                         ) -> None:
-    """A chain on a counter is an ordinary decision, which the player
-    shows as a choice: "Another choice follows." stays."""
+    """A chain on a counter no choice decides is an ordinary decision,
+    which the player shows as a choice: "Another choice follows." stays."""
     out, manifest, _ledger = extract(
-        tmp_path, 'default points = 0\n' + LEAD + '    call drinks\n'
+        tmp_path, 'default points = 0\n' + LEAD
+        + '    $ points = renpy.random.randint(0, 3)\n'
+        '    call drinks\n'
         '    if points > 1:\n        "Strong."\n'
         '    else:\n        "Weak."\n'
         + END + CHOOSE.replace('$ drink = "tea"', '$ points += 2')

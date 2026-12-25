@@ -27,6 +27,15 @@ nothing (conditions.NEVER). A test every way reaches with the variable
 still its `default`, before any choice that sets it, takes the default's
 arm (Ties.reads_default).
 
+A value an arm of an `if` sets, a counter and a part of a dictionary
+(conditions.item_name) are read on the ways too (docs/plan.md Phase 69 item
+5b): on them an `if` that sets the variable takes only the arms the values
+its own variable has there allow (Ties._arms_from), a counter's line adds
+to what was there (_Sets.more), and past a line that may set any part of
+the dictionary its parts are not known (_Sets.lost). Such a test may have
+one arm on every way (Ties.arms), or follow a chain the reader is asked at
+(Ties.asked).
+
 Anything it cannot follow leaves the test as it was: a value that is no
 literal, a line that sets the variable in a place the program does not
 hold, a scene the game's own code or a screen the story never shows may
@@ -37,6 +46,7 @@ condition), a story too large (STEPS_MAX).
 from __future__ import annotations
 
 import ast
+import heapq
 import re
 from collections import deque
 from collections.abc import Callable, Iterable
@@ -56,8 +66,21 @@ STEPS_MAX = 30_000_000
 TRIED_MAX = 16
 # Labels Ren'Py runs before the story starts.
 _BEFORE_START = ("splashscreen", "before_main_menu", "main_menu")
+# How many steps the ways whose arms the values decide may take besides
+# (docs/plan.md Phase 69 item 5b): those of all the ties and as many of the
+# tests besides, and one's, a variable left after so many that needed more.
+# How many values a counter may have on them and how often one may grow at
+# a place, before it is not known, and how many tests may be read to know
+# one test's arms.
+MORE_STEPS_MAX = 8_000_000
+ASK_STEPS_MAX = 300_000
+GIVEN_UP = 2
+VALUES_MAX = 300
+GROWS_MAX = 24
+DEEP_MAX = 8
 # Fact bits: what the variable was at the way's first step, its default,
-# then one for each line that sets it.
+# then one for each line that sets it and each value a counter's lines
+# make of those.
 _BEFORE = 1
 _START = 2
 # A line of a screen that may keep one of its buttons from the reader.
@@ -76,12 +99,89 @@ class _Sets:
     what each bit gives, (value, source). ``inside``: the nodes with
     such a line or a test of the variable on a way on from them in the
     same call or one it makes; ``leading``: those with a test of it on any
-    way on (Ties._leading_to)."""
+    way on (Ties._leading_to). A counter's lines are in ``adds``, node ->
+    the number each adds, and ``more`` has the bits that stand for what
+    the variable was at the first step and so much more (_BEFORE: 0 more).
+    ``lost``: the nodes past a line that may set a dictionary's part to
+    anything; ``left_out``: the values of lines no way of the story comes
+    to, a gallery's aside."""
 
     at: dict[int, tuple[int, bool]] = field(default_factory=dict)
     gives: list[tuple[Any, str | None]] = field(default_factory=list)
     inside: bytearray = field(default_factory=bytearray)
     leading: bytearray = field(default_factory=bytearray)
+    adds: dict[int, int] = field(default_factory=dict)
+    more: dict[int, int] = field(default_factory=lambda: {0: 0})
+    lost: bytearray | None = None
+    left_out: list[Any] = field(default_factory=list)
+    _bits: dict[tuple[str, Any], int] = field(default_factory=dict)
+    _sums: dict[tuple[int, int], int] = field(default_factory=dict)
+    _mores: int = _BEFORE
+
+    def past(self, n: int, facts: int) -> int:
+        """The facts after the line at the node ``n``, if it sets it."""
+        one = self.at.get(n)
+        if one is not None:
+            return facts | one[0] if one[1] else one[0]
+        return self.plus(facts, self.adds[n]) if n in self.adds else facts
+
+    def through(self, gives: int, brought: int) -> int:
+        """The facts past a stretch that gives ``gives``, come to with
+        ``brought``, which _BEFORE stands for."""
+        if len(self.more) == 1:
+            return gives & ~_BEFORE | brought if gives & _BEFORE else gives
+        out = gives & ~self._mores
+        for bit in _bits(gives & self._mores):
+            out |= self.plus(brought, self.more[bit])
+        return out
+
+    def plus(self, facts: int, by: int) -> int:
+        """``facts`` with every value ``by`` more."""
+        if not by:
+            return facts
+        got = self._sums.get((facts, by))
+        if got is None:
+            got = 0
+            for bit in _bits(facts):
+                value = self.gives[bit][0]
+                got |= 1 << (
+                    self._bit("more", self.more[bit] + by)
+                    if bit in self.more else
+                    self._bit("value", value + by)
+                    if type(value) is int else self._bit("any", None))
+            self._sums[facts, by] = got
+        return got
+
+    def unknown(self) -> int:
+        """The fact that the variable may be anything."""
+        return 1 << self._bit("any", None)
+
+    def _bit(self, kind: str, value: Any) -> int:
+        if kind == "more" and not value:
+            return 0
+        if kind != "any" and len(self._bits) >= VALUES_MAX \
+                and (kind, value) not in self._bits:
+            kind, value = "any", None
+        bit = self._bits.get((kind, value))
+        if bit is None:
+            bit = self._bits[kind, value] = len(self.gives)
+            self.gives.append((value if kind == "value" else UNKNOWN, None))
+            if kind == "more":
+                self.more[bit] = value
+                self._mores |= 1 << bit
+        return bit
+
+
+@dataclass(eq=False)
+class _From:
+    """Where ways start, to ask what each `if` on them reads: the choice
+    ``first`` of the menu ``fork``, no way passing ``stops`` again, come to
+    on the ways of ``outer``; the story's start with none of them."""
+
+    first: int | None = None
+    stops: frozenset[int] = frozenset()
+    fork: int = -1
+    outer: "_From | None" = None
 
 
 @dataclass
@@ -103,6 +203,7 @@ class Ties:
                  start_label: str | None = None) -> None:
         ops, labels = _program(parses, sets=True, assigns=True)
         self._left = STEPS_MAX
+        self._sliced = start_label is not None
         self._ops = ops
         count = len(ops)
         literals: set[str] = set().union(*(p.literals for _r, p in parses))
@@ -125,6 +226,10 @@ class Ties:
         # What each arm of an `if` and each choice of a menu tests, as
         # they are before conditions.prepare drops an arm.
         self._heads: dict[int, list[str | None]] = {}
+        # Those of the chains on one variable, and which of the arms
+        # written each is.
+        self._conds: dict[int, tuple[str, list[Any]]] = {}
+        self._arm_ids: dict[int, list[int]] = {}
         self._alts: dict[int, list[int]] = {}
         self._alt_of: dict[int, tuple[int, int]] = {}
         blocks: list[list[int]] = []
@@ -183,6 +288,11 @@ class Ties:
                         self._tests.setdefault(record.condition.variable,
                                                []).append(n)
                         self._heads[n] = list(record.condition.heads)
+                        self._arm_ids[n] = list(
+                            record.condition.kept or range(len(nexts)))
+                        if record.condition.named is None:
+                            self._conds[n] = (record.condition.variable,
+                                              list(record.condition.tests))
                     else:
                         self._heads[n] = list(record.choice_tests)
                     if _passed_by(op, record):
@@ -206,6 +316,8 @@ class Ties:
         # (node, source).
         self._loose: dict[str, list[tuple[int, str]]] = {}
         self._replayed: set[tuple[str, str]] = set()
+        # The lines each such block is written on, by file.
+        self._blocks: dict[str, list[tuple[int, int, int]]] = {}
         self._read_sets(parses)
         self._labels = labels
         self._assigned = conditions.by_variable(
@@ -254,6 +366,24 @@ class Ties:
             n for n in self._record_at if self._usable(n))}
         self._ends: dict[int, list[int]] = {}
         self._backs: dict[int, list[int]] = {}
+        self._gallery = gallery
+        # What the values allow (docs/plan.md Phase 69 item 5b): the ways'
+        # starts, the arms each `if` may take on the ways from one, those
+        # being worked out, what was worked out while one of them was not
+        # known yet, and how often that was so.
+        self._more_left = {"ties": MORE_STEPS_MAX, "tests": MORE_STEPS_MAX}
+        self._too_large: dict[tuple[str, str], int] = {}
+        self._start = _From()
+        self._froms: dict[tuple[Any, ...], _From] = {}
+        self._open: set[tuple[_From | None, str]] = set()
+        self._draft: dict[tuple[Any, ...], Any] = {}
+        self._cuts = 0
+        self._sure: dict[tuple[_From, int], frozenset[int] | None] = {}
+        self._parts: dict[str, frozenset[int]] = {}
+        self._holder: list[int] | None = None
+        self._label_at: list[int] | None = None
+        self._to_label: dict[int, list[int]] = {}
+        self._place: list[int] | None = None
 
     # -- the program -------------------------------------------------------
 
@@ -267,6 +397,9 @@ class Ties:
                 self._sources.setdefault(event.source, []).append(n)
                 continue
             rel = event.source.rpartition(":")[0]
+            self._blocks.setdefault(rel, []).append((
+                event.code_line,
+                event.code_line + (event.text or "").count("\n"), n))
             for var, line, replayed in _block_sets(event.text or ""):
                 source = f"{rel}:{event.code_line + line - 1}"
                 if replayed:
@@ -362,10 +495,12 @@ class Ties:
         while todo:
             n = todo.pop()
             spent += 1
-            before = [*self._preds[n], *self._calls_of.get(n, ())]
+            before = self._preds[n]
+            if n in self._calls_of:
+                before = before + self._calls_of[n]
             if past and n and n - 1 in self._callees:
                 for entry in self._callees[n - 1]:
-                    before += self._ends_of(entry)
+                    before = before + self._ends_of(entry)
             for m in before:
                 if not seen[m]:
                     seen[m] = 1
@@ -411,41 +546,68 @@ class Ties:
         if self._left < 0:
             raise _TooLarge
 
-    def _arrive(self, known: _Sets, sets: dict[int, tuple[int, bool]],
+    def _arrive(self, known: _Sets, plain: bool,
                 stops: frozenset[int], starts: tuple[tuple[int, int], ...],
-                top: bool) -> dict[int, int]:
+                top: bool, var: str = "", frm: _From | None = None
+                ) -> dict[int, int]:
         """The facts (bits) that ways from ``starts`` ((node, facts)) bring
         to each fork; a way ends at a node of ``stops``, or where it leads
         to no test of the variable any more. A
         `return` goes back to its own call; one of a call under way at the
         first step, to any call it may be of, or ends the story (``top``).
         Each called label is read once, its facts those it is called with
-        (_BEFORE) and those it sets itself."""
+        (_BEFORE) and those it sets itself. ``plain`` leaves the lines
+        that set it out. With ``frm`` a way takes only the arms of an `if`
+        that the values allow there (_arms_from, _own_arms)."""
         skip, succ = self._skip, self._succ
         # A call with no line that sets it and no test of it gives back
         # what it is given (nor has it a menu that a chain may follow, as
         # one leads to such a line).
         inside, leading = known.inside, known.leading
+        moves = {} if plain else known.at
+        adds = {} if plain else known.adds
+        parts = frozenset() if frm is None else self._parting(var, known)
+        # A counter's nodes are read by their place in the story, so that a
+        # place where ways meet is read once all of them are there.
+        order = self._order() if adds else None
         # A context is None (the ways themselves) or a called label.
         facts: dict[int | None, dict[int, int]] = {None: {}}
         gives: dict[int, int] = {}
         users: dict[int, set[tuple[int | None, int]]] = {}
         todo: deque[tuple[int | None, int]] = deque()
+        placed: list[tuple[int, int, int]] = []
+        grown: dict[tuple[int | None, int], int] = {}
 
         def put(ctx: int | None, node: int, more: int) -> None:
             node = skip[node]
             if node < 0 or not more or not leading[node]:
                 return
             have = facts[ctx].get(node, 0)
-            if have | more != have:
-                facts[ctx][node] = have | more
+            if have | more == have:
+                return
+            if adds:
+                # A counter a loop raises again and again is not known.
+                grown[ctx, node] = grown.get((ctx, node), 0) + 1
+                if grown[ctx, node] > GROWS_MAX:
+                    more = known.unknown()
+                    if have | more == have:
+                        return
+            facts[ctx][node] = have | more
+            if order is None:
                 todo.append((ctx, node))
+            else:
+                heapq.heappush(placed, (order[node], node,
+                                        -1 if ctx is None else ctx))
 
         for node, first in starts:
             put(None, node, first)
         spent = 0
-        while todo:
-            ctx, n = todo.popleft()
+        while todo or placed:
+            if order is None:
+                ctx, n = todo.popleft()
+            else:
+                _at, n, called = heapq.heappop(placed)
+                ctx = None if called < 0 else called
             spent += 1
             if spent >= 1000:
                 self._spend(spent)
@@ -460,7 +622,12 @@ class Ties:
                             put(None, call + 1, got)
                 elif gives.get(ctx, 0) | got != gives.get(ctx, 0):
                     gives[ctx] = gives.get(ctx, 0) | got
-                    todo.extend(users[ctx])
+                    if order is None:
+                        todo.extend(users[ctx])
+                    else:
+                        for of, call in users[ctx]:
+                            heapq.heappush(placed, (
+                                order[call], call, -1 if of is None else of))
                 continue
             if n in self._callees:
                 entries = self._callees[n]
@@ -475,12 +642,26 @@ class Ties:
                         users[entry] = set()
                         put(entry, entry, _BEFORE)
                     users[entry].add((ctx, n))
-                    after |= _through(gives.get(entry, 0), got)
+                    after |= known.through(gives.get(entry, 0), got)
                 put(ctx, n + 1, after)
                 continue
-            one = sets.get(n)
-            if one is not None:
-                got = got | one[0] if one[1] else one[0]
+            if n in moves or n in adds:
+                got = known.past(n, got)
+            if frm is not None and n in self._conds:
+                own = n in parts and self._conds[n][0] == var
+                if own and not plain:
+                    for m, some in self._own_arms(
+                            n, var, known, got, ctx is None, frm):
+                        put(ctx, m, some)
+                    continue
+                if n in parts:
+                    self._spend(spent)
+                    spent = 0
+                    allowed = self._arms_from(frm, n)
+                    if allowed is not None:
+                        for k in allowed:
+                            put(ctx, self._alts[n][k], got)
+                        continue
             for m in succ[n]:
                 put(ctx, m, got)
         self._spend(spent)
@@ -495,7 +676,7 @@ class Ties:
                 more = brought[entry]
                 for ctx, n in sites:
                     if brought[ctx]:
-                        more |= _through(facts[ctx][n], brought[ctx])
+                        more |= known.through(facts[ctx][n], brought[ctx])
                 if more != brought[entry]:
                     brought[entry], changed = more, True
         out: dict[int, int] = {}
@@ -503,28 +684,209 @@ class Ties:
             if brought[ctx]:
                 for n, got in at.items():
                     if n in self._record_at:
-                        out[n] = out.get(n, 0) | _through(got, brought[ctx])
+                        out[n] = out.get(n, 0) \
+                            | known.through(got, brought[ctx])
         return out
 
     def _ways(self, var: str, stops: frozenset[int], first: int | None,
-              want: int, sets: bool = True) -> int:
+              want: int, sets: bool = True, frm: _From | None = None) -> int:
         """The facts at the fork ``want`` (a test of ``var``, or a menu
         that leads to a line setting it) on the ways (_arrive) from the
         choice ``first`` (_BEFORE: the variable as it was there), or from
         the story's start (None: its default); 0 when none comes there.
-        ``sets`` False asks only whether one does."""
-        key = (var if sets else None, stops, first)
-        got = self._cache.get(key) if sets else None
+        ``sets`` False asks only whether one does. ``frm``, where the
+        values allow only some arms of an `if` on them (it has ``stops``
+        and ``first``; docs/plan.md Phase 69 item 5b)."""
+        known = self._vars[var]
+        assert known is not None
+        if frm is not None and not self._parting(var, known):
+            frm = None   # every arm of an `if` leaves it as it was
+        key: tuple[Any, ...] = (
+            (var if sets else None, stops, first) if frm is None
+            else (var, frm, sets))
+        got = self._cache.get(key) if sets or frm is not None else None
+        if got is None and key in self._draft:
+            got = self._draft[key]
+            self._cuts += 1
         if got is None:
-            known = self._vars[var]
-            assert known is not None
             starts = (((first, _BEFORE),) if first is not None else
                       tuple((n, _START) for n in self._starts))
-            got = self._arrive(known, known.at if sets else {}, stops,
-                               starts, first is None)
-            if sets:
+            cuts = self._cuts
+            if frm is not None:
+                self._open.add((frm, var))
+            got = self._arrive(known, not sets, stops, starts,
+                               first is None, var, frm)
+            self._open.discard((frm, var))
+            if self._cuts != cuts:
+                self._draft[key] = got
+            elif sets or frm is not None:
                 self._cache[key] = got
-        return got.get(want, 0)
+        facts = got.get(want, 0)
+        return known.unknown() if facts and sets and known.lost is not None \
+            and known.lost[want] else facts
+
+    # -- the arms the values allow (docs/plan.md Phase 69 item 5b) ----------
+
+    def _order(self) -> list[int]:
+        """Each node's place in an order that has every way's nodes one
+        after another, a loop's way back aside, and a called label's
+        before what comes after the call."""
+        if self._place is None:
+            place = [0] * len(self._succ)
+            seen = bytearray(len(self._succ))
+            at = len(self._succ)
+            for root in [*self._starts, *range(len(self._succ))]:
+                if seen[root]:
+                    continue
+                seen[root] = 1
+                todo = [(root, iter((*self._succ[root],
+                                     *self._callees.get(root, ()))))]
+                while todo:
+                    n, nexts = todo[-1]
+                    for m in nexts:
+                        if not seen[m]:
+                            seen[m] = 1
+                            todo.append((m, iter((
+                                *self._succ[m], *self._callees.get(m, ())))))
+                            break
+                    else:
+                        todo.pop()
+                        at -= 1
+                        place[n] = at
+            self._place = place
+        return self._place
+
+    def _holders_of(self, n: int) -> Iterable[int]:
+        """The forks one arm or choice of which the node ``n`` is written
+        in, the innermost first."""
+        if self._holder is None:
+            held = [-1] * len(self._ops)
+            for fork, op in enumerate(self._ops):
+                if op.kind == "fork":
+                    for lo, end in zip(op.alts, op.alt_ends):
+                        held[lo:end + 1] = [fork] * (end + 1 - lo)
+            self._holder = held
+        while n < len(self._holder) and self._holder[n] >= 0:
+            n = self._holder[n]
+            yield n
+
+    def _label_of(self, n: int) -> int:
+        """The label the node ``n`` is written in; -1 before any."""
+        if self._label_at is None:
+            at = -1
+            self._label_at = []
+            for m, op in enumerate(self._ops):
+                at = m if op.kind == "label" else at
+                self._label_at.append(at)
+                if op.kind in ("jump", "call") and op.target is not None:
+                    self._to_label.setdefault(
+                        self._labels.get(op.target, -1), []).append(m)
+        return self._label_at[n]
+
+    def _parting(self, var: str, known: _Sets) -> frozenset[int]:
+        """The chains on one variable an arm of which sets ``var``, or
+        goes to a label that does."""
+        got = self._parts.get(var)
+        if got is None:
+            setting = {*known.at, *known.adds}
+            there = {to for n in setting if (to := self._label_of(n)) >= 0}
+            holding = {fork for n in (*setting, *(
+                m for to in there for m in self._to_label.get(to, ())))
+                for fork in self._holders_of(n)}
+            got = self._parts[var] = frozenset(holding & self._conds.keys())
+        return got
+
+    def _own_arms(self, n: int, var: str, known: _Sets, facts: int,
+                  outermost: bool, frm: _From) -> list[tuple[int, int]]:
+        """Each arm of the chain at ``n``, a test of ``var`` itself, that
+        some of ``facts`` take, with those that do. What the variable was
+        at the first step is asked for ``outermost`` ways; in a called
+        label it is not known."""
+        tests, alts = self._conds[n][1], self._alts[n]
+        if known.lost is not None and known.lost[n]:
+            return [(alt, facts) for alt in alts]
+        before = self._before(var, frm) if outermost else 0
+        out: dict[int, int] = {}
+        for bit in _bits(facts):
+            now = 1 << bit
+            if bit in known.more:
+                now = known.through(now, before) & -bool(before)
+            values = [value for value, _s in _given(known, now)]
+            arms = range(len(tests)) if not values or any(
+                value is UNKNOWN for value in values) \
+                else {_arm(tests, value) for value in values}
+            for k in arms:
+                out[k] = out.get(k, 0) | 1 << bit
+        return [(alts[k], some) for k, some in sorted(out.items())]
+
+    def _before(self, var: str, frm: _From) -> int:
+        """The facts of ``var`` as the ways of ``frm`` start."""
+        if frm.outer is None:
+            return 0
+        known = self._vars[var]
+        assert known is not None
+        got = self._ways(var, frm.outer.stops, frm.outer.first, frm.fork,
+                         frm=frm.outer)
+        return known.through(got, self._before(var, frm.outer)) \
+            if frm.outer.outer is not None else got
+
+    def _arms_from(self, frm: _From, n: int) -> frozenset[int] | None:
+        """The arms the chain at ``n`` may take on the ways of ``frm``,
+        by the values its variable has there; None when they are not
+        known, or being worked out."""
+        key = (frm, n)
+        if key in self._sure:
+            return self._sure[key]
+        if key in self._draft:
+            self._cuts += 1
+            return self._draft[key]
+        var, tests = self._conds[n]
+        if (frm, var) in self._open or len(self._open) >= DEEP_MAX:
+            self._cuts += 1
+            return None
+        known = self._vars[var] if var in self._vars else self._sets_of(
+            var, conditions.sets_of(var, self._assigned))
+        if known is None or not self._whole(known):
+            self._sure[key] = None
+            return None
+        cuts = self._cuts
+        facts = known.through(
+            self._ways(var, frm.stops, frm.first, n, frm=frm),
+            self._before(var, frm))
+        values = [value for value, _s in _given(known, facts)]
+        got = None if not values or any(v is UNKNOWN for v in values) \
+            else frozenset(_arm(tests, value) for value in values)
+        if self._cuts != cuts:
+            self._draft[key] = got
+        else:
+            self._sure[key] = got
+        return got
+
+    def _choice(self, outer: _From, fork: int, first: int,
+                stops: frozenset[int]) -> _From:
+        """The ways from the choice ``first`` of the menu ``fork``, which
+        the ways of ``outer`` come to."""
+        return self._froms.setdefault(
+            (outer, fork, first, stops), _From(first, stops, fork, outer))
+
+    def _more(self, ask: Callable[[], Any], of: str, var: str) -> Any:
+        """``ask`` with the steps of ASK_STEPS_MAX, while those of
+        MORE_STEPS_MAX last (``of`` the ties or the tests); None when they
+        do not do, or did not for GIVEN_UP tests of ``var`` before."""
+        if self._too_large.get((of, var), 0) >= GIVEN_UP:
+            return None
+        most = min(ASK_STEPS_MAX, self._more_left[of])
+        left, self._left = self._left, most
+        try:
+            return ask()
+        except _TooLarge:
+            self._too_large[of, var] = self._too_large.get((of, var), 0) + 1
+            return None
+        finally:
+            self._more_left[of] -= most - max(self._left, 0)
+            self._left = left
+            self._draft.clear()
+            self._open.clear()
 
     def _always(self, fork: int, at: int) -> bool:
         """Whether every way from the start to ``at`` passes ``fork``."""
@@ -620,7 +982,17 @@ class Ties:
         if var in self._vars:
             return self._vars[var]
         self._vars[var] = None
+        try:
+            self._vars[var] = self._read_var(var, sets)
+        except _TooLarge:
+            del self._vars[var]
+            raise
+        return self._vars[var]
+
+    def _read_var(self, var: str, sets: list[Assignment]) -> _Sets | None:
         out = _Sets(gives=[(UNKNOWN, None), (UNKNOWN, None)])
+        item = conditions.is_item(var)
+        lost: list[int] = []
         starts = [a for a in sets if a.op in ("default", "define")]
         if len(starts) > 1:
             return None
@@ -632,33 +1004,78 @@ class Ties:
             if a.op in ("default", "define"):
                 continue
             strong = self._sources.get(a.source, [])
-            weak = [n for n, source in self._loose.get(var, ())
-                    if source == a.source]
+            weak = self._block_at(a.source) if item else [
+                n for n, source in self._loose.get(var, ())
+                if source == a.source]
             if not strong and not weak:
                 if (var, a.source) in self._replayed:
                     continue
                 at = self._labels.get(a.scope or "")
                 if at is None or self._story[at] or self._any_time[at]:
                     return None
+                out.left_out.append(self._left_by(a))
                 continue
             nodes = [n for n in strong + weak
                      if self._story[n] or self._any_time[n]]
             if any(self._any_time[n] for n in nodes):
                 return None
             if not nodes:
+                out.left_out.append(self._left_by(a))
                 continue
-            value = a.literal()
+            value, by = a.literal(), conditions.raised(a)
+            if item and (weak or value is UNKNOWN and by is None
+                         or any(n in out.at or n in out.adds
+                                for n in nodes)):
+                # The dictionary changed as a whole, or handed on.
+                lost += nodes
+                continue
+            if by is not None:
+                out.adds.update((n, by) for n in nodes)
+                continue
             if value is UNKNOWN:
                 return None
             bit = 1 << len(out.gives)
             out.gives.append((value, a.source))
             for n in nodes:
                 out.at[n] = (bit, n not in strong)
-        ends = [*out.at, *self._tests.get(var, ())]
+        if out.adds and out.at.keys() & out.adds.keys():
+            return None   # two of its lines on one: their order is not read
+        ends = [*out.at, *out.adds, *self._tests.get(var, ())]
         out.inside = self._leading_to(ends, False)
         out.leading = self._leading_to(self._tests.get(var, ()), True)
-        self._vars[var] = out
+        if lost:
+            out.lost = self._after(lost)
         return out
+
+    def _left_by(self, a: Assignment) -> Any:
+        """The value a line no way of the story comes to sets; NEVER for
+        one a gallery replays."""
+        return NEVER if (a.scope or "") in self._gallery else a.literal()
+
+    def _block_at(self, source: str) -> list[int]:
+        """The block of Python in the story's flow the line is in."""
+        rel, _sep, line = source.rpartition(":")
+        return [n for first, last, n in self._blocks.get(rel, ())
+                if first <= int(line) <= last]
+
+    def _after(self, nodes: list[int]) -> bytearray:
+        """The nodes a way comes to past one of ``nodes``, into calls and
+        back out of the one it is in."""
+        seen = bytearray(len(self._succ))
+        todo = [m for n in nodes for m in self._succ[n]]
+        spent = 0
+        while todo:
+            n = todo.pop()
+            if seen[n]:
+                continue
+            seen[n] = 1
+            spent += 1
+            todo += self._succ[n]
+            todo += self._callees.get(n, ())
+            if self._is_return[n]:
+                todo += [call + 1 for call in self._back_to(n)]
+        self._spend(spent)
+        return seen
 
     def _holders(self, nodes: Iterable[int]) -> list[int]:
         """The menus one choice of which holds one of ``nodes`` (every way
@@ -703,13 +1120,20 @@ class Ties:
 
     # -- a tie -------------------------------------------------------------
 
+    def _at(self, record: Any) -> int | None:
+        """The chain ``record``'s node, when the story comes to it and
+        nothing else may."""
+        at = self._menu_at.get(id(record))
+        return None if at is None or not self._story[at] \
+            or self._any_time[at] else at
+
     def reads_default(self, record: Any, var: str, sets: list[Assignment]
                       ) -> bool:
         """Whether every way to the chain ``record`` comes there before
         any line sets ``var``, which has a `default`, and a choice sets it
         elsewhere."""
-        at = self._menu_at.get(id(record))
-        if at is None or not self._story[at] or self._any_time[at]:
+        at = self._at(record)
+        if at is None or not _plain(var, sets):
             return False
         try:
             known = self._sets_of(var, sets)
@@ -719,6 +1143,31 @@ class Ties:
         except _TooLarge:
             return False
 
+    def arms(self, record: Any, var: str, sets: list[Assignment],
+             arm_of: Callable[[Any], int]) -> set[int] | None:
+        """The arms of the chain ``record`` that a value ``var`` may have
+        there takes, each `if` on the way taking only the arms the values
+        allow; None when they are not known."""
+        at = self._at(record)
+        if at is None:
+            return None
+
+        def ask() -> set[int] | None:
+            known = self._sets_of(var, sets)
+            if known is None or not self._by_values(var, sets, known):
+                return None
+            values = [value for value, _s in _given(known, self._ways(
+                var, frozenset(), None, at, frm=self._start))]
+            left_out = [v for v in known.left_out if v is not NEVER]
+            if not values or any(v is UNKNOWN for v in values + left_out):
+                return None
+            taken = {arm_of(value) for value in values}
+            # A line on no way the converter finds that would take
+            # another arm: it may have missed a way.
+            return taken if taken.issuperset(map(arm_of, left_out)) else None
+
+        return self._more(ask, "tests", var)
+
     def tie(self, record: Any, var: str, sets: list[Assignment],
             arm_of: Callable[[Any], int]
             ) -> tuple[ChoiceTree, dict[str, Any] | None] | None:
@@ -726,19 +1175,47 @@ class Ties:
         conditions._followed gives it: its ChoiceTree and where the value
         the choices that set nothing keep came from; None when none is
         proven."""
-        at = self._menu_at.get(id(record))
-        if at is None or not self._story[at] or self._any_time[at]:
+        at = self._at(record)
+        if at is None:
             return None
-        try:
-            return self._tie(at, var, sets, arm_of)
-        except _TooLarge:
-            return None
+        got = None
+        if _plain(var, sets):
+            try:
+                got = self._tie(at, var, sets, arm_of)
+            except _TooLarge:
+                pass
+
+        def ask() -> tuple[ChoiceTree, dict[str, Any] | None] | None:
+            known = self._sets_of(var, sets)
+            return None if known is None \
+                or not self._by_values(var, sets, known) \
+                else self._tie(at, var, sets, arm_of, self._start)
+
+        return got or self._more(ask, "ties", var)
+
+    def _by_values(self, var: str, sets: list[Assignment], known: _Sets
+                   ) -> bool:
+        """Whether what the values allow is asked of ``var``: a counter, a
+        dictionary's part, or a variable an arm of an `if` sets."""
+        return self._whole(known) and (
+            not _plain(var, sets) or bool(self._parting(var, known)))
+
+    def _whole(self, known: _Sets) -> bool:
+        """Whether the ways say what a variable may be though the story
+        comes to some of its lines on none of them: a scene never called,
+        but not one that raises it, nor one before the `--label` the story
+        starts at."""
+        left = [v for v in known.left_out if v is not NEVER]
+        return not left or not (
+            self._sliced or known.adds or UNKNOWN in left)
 
     def _tie(self, at: int, var: str, sets: list[Assignment],
-             arm_of: Callable[[Any], int]
+             arm_of: Callable[[Any], int], start: _From | None = None,
              ) -> tuple[ChoiceTree, dict[str, Any] | None] | None:
+        """``start``: each `if` on the ways takes only the arms the values
+        allow (docs/plan.md Phase 69 item 5b); None, any."""
         known = self._sets_of(var, sets)
-        if known is None or not known.at:
+        if known is None or not known.at and not known.adds:
             return None
 
         def arms(facts: int) -> set[int] | None:
@@ -748,19 +1225,21 @@ class Ties:
             return None if any(value is UNKNOWN for value in values) \
                 else {arm_of(value) for value in values}
 
-        facts = self._ways(var, frozenset(), None, at)
+        facts = self._ways(var, frozenset(), None, at, frm=start)
         if not facts:
             return None
         taken = arms(facts)
         if taken is None or len(taken) < 2:
             return None
-        for fork in self._holders(n for n, (bit, _w) in known.at.items()
-                                  if bit & facts):
+        setting = [n for n, (bit, _w) in known.at.items() if bit & facts]
+        for fork in self._holders(setting) if start is None \
+                else self._deciding(var, [*setting, *known.adds]):
             if fork == at or not self._always(fork, at):
                 continue
-            before = self._ways(var, frozenset(), None, fork)
-            ways = self._choices(fork, at, var, frozenset({fork}), _BEFORE,
-                                 lambda got: arms(_through(got, before)))
+            before = self._ways(var, frozenset(), None, fork, frm=start)
+            ways = self._choices(
+                fork, at, var, frozenset({fork}), _BEFORE,
+                lambda got: arms(known.through(got, before)), start)
             if ways is None:
                 continue
             leaves = list(_leaves(ways))
@@ -770,6 +1249,81 @@ class Ties:
             return (self._tree(fork, ways, known, before),
                     _start(known, leaves, before))
         return None
+
+    def _deciding(self, var: str, nodes: list[int]) -> list[int]:
+        """The menus that may decide which of ``nodes`` the story passes:
+        those _holders gives, then those of the lines that set what the
+        `if` chains holding them test, and so on."""
+        out = self._holders(nodes)
+        read, todo = {var}, list(nodes)
+        while todo and len(out) < TRIED_MAX:
+            more: list[int] = []
+            for n in todo:
+                for fork in self._holders_of(n):
+                    test = self._conds.get(fork, (var,))[0]
+                    if test in read:
+                        continue
+                    read.add(test)
+                    known = self._sets_of(test, conditions.sets_of(
+                        test, self._assigned))
+                    if known is not None:
+                        more += [*known.at, *known.adds]
+            out += [fork for fork in self._holders(more) if fork not in out]
+            todo = more
+        return out[:TRIED_MAX]
+
+    def asked(self, record: Any, var: str, sets: list[Assignment],
+              arm_of: Callable[[Any], int]) -> tuple[Any, list[Any]] | None:
+        """The chain the reader is asked at whose arms decide the chain
+        ``record``'s, one of them holding a line that sets ``var``
+        (docs/plan.md Phase 69 item 5b): its record, and for each of its
+        routes the value it leaves (NEVER: no way leads on from it). None
+        when none is proven."""
+        at = self._at(record)
+
+        def ask() -> tuple[Any, list[Any]] | None:
+            known = self._sets_of(var, sets)
+            if known is None or not self._whole(known):
+                return None
+            for fork in dict.fromkeys(
+                    fork for n in (*known.at, *known.adds)
+                    for fork in self._holders_of(n)):
+                holder = self._record_at.get(fork)
+                if fork == at or fork not in self._arm_ids \
+                        or holder.condition.kind not in ("ranges", "words") \
+                        or holder.skip_reason is not None \
+                        or self._ways(var, frozenset({fork}), None, at,
+                                      frm=self._past(fork)):
+                    continue
+                values = [self._leaves_as(fork, k, at, var, known, arm_of)
+                          for k, arm in enumerate(self._arm_ids[fork])
+                          if arm in holder.condition.kept]
+                if UNKNOWN not in values and len(
+                        {arm_of(v) for v in values if v is not NEVER}) > 1:
+                    return holder, values
+            return None
+
+        return None if at is None else self._more(ask, "tests", var)
+
+    def _past(self, fork: int) -> _From:
+        """The ways from the story's start that do not pass ``fork``."""
+        return self._froms.setdefault(
+            (None, fork), _From(None, frozenset({fork})))
+
+    def _leaves_as(self, fork: int, k: int, at: int, var: str, known: _Sets,
+                   arm_of: Callable[[Any], int]) -> Any:
+        """A value the arm ``k`` of the chain at ``fork`` leaves for the
+        test at ``at``: UNKNOWN when they take more than one arm there,
+        NEVER when no way leads on to it."""
+        alt, stops = self._alts[fork][k], frozenset({fork})
+        frm = self._choice(self._start, fork, alt, stops)
+        facts = self._ways(var, stops, alt, at, frm=frm)
+        if not facts:
+            return NEVER
+        values = [value for value, _s in _given(
+            known, known.through(facts, self._before(var, frm)))]
+        return values[0] if values and UNKNOWN not in values and len(
+            {arm_of(v) for v in values}) == 1 else UNKNOWN
 
     def check(self, record: Any, var: str, sets: list[Assignment],
               tree: ChoiceTree) -> tuple[str, set[int], str]:
@@ -782,54 +1336,69 @@ class Ties:
         return self._checks.check(record, var, sets, tree)
 
     def _choices(self, fork: int, at: int, var: str, stops: frozenset[int],
-                 before: int, arms: Callable[[int], set[int] | None]
-                 ) -> list[_Way] | None:
+                 before: int, arms: Callable[[int], set[int] | None],
+                 outer: _From | None = None) -> list[_Way] | None:
         """What each choice of the menu at ``fork`` leaves for the test at
         ``at``: its facts, or those of the choices of one menu every way
         on from it passes; None when a choice leaves more than one arm.
         ``before`` the facts at the menu; ``stops`` this menu and those it
-        is inside."""
+        is inside; ``outer`` the ways that come to it, when each `if`
+        takes only the arms the values allow."""
+        known = self._vars[var]
+        assert known is not None
         out: list[_Way] = []
-        for k, alt in enumerate(self._alts[fork]):
-            got = self._ways(var, stops, alt, at)
+        for alt in self._alts[fork]:
+            def ways(want: int, more: frozenset[int] = frozenset(),
+                     sets: bool = True) -> int:
+                return self._ways(
+                    var, stops | more, alt, want, sets,
+                    None if outer is None
+                    else self._choice(outer, fork, alt, stops | more))
+
+            got = ways(at)
             if not got:
                 out.append(_Way(0))
                 continue
-            facts = _through(got, before)
+            facts = known.through(got, before)
             taken = arms(facts)
             if taken is None:
                 return None
             if len(taken) == 1:
                 out.append(_Way(facts))
                 continue
-            known = self._vars[var]
-            assert known is not None
-            for inner in self._holders(n for n, (bit, _w) in known.at.items()
-                                       if bit & got):
+            setting = [n for n, (bit, _w) in known.at.items() if bit & got]
+            for inner in self._holders(setting) if outer is None \
+                    else self._deciding(var, [*setting, *known.adds]):
                 if inner in stops \
-                        or not self._only_from(inner, fork, k, stops, var) \
-                        or self._ways(var, stops | {inner}, alt, at, False):
+                        or not self._only_from(inner, fork, alt, stops, var,
+                                               outer) \
+                        or ways(at, frozenset({inner}), False):
                     continue
-                there = self._ways(var, stops, alt, inner)
-                ways = self._choices(inner, at, var, stops | {inner},
-                                     _through(there, before), arms)
-                if ways is not None:
-                    out.append(_Way(0, inner=(inner, ways)))
+                there = ways(inner)
+                inside = self._choices(
+                    inner, at, var, stops | {inner},
+                    known.through(there, before), arms,
+                    None if outer is None
+                    else self._choice(outer, fork, alt, stops))
+                if inside is not None:
+                    out.append(_Way(0, inner=(inner, inside)))
                     break
             else:
                 return None
         return out
 
-    def _only_from(self, inner: int, fork: int, k: int,
-                   stops: frozenset[int], var: str) -> bool:
-        """Whether the story comes to the menu ``inner`` after choice ``k``
-        of ``fork`` alone."""
-        return self._always(fork, inner) \
-            and not any(self._ways(var, stops, alt, inner)
-                        for j, alt in enumerate(self._alts[fork]) if j != k)
+    def _only_from(self, inner: int, fork: int, alt: int,
+                   stops: frozenset[int], var: str, outer: _From | None
+                   ) -> bool:
+        """Whether the story comes to the menu ``inner`` after the choice
+        ``alt`` of ``fork`` alone."""
+        return self._always(fork, inner) and not any(
+            self._ways(var, stops, other, inner, frm=None if outer is None
+                       else self._choice(outer, fork, other, stops))
+            for other in self._alts[fork] if other != alt)
 
     def _value(self, known: _Sets, facts: int, before: int) -> Any:
-        return _given(known, _through(facts, before))[0][0]
+        return _given(known, known.through(facts, before))[0][0]
 
     def _tree(self, fork: int, ways: list[_Way], known: _Sets, before: int
               ) -> ChoiceTree:
@@ -843,15 +1412,29 @@ class Ties:
         return ChoiceTree(self._record_at[fork], values, nested)
 
 
-def _through(gives: int, brought: int) -> int:
-    """The facts past a stretch that gives ``gives``, come to with
-    ``brought``: _BEFORE stands for what was brought."""
-    return gives & ~_BEFORE | brought if gives & _BEFORE else gives
+def _plain(var: str, sets: list[Assignment]) -> bool:
+    """Whether a variable is no counter and no part of a dictionary, which
+    was read before docs/plan.md Phase 69 item 5b."""
+    return not conditions.is_item(var) \
+        and all(conditions.raised(a) is None for a in sets)
+
+
+def _bits(facts: int) -> Iterable[int]:
+    while facts:
+        low = facts & -facts
+        yield low.bit_length() - 1
+        facts ^= low
+
+
+def _arm(tests: list[Any], value: Any) -> int:
+    """The arm a value takes: the first whose test holds."""
+    return next((k for k, test in enumerate(tests)
+                 if test is None or test.holds(value)), len(tests) - 1)
 
 
 def _given(known: _Sets, facts: int) -> list[tuple[Any, str | None]]:
     """The (value, source) of each bit of ``facts``."""
-    return [one for k, one in enumerate(known.gives) if facts >> k & 1]
+    return [known.gives[k] for k in _bits(facts)]
 
 
 def _leaves(ways: list[_Way]) -> Iterable[_Way]:
@@ -873,8 +1456,8 @@ def _start(known: _Sets, leaves: list[_Way], before: int
     given = _given(known, before)
     resets = [source for _v, source in given[1 if before & _START else 0:]]
     first = given[0][0]
-    if not resets or any(type(v) is not type(first) or v != first
-                         for v, _s in given):
+    if not resets or None in resets or any(
+            type(v) is not type(first) or v != first for v, _s in given):
         return None
     return {"value": first, "resets": resets,
             "default": known.gives[1][1] if before & _START else None}

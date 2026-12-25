@@ -15335,9 +15335,41 @@ truthful: an unchecked box means nothing was accepted.
       for item 17 to weigh: a test could ask "was that choice ever made"
       where a menu opens again (45 questions in one game); games whose
       story the ways cannot follow from its start.
-- [ ] Values set by a test's own arms, counters and dictionaries (item
-      5b).
+- [x] Values set by a test's own arms, counters and dictionaries (item
+      5b). The ways of the story now carry counters and the parts of a
+      dictionary written out, and an `if` whose arms set the variable
+      takes only the arms the values allow; a test may follow a chain the
+      reader is asked at; a test with one arm on every way is read in
+      line, and an answer the game can never give is not offered.
+      Counts over the same 74 games, item 5d's build and now: ties 3,614
+      and 3,801, questions about the past 19,202 and 18,993, `if chain not
+      converted` 8,374 and 8,301, arms never taken 1,409 and 1,522; 2,430
+      and 2,579 s in all, five games over half as long again (at most 43
+      s). Three games ask more (269 to 290 the most), as chains that were
+      read in a row are now decisions. Decisions taken: a plain flag every
+      way sets alike still asked (item 5e takes it up); a counter raised
+      by a line the story is not seen to come to asks, as does a value set
+      before the `--label` a conversion starts at; a change of a
+      dictionary in Python, a function or a screen makes all its parts
+      unknown; a test of such a part is a question the reader picks at,
+      no more "not converted"; step limits, past which a test asks.
+      Eleven test files' stories used a counter of one known value for "a
+      test that asks" and now raise it by a roll or a loop; in
+      `test_simulation_entries.py` two scenes no value reaches are no
+      longer shown, and two tests of `test_chain_forms.py` now follow.
+      Tests: 49 new, 39 fail with the change backed out, 10 are near
+      misses. Subagent: 2,000 random invented stories played by an
+      interpreter of its own, about 429,000 readings, none wrong, a
+      planted fault caught; 17 of 18 fixture projects byte for byte as
+      before, the other's ledger lists an arm never taken; `run_pytest.py
+      --half rest` 4,262 passed; the converter's browser files pass but
+      for one test. Orchestrator: twelve files 297 passed and that one
+      failed; the change read; diff scanned, nothing met. The failing
+      test, `test_shared_tails.py`'s chain after a shared tail, failed
+      before this item too: its `if calm:` is now read in line, so the
+      note it looks for is not written. Mended in item 5c. Leads: item 5e.
 - [ ] A chain with every case covered (item 5c).
+- [ ] A question answered once (item 5e).
 - [ ] A test straight after its menu (item 6).
 - [ ] No fork is read in a row for want of a reason (item 7).
 - [ ] Scenes reached from several depths (item 8).

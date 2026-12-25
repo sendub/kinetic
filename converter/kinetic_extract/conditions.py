@@ -30,7 +30,9 @@ kind of decision each chain becomes and words its routes:
   needed as the second route. A value set anywhere else, in a scene a
   choice jumps to or calls, ties the chain to the menu that decides it on
   every way of the story (docs/plan.md Phase 69 item 5;
-  kinetic_extract.choice_values).
+  kinetic_extract.choice_values), as does one an arm of another chain
+  sets, a counter or a part of a dictionary (item 5b; sets_of), which may
+  also follow a chain the reader is asked at (_follow_asked).
 - **ranges**: a counter (`+=`/`-=`, or whole numbers) tested against
   whole numbers. Each arm's whole numbers (an arm takes what earlier arms
   leave) are said as ranges: "love 3 or more", "love 1 or 2", "love
@@ -62,9 +64,10 @@ reader picks; ``unread`` says why (the ledger's `readerPicks`).
 
 An arm no value takes (every place that sets the variable read; for a
 ``pick``, no call's value) or, for a counter, whose numbers earlier arms
-take is dropped, reported (`if arm never taken`), as is one the variable's
-`default` does not take where the story comes to the test before any
-choice that sets it; a chain left with one arm is read in line. An
+take, or no value its lines give, is dropped, reported (`if arm never
+taken`), as is one no value on a way to the test takes and one the
+variable's `default` does not take where the story comes to the test
+before any choice that sets it; a chain left with one arm is read in line. An
 ordinary decision's absent `else` is a route whose one line is its label
 in parentheses. The prompt
 is "Which fits your story so far?". The words are the `converter.*`
@@ -83,8 +86,9 @@ import ast
 import json
 import operator
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
+from math import gcd
 from pathlib import Path
 from typing import Any, Callable
 
@@ -132,6 +136,9 @@ UNREAD_OPS = {
     "screen": "is set by a screen action",
     "operator": "is changed with another operator than =, += or -=",
     "unpack": "is set by unpacking a tuple",
+    # A dictionary's part (item_name; docs/plan.md Phase 69 item 5b).
+    "item": "may be changed by a change of {value}",
+    "held": "may be changed through what else is given {value}",
 }
 # Run-time state first when a variable has several (read_chain's reason).
 _FIRST_UNREAD = ("parameter", "argument", "loop")
@@ -145,7 +152,9 @@ class Assignment:
     ``parameter`` or a call's keyword ``argument`` (``value`` the label),
     a ``loop`` variable (Python's `for`, a `while` test), ``python`` (a
     Python block or function, `setattr(store, ...)`), a ``screen``
-    action or input value, another ``operator``, ``unpack``."""
+    action or input value, another ``operator``, ``unpack``; of a part
+    of a dictionary (item_name) a change of the dictionary ``value`` that
+    may be of any part (``item``), or a use of it whole (``held``)."""
 
     var: str
     op: str
@@ -263,6 +272,237 @@ def by_variable(assignments: list[Assignment]
 
 def _whole(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
+
+
+def raised(a: Assignment) -> int | None:
+    """The whole number a counter's line adds (`x += 1`, `x -= 2`), else
+    None."""
+    if a.op not in ("+=", "-="):
+        return None
+    by = _literal_of(a.value.strip())
+    if not _whole(by):
+        return None
+    return by if a.op == "+=" else -by
+
+
+def _as_raise(value: ast.AST, own: Callable[[ast.AST], bool]
+              ) -> tuple[str, str] | None:
+    """`x + 1`, `1 + x` or `x - 1`, ``own`` saying which node is `x`, as
+    the operator and value of `x += 1` or `x -= 1`; None for another."""
+    if not isinstance(value, ast.BinOp) \
+            or not isinstance(value.op, (ast.Add, ast.Sub)):
+        return None
+    plus = isinstance(value.op, ast.Add)
+    x, by = value.left, value.right
+    if plus and not own(x):
+        x, by = by, x
+    number = literal_node(by)
+    if not own(x) or not _whole(number):
+        return None
+    return "+=" if plus else "-=", repr(number)
+
+
+# --------------------------------------------------------------------------
+# A dictionary's parts as variables (docs/plan.md Phase 69 item 5b)
+# --------------------------------------------------------------------------
+
+# The key the assignment scan files the uses of a dictionary whole under
+# (`$ save(flags)`, `$ old = flags`; kinetic_extract.parser): its name and
+# this.
+HELD = "{}"
+_NO_GET: Any = object()
+
+
+@lru_cache(maxsize=None)
+def _dict_of(text: str) -> dict[Any, str] | None:
+    """The parts of a dictionary written out with literal keys (`{"met":
+    False}`), each value as Python; None for anything else."""
+    try:
+        node = ast.parse(text.strip(), mode="eval").body
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+    if not isinstance(node, ast.Dict):
+        return None
+    out: dict[Any, str] = {}
+    for key, value in zip(node.keys, node.values):
+        got = literal_node(key)
+        if got is UNKNOWN:
+            return None
+        out[got] = ast.unparse(value)
+    return out
+
+
+def dict_names(variables: dict[str, list[Assignment]]) -> set[str]:
+    """The variables whose one `default` or `define` is a dictionary
+    written out."""
+    return {var for var in variables if is_dict(var, variables)}
+
+
+def is_dict(var: str, variables: dict[str, list[Assignment]]) -> bool:
+    return _dict_start(var, variables) is not None
+
+
+def _dict_start(var: str, variables: dict[str, list[Assignment]]
+                ) -> dict[Any, str] | None:
+    starts = [a for a in variables.get(var, [])
+              if a.op in ("default", "define")]
+    return _dict_of(starts[0].value) if len(starts) == 1 else None
+
+
+def _item_parts(node: ast.AST) -> tuple[str, Any, Any] | None:
+    """`flags["met"]` or `flags.get("met", False)` as (the dictionary, the
+    literal key, what `get` gives without it, _NO_GET for a subscript)."""
+    if isinstance(node, ast.Subscript):
+        holder, key, other = node.value, literal_node(node.slice), _NO_GET
+    elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
+            and node.func.attr == "get" and len(node.args) in (1, 2) \
+            and not node.keywords:
+        holder, key = node.func.value, literal_node(node.args[0])
+        other = literal_node(node.args[1]) if len(node.args) == 2 else None
+    else:
+        return None
+    if key is UNKNOWN or other is UNKNOWN \
+            or not isinstance(holder, (ast.Name, ast.Attribute)):
+        return None
+    name = _variable(holder)[0]
+    return None if name is None or name == "_return" else (name, key, other)
+
+
+def item_name(node: ast.AST, variables: dict[str, list[Assignment]]
+              ) -> str | None:
+    """The variable a part of a dictionary is read as: `flags['met']` for
+    `flags["met"]` with a literal key, and for `flags.get("met", x)` when
+    every dictionary the script writes out for `flags` has the key, else
+    `flags.get('met', x)`. None when it is no such part, or the `default`
+    of `flags` is no dictionary written out."""
+    parts = _item_parts(node)
+    if parts is None:
+        return None
+    base, key, other = parts
+    if _dict_start(base, variables) is None:
+        return None
+    if other is not _NO_GET and any(
+            key not in made for a in variables[base]
+            if (made := _dict_of(a.value)) is not None):
+        return f"{base}.get({key!r}, {other!r})"
+    return f"{base}[{key!r}]"
+
+
+def is_item(var: str) -> bool:
+    """Whether ``var`` names a dictionary's part (item_name)."""
+    return var.endswith(("]", ")")) and not var.endswith(ITEMS)
+
+
+def sets_of(var: str, variables: dict[str, list[Assignment]]
+            ) -> list[Assignment]:
+    """Every place that sets ``var``: the scan's, `x = x + 1` read as `x
+    += 1`; for a dictionary's part (item_name), what each line that sets
+    the dictionary or a part of it sets that part to."""
+    if is_item(var):
+        return _item_sets(var, variables)
+    sets = variables.get(var, [])
+    out = []
+    for a in sets:
+        if a.op == "=" and var in a.value:
+            try:
+                node = ast.parse(a.value.strip(), mode="eval").body
+            except (SyntaxError, ValueError, RecursionError, MemoryError):
+                node = None
+            got = None if node is None else _as_raise(
+                node, lambda n: isinstance(n, (ast.Name, ast.Attribute))
+                and _variable(n)[0] == var)
+            if got is not None:
+                a = replace(a, op=got[0], value=got[1])
+        out.append(a)
+    return out
+
+
+def _item_sets(var: str, variables: dict[str, list[Assignment]]
+               ) -> list[Assignment]:
+    parts = _item_parts(ast.parse(var, mode="eval").body)
+    assert parts is not None, var
+    base, key, other = parts
+
+    def own(node: ast.AST) -> bool:
+        """Whether ``node`` reads this part, a key missing read alike."""
+        got = _item_parts(node)
+        return got is not None and got[:2] == (base, key) and (
+            other is _NO_GET or got[2] is _NO_GET
+            or (type(got[2]) is type(other) and got[2] == other))
+
+    out: list[Assignment] = []
+
+    def add(a: Assignment, op: str, value: str) -> None:
+        out.append(Assignment(var, op, value, a.source, a.scope))
+
+    def change(a: Assignment, value: ast.AST) -> None:
+        got = _as_raise(value, own)
+        add(a, *(got or ("=", ast.unparse(value))))
+
+    for a in variables.get(base, []):
+        made = _dict_of(a.value) if a.op in ("default", "define", "=") \
+            else None
+        if made is None:
+            add(a, a.op if a.op in UNREAD_OPS else "item",
+                a.value if a.op in UNREAD_OPS else base)
+        elif key in made:
+            add(a, a.op, made[key])
+        elif other is not _NO_GET:
+            add(a, a.op, repr(other))
+        elif a.op == "=":
+            add(a, "item", base)
+    for a in variables.get(base + ITEMS, []):
+        if a.op == "screen":
+            add(a, "screen", "")
+            continue
+        for change_of in _item_changes(a.value):
+            if change_of is None:
+                add(a, "item", base)
+            elif change_of[0] == key:
+                _key, op, node = change_of
+                if op == "=":
+                    change(a, node)
+                else:
+                    add(a, op, ast.unparse(node))
+    for a in variables.get(base + HELD, []):
+        add(a, "held", base)
+    return out
+
+
+@lru_cache(maxsize=None)
+def _item_changes(text: str) -> list[tuple[Any, str, Any] | None]:
+    """The parts a line that changes a dictionary in place sets, each
+    (literal key, `=`, `+=` or `-=`, the value); None for one it may set
+    any way: by a key that is no literal, a part of a part, a method other
+    than `update` with its keys written out."""
+    try:
+        (stmt,) = ast.parse(text.strip()).body
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return [None]
+    target: ast.AST | None = None
+    op, value = "=", None
+    if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1:
+        target, value = stmt.targets[0], stmt.value
+    elif isinstance(stmt, ast.AugAssign) \
+            and isinstance(stmt.op, (ast.Add, ast.Sub)):
+        target, value = stmt.target, stmt.value
+        op = "+=" if isinstance(stmt.op, ast.Add) else "-="
+    if isinstance(target, ast.Subscript) and value is not None \
+            and isinstance(target.value, (ast.Name, ast.Attribute)):
+        key = literal_node(target.slice)
+        return [None if key is UNKNOWN else (key, op, value)]
+    call = stmt.value if isinstance(stmt, ast.Expr) else None
+    if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) \
+            and call.func.attr == "update" and len(call.args) <= 1 \
+            and isinstance(call.func.value, (ast.Name, ast.Attribute)) \
+            and all(isinstance(a, ast.Dict) for a in call.args):
+        pairs = [(literal_node(k), v) for a in call.args
+                 for k, v in zip(a.keys, a.values)]
+        pairs += [(UNKNOWN if k.arg is None else k.arg, k.value)
+                  for k in call.keywords]
+        if all(key is not UNKNOWN for key, _v in pairs):
+            return [(key, "=", v) for key, v in dict(pairs).items()]
+    return [None]
 
 
 # --------------------------------------------------------------------------
@@ -448,9 +688,16 @@ def _literals(node: ast.AST, many: bool) -> tuple[Any, ...] | None:
     return (value,) if _plain(value) else None
 
 
-def read_test(text: str) -> tuple[Test | None, str | None]:
+def read_test(text: str,
+              variables: dict[str, list[Assignment]] | None = None,
+              ) -> tuple[Test | None, str | None]:
     """(the test, None) for an arm's condition text, or (None, why the
-    converter does not read it)."""
+    converter does not read it). With ``variables`` a part of a dictionary
+    among them is a variable of its own (item_name)."""
+    def subject(node: ast.AST) -> tuple[str | None, str | None]:
+        item = None if variables is None else item_name(node, variables)
+        return (item, None) if item is not None else _variable(node)
+
     try:
         node = ast.parse(text.strip(), mode="eval").body
     except (SyntaxError, ValueError):
@@ -468,11 +715,11 @@ def read_test(text: str) -> tuple[Test | None, str | None]:
         left, right = node.left, node.comparators[0]
         if op is None:
             return None, "not a test the converter reads"
-        name, why = _variable(left)
+        name, why = subject(left)
         if name is None and op in _FLIPPED and not isinstance(
                 left, (ast.Name, ast.Attribute, ast.Call)):
             # `3 <= love`: the variable on the right.
-            name, why = _variable(right)
+            name, why = subject(right)
             left, right, op = right, left, _FLIPPED[op]
             if name is None:
                 return None, why
@@ -487,7 +734,7 @@ def read_test(text: str) -> tuple[Test | None, str | None]:
             return None, f"tests {name} with `is` against a value"
         test = Test(name, op, values)
     else:
-        name, why = _variable(node)
+        name, why = subject(node)
         if name is None:
             return None, why
         test = Test(name)
@@ -924,6 +1171,13 @@ class ChainCondition:
     tie_check: str | None = None
     not_checked: str | None = None
     open_arm: int | None = None
+    # Which of the arms written are left once those no value takes are
+    # dropped (prepare), and why an arm is, when not as its kind says
+    # (never_taken); what the chain is when the `if` chain it follows
+    # (docs/plan.md Phase 69 item 5b) became no decision.
+    kept: list[int] | None = None
+    no_value: dict[int, str] = field(default_factory=dict)
+    else_kind: str | None = None
     # The languages (base and language files) whose words for this
     # decision fell back to English for a phrase.
     english_for: set[str] = field(default_factory=set)
@@ -999,7 +1253,7 @@ def read_chain(conditions: list[str | None],
         if text is None:
             tests.append(None)
             continue
-        test, why = read_test(text)
+        test, why = read_test(text, variables)
         if test is None:
             return named_chain(conditions, variables) or why \
                 or "not a test the converter reads"
@@ -1010,7 +1264,7 @@ def read_chain(conditions: list[str | None],
             f"reads more than one variable ({', '.join(names)}): not "
             "a condition on one variable")
     var = names[0]
-    sets = variables.get(var, [])
+    sets = sets_of(var, variables)
     reason = unread_reason(var, sets)
     if not sets and reason is None:
         return f"{var} is not set by the script ($, default or define)"
@@ -1058,7 +1312,7 @@ def named_chain(conditions: list[str | None],
         # to the story (item 9k: one variable alone is still read as the
         # reader picks). An object whose attribute the test reads, or a
         # collection it looks in, may be made any way.
-        sets = variables.get(var, [])
+        sets = sets_of(var, variables) if plain else variables.get(var, [])
         why = (_items_unread(var[:-len(ITEMS)], variables)
                if var.endswith(ITEMS)
                else unread_reason(var, [a for a in sets
@@ -1073,7 +1327,7 @@ def named_chain(conditions: list[str | None],
     otherwise = (word_test(tested[0], variables, negate=True)[0]
                  if len(tested) == 1 else None)
     unread = next((why for v in reads
-                   if (why := unread_reason(v, variables.get(v, [])))
+                   if (why := unread_reason(v, sets_of(v, variables)))
                    is not None), None)
     return ChainCondition(", ".join(reads), [None] * len(conditions), [],
                           [], False, unread=unread, named=phrases,
@@ -1796,6 +2050,16 @@ def classify(cond: ChainCondition, sets: list[Assignment],
                 # Right after every choice; the ways that miss the menu
                 # are asked, their arm among the routes.
                 followed, (cond.open_arm,) = kept, lost
+        if followed is None and cond.tie_check != "disproved":
+            taken_there = ties().arms(cond.record, var, sets, cond.arm_of)
+            if taken_there is not None:
+                cond.unread = None
+                cond.no_value = {
+                    k: f"no value {var} has on a way to the test takes it"
+                    for k in range(count) if k not in taken_there}
+                if len(taken_there) == 1:
+                    cond.kind, cond.traced = "words", True
+                    return list(cond.no_value)
     if followed is not None:
         tree, cond.start = followed
         taken: list[list[tuple[int, ...]]] = [[] for _ in range(count)]
@@ -1828,6 +2092,7 @@ def classify(cond: ChainCondition, sets: list[Assignment],
         # value takes.
         sets = sets + [Assignment(var, "python", "", "")]
     known = [a.literal() for a in sets]
+    given = _given_numbers(sets) if ties is not None else None
     ranges = [t.whole_numbers() if t is not None else [] for t in cond.tests]
     numeric = all(r is not None for r in ranges) and all(
         v is UNKNOWN or _whole(v) for v in known) and (
@@ -1842,7 +2107,10 @@ def classify(cond: ChainCondition, sets: list[Assignment],
             own = complement(before) if test is None \
                 else minus(ranges[k] or [], before)
             before = union(before, own)
-            if not own:
+            if own and given is not None and k not in cond.no_value \
+                    and not given(own):
+                cond.no_value[k] = f"no value the game gives {var} takes it"
+            if not own or k in cond.no_value:
                 dead.append(k)
             else:
                 cond.phrases[k] = range_phrase(var, own, test is None)
@@ -1858,7 +2126,7 @@ def classify(cond: ChainCondition, sets: list[Assignment],
     dead = []
     for k, test in enumerate(cond.tests):
         arm = taking[k]
-        if not arm:
+        if not arm or k in cond.no_value:
             dead.append(k)
             continue
         if all(a.source in choice_of for a in arm):
@@ -1872,6 +2140,41 @@ def classify(cond: ChainCondition, sets: list[Assignment],
     return dead
 
 
+def _given_numbers(sets: list[Assignment]
+                   ) -> Callable[[Ranges], bool] | None:
+    """Whether some value the game gives a counter lies in the ranges
+    asked: a whole number a line sets, with any of the numbers its lines
+    add to it, each as often as may be; None when a line gives it
+    another."""
+    starts = [a.literal() for a in sets if a.op in ("=", "default",
+                                                    "define")]
+    steps = [raised(a) for a in sets if a.op not in ("=", "default",
+                                                     "define")]
+    if not starts or not all(map(_whole, starts)) or None in steps:
+        return None
+    step = gcd(*steps)
+    up, down = any(s > 0 for s in steps), any(s < 0 for s in steps)
+
+    def given(ranges: Ranges) -> bool:
+        for start in starts:
+            for lo, hi in ranges:
+                low = start if not down and (lo is None or lo < start) \
+                    else lo
+                high = start if not up and (hi is None or hi > start) else hi
+                if low is None or high is None:
+                    if step or low is None and high is None \
+                            or low is None and start <= high \
+                            or high is None and start >= low:
+                        return True
+                elif low <= high and (
+                        low + (start - low) % step <= high if step
+                        else low <= start <= high):
+                    return True
+        return False
+
+    return given
+
+
 def _arm_words(cond: ChainCondition, k: int) -> tuple[Any, ...]:
     """Arm ``k``'s test said by itself, an `else` after one test as that
     test negated, else "Otherwise"."""
@@ -1881,6 +2184,31 @@ def _arm_words(cond: ChainCondition, k: int) -> tuple[Any, ...]:
         test = earlier[0].negated() if len(earlier) == 1 else None
     phrase = words_phrase(cond.variable, test) if test is not None else None
     return phrase or ("otherwise",)
+
+
+def _follow_asked(cond: ChainCondition, sets: list[Assignment], ties: Any
+                  ) -> None:
+    """Have a chain the reader would be asked at follow the chain asked
+    before it whose arms set its variable (docs/plan.md Phase 69 item 5b;
+    choice_values.Ties.asked): its routes keep their words, each with the
+    routes there whose value takes it."""
+    if cond.kind not in ("ranges", "words") or cond.named is not None \
+            or cond.unread or cond.record.skip_reason is not None:
+        return
+    got = ties.asked(cond.record, cond.variable, sets, cond.arm_of)
+    if got is None:
+        return
+    record, values = got
+    when: list[list[tuple[int, ...]]] = [[] for _ in cond.tests]
+    for k, value in enumerate(values):
+        if value is not NEVER:
+            when[cond.arm_of(value)].append((k,))
+    if not all(when):
+        return
+    when[0] += [(k,) for k, value in enumerate(values) if value is NEVER]
+    cond.else_kind, cond.kind, cond.traced = cond.kind, "follows", True
+    cond.follow, cond.when = record, when
+    cond.tree = ChoiceTree(record, values, [None] * len(values))
 
 
 def call_picks(cond: ChainCondition, sets: list[Assignment],
@@ -1961,11 +2289,14 @@ def named(cond: ChainCondition) -> list[int]:
     return []
 
 
-def never_taken(cond: ChainCondition, places: int) -> str:
-    """Why an arm classify found dead never runs: a counter's arm whose
-    numbers the arms before it took, else one no value takes, which
-    read_chain allows only when it read every place that sets the
-    variable (item 9k)."""
+def never_taken(cond: ChainCondition, places: int, k: int) -> str:
+    """Why the arm ``k`` classify found dead never runs: one no value on a
+    way to it or in the game takes (docs/plan.md Phase 69 item 5b), a
+    counter's arm whose numbers the arms before it took, else one no value
+    takes, which read_chain allows only when it read every place that sets
+    the variable (item 9k)."""
+    if k in cond.no_value:
+        return cond.no_value[k]
     if cond.kind == "ranges":
         return "the arms before it take every whole number it tests"
     if cond.kind == "pick":
@@ -2121,7 +2452,7 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
                 cond.prepared = True
                 cond.base, cond.names = base, names
                 every, copied = copies()
-                sets = every.get(cond.variable, [])
+                sets = sets_of(cond.variable, every)
                 if cond.variable in copied and cond.named is None:
                     # A persistent field's copy read as its value (Phase
                     # 68 item 3): what the reader picks is read again.
@@ -2138,12 +2469,14 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
                     dead = classify(
                         cond, sets, choice_of, before, jumped,
                         None if cond.variable in copied else ties)
+                cond.kept = [k for k in range(len(cond.tests))
+                             if k not in dead]
                 for k in reversed(dead):
                     if cond.heads[k]:
                         parsed.reports.append(Report(
                             cond.sources[k], cond.heads[k],
                             "if arm never taken: "
-                            + never_taken(cond, len(sets))
+                            + never_taken(cond, len(sets), k)
                             + "; its lines left out"))
                     _dead_records(flow.bodies[k], parsed,
                                   "inside an if arm never taken")
@@ -2168,6 +2501,10 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
                             f"sets {cond.variable}: its default at "
                             f"{cond.at_default} takes one arm ({head}), "
                             "read in line")
+                    elif cond.no_value and cond.traced:
+                        record.skip_reason = (
+                            f"every value {cond.variable} has on a way to it "
+                            f"takes one arm ({head}), read in line")
                     out += process(flow.bodies[0], parsed)
                     continue
                 if cond.kind == "pick":
@@ -2193,6 +2530,9 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
 
     for _rel, parsed in parses:
         parsed.events[:] = process(parsed.events, parsed)
+    for tested in chains(parses) if made else []:
+        _follow_asked(tested, sets_of(tested.variable, copies()[0]),
+                      made[0])
     for _rel, parsed in parses:
         for record in parsed.menus:
             if getattr(record, "screen", None) is not None \
@@ -2288,7 +2628,7 @@ def choice_phrase(test: str, variables: dict[str, list[Assignment]],
     if read.named is not None:
         # A test named whole (item 9p): "love 3 or more and met is set".
         return read.named[0], None
-    sets = variables.get(read.variable, [])
+    sets = sets_of(read.variable, variables)
     if read.unread:
         sets = sets + [Assignment(read.variable, "python", "", "")]
     read.absent_else = True

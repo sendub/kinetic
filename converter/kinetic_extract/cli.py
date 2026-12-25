@@ -1923,7 +1923,7 @@ def condition_kind(cond: Any, decision: dict[str, Any]) -> str:
     become a decision is worded by those choices, an ordinary one)."""
     if "follows" in decision:
         return "follows"
-    return "ranges" if cond.kind == "ranges" else "words"
+    return "ranges" if "ranges" in (cond.kind, cond.else_kind) else "words"
 
 
 def _condition_note(cond: Any, decision: dict[str, Any]) -> str:
@@ -1954,8 +1954,10 @@ def _condition_note(cond: Any, decision: dict[str, Any]) -> str:
                      "which the player does not track: kept as a words "
                      "decision")
         elif cond.kind == "follows":
-            note += (", as the menu whose choices set it is no decision "
-                     "before it")
+            note += (", as the "
+                     + ("menu whose choices set" if cond.else_kind is None
+                        else "if chain whose arms set")
+                     + " it is no decision before it")
     start = starting_value(cond, decision)
     if start is not None:
         note += ("; the choices there that set nothing start as "

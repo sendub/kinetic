@@ -553,7 +553,9 @@ def test_a_chain_in_the_next_computed_call_candidate(tmp_path: Path
     next candidate, whose chain hangs off a line of its own, not the
     span's last item: the decision continues at that line (item 9o2b;
     before it a pure choice, its span `"ending"`)."""
-    out, manifest, _ledger = extract(tmp_path, next_candidate(POINTS_CHAIN))
+    out, manifest, _ledger = extract(
+        tmp_path, next_candidate(POINTS_CHAIN).replace(
+            LEAD, LEAD + '    $ points = renpy.random.randint(0, 3)\n'))
     assert texts(manifest)[8:] == ["You lose.", "It hurts.", NEXT,
                                    "Strong.", "Weak.", "End."]
     assert spans(manifest) == {"Scene A.": [

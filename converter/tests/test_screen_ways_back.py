@@ -77,6 +77,9 @@ label start:
         "Rest":
             pass
     c "I knock at the door."
+    $ tests = renpy.random.randint(1, 4)
+    $ smart = renpy.random.randint(0, 30)
+    $ score = renpy.random.randint(0, 1)
     if tests == 1:
         o "Sort these papers."
         c "Fine."

@@ -322,6 +322,7 @@ def test_a_story_variable_set_by_literals_still_converts(
 
 def test_a_counters_arm_earlier_arms_cover_says_so(tmp_path: Path) -> None:
     script = ('default love = 0\n' + LEAD + (
+        '    $ love += renpy.random.randint(0, 3)\n'
         '    menu:\n'
         '        "Smile":\n'
         '            $ love += 1\n'

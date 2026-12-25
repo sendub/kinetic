@@ -252,7 +252,9 @@ def test_a_menu_in_a_linear_chains_last_arm_takes_the_enclosing_join(
     there, at the called menu's `continueAt` (at edee726 a pure choice,
     held with nowhere to go)."""
     out, manifest, ledger = extract(tmp_path, (
-        'default x = 1\n' + LEAD + '    call visit\n    "After."\n'
+        'default x = 1\n' + LEAD
+        + '    $ x = renpy.random.randint(1, 3)\n'
+        '    call visit\n    "After."\n'
         '    return\n'
         'label visit:\n    menu:\n'
         '        "Go":\n            "You go."\n'
@@ -276,10 +278,10 @@ def test_a_menu_in_a_linear_chains_last_arm_takes_the_enclosing_join(
          "routes": [("Go", "You go.", "You drink coffee.", "continue"),
                     ("Stay", "Stay", "Stay", "continue")],
          "continuing": "Stay", "continueAt": "After."}]
-    assert skipped(ledger)["game/script.rpy:12"] == (
-        "choice 1 (x exactly 1) rejoins content read at game/script.rpy:8")
+    assert skipped(ledger)["game/script.rpy:13"] == (
+        "choice 1 (x exactly 1) rejoins content read at game/script.rpy:9")
     assert "its choices meet where those of the if chain at " \
-        "game/script.rpy:12 do, which stays linear, so it continues at " \
-        f"{id_of(manifest, 'After.')} (game/script.rpy:6)" in note_of(
-            ledger, "game/script.rpy:15")
+        "game/script.rpy:13 do, which stays linear, so it continues at " \
+        f"{id_of(manifest, 'After.')} (game/script.rpy:7)" in note_of(
+            ledger, "game/script.rpy:16")
     check_folder(tmp_path, out, manifest)

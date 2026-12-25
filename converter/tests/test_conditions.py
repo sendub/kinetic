@@ -788,7 +788,14 @@ def test_range_wordings(tmp_path: Path, arms: str,
                         labels: list[str]) -> None:
     out, manifest, _ledger, _err = extract(tmp_path, (
         'default love = 0\n' + LEAD +
-        '    $ love += 1\n'
+        '    label again:\n'
+        '    menu:\n'
+        '        "Hug":\n'
+        '            $ love += 1\n'
+        '            "You hug."\n'
+        '            jump again\n'
+        '        "Wave":\n'
+        '            "You wave."\n'
         '    "Later."\n' + arms +
         '    "The end."\n'
         '    return\n'))

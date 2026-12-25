@@ -266,8 +266,8 @@ def test_a_jump_into_an_arm_runs_the_rest_of_it(tmp_path: Path) -> None:
         '    "The end."\n    return\n')
     out, manifest, ledger, _err = extract(tmp_path, script)
     chain_d, menu_d = manifest["branches"][-2:]
-    assert [r["label"] for r in chain_d["routes"]] == ["love 2 or more",
-                                                       "love under 2"]
+    assert [r["label"] for r in chain_d["routes"]] == [
+        "If you chose: Sam", "If you chose: Alex"]
     assert [r.get("result") for r in menu_d["routes"]] == ["return",
                                                            "continue"]
     assert condition_reports(ledger) == []
@@ -309,6 +309,7 @@ def test_a_chain_on_a_stat_choice_straight_after_it_follows_it(
 def test_a_chain_straight_after_a_menus_join_is_a_decision(
         tmp_path: Path) -> None:
     script = STATE + LEAD + (
+        '    $ love += renpy.random.randint(0, 3)\n'
         '    menu:\n'
         '        "Sam":\n            "You meet Sam."\n'
         '        "Alex":\n            "You meet Alex."\n'
@@ -326,7 +327,15 @@ def test_a_chain_straight_after_a_menus_join_is_a_decision(
 
 
 def test_chains_back_to_back_are_each_a_decision(tmp_path: Path) -> None:
-    script = STATE + LEAD + WHO + "".join(
+    script = STATE + LEAD + (
+        '    label ask:\n'
+        '    menu "Trust?":\n'
+        '        "More":\n'
+        '            $ trust += 1\n'
+        '            "You nod."\n'
+        '            jump ask\n'
+        '        "Enough":\n'
+        '            "You wait."\n') + WHO + "".join(
         f'    if {test}:\n        "{name} yes."\n'
         f'    else:\n        "{name} no."\n'
         for name, test in (("A", "met"), ("B", "love >= 2"),
@@ -334,13 +343,13 @@ def test_chains_back_to_back_are_each_a_decision(tmp_path: Path) -> None:
         + '    "The end."\n    return\n'
     out, manifest, _ledger, _err = extract(tmp_path, script)
     assert texts(manifest)[-12:] == [
-        "A yes.", "A no.", NEXT, "B yes.", "B no.", NEXT, "C yes.", "C no.",
-        NEXT, "D yes.", "D no.", "The end."]
-    chains = manifest["branches"][1:]
+        "A yes.", "A no.", FOLLOWS, "B yes.", "B no.", NEXT, "C yes.",
+        "C no.", NEXT, "D yes.", "D no.", "The end."]
+    chains = manifest["branches"][2:]
     assert len(chains) == 4
     text_of = {i["id"]: i.get("text") for i in manifest["items"]}
-    assert [text_of[d["continueAt"]] for d in chains] == [NEXT] * 3 + [
-        "The end."]
+    assert [text_of[d["continueAt"]] for d in chains] == [
+        FOLLOWS, NEXT, NEXT, "The end."]
     assert {r["result"] for d in chains for r in d["routes"]} == {"continue"}
     check_folder(tmp_path, out, manifest)
 
@@ -565,13 +574,14 @@ WHO_FLAGS = ('    menu "Who?":\n'
     ([("if order[0] > order[1]:", "First."), ("else:", "Second.")],
      ["order[0] is more than order[1]", "order[0] is at most order[1]"]),
     ([('if flags["visits"] >= 2:', "Often."), ("else:", "Seldom.")],
-     ["flags['visits'] 2 or more", "flags['visits'] under 2"]),
+     ["If you chose: Sam", "If you chose: Alex"]),
 ])
 def test_a_subscript_of_a_story_collection_is_named(
         tmp_path: Path, arms: list[tuple[str, str]], want: list[str]) -> None:
     """A part of a collection the story writes out (`default flags =
     {...}`) and changes only by literal keys and values is named as
-    written (item 9p2)."""
+    written (item 9p2); a test of one part alone follows the choice that
+    sets it (docs/plan.md Phase 69 item 5b)."""
     script = STATE + FLAGS + LEAD + WHO_FLAGS + chain(arms)
     out, manifest, ledger, _err = extract(tmp_path, script)
     assert labels(manifest) == want

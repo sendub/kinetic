@@ -283,6 +283,9 @@ _DOLLAR_METHOD_RE = re.compile(r"\$\s*[A-Za-z_][\w.]*\.\w+\s*\(.*\)\s*")
 # A list changed in place by one of its own methods.
 _LIST_CHANGE_RE = re.compile(
     r"\$\s*[A-Za-z_]\w*\.(?:remove|append|pop)\s*\(.*\)\s*")
+# A dictionary changed by one of its own methods.
+_DICT_CHANGE_RE = re.compile(
+    r"\$\s*([A-Za-z_]\w*)\.(?:update|clear|setdefault|popitem)\s*\(.*\)\s*")
 # Item 9k's places that set a variable the converter does not read: a
 # label's parameters, a call's keyword arguments, a `while` test's names
 # and Python's `for` targets (loop variables), `$ a, b = ...`, and
@@ -5806,6 +5809,52 @@ def _scan_assignments(raw_lines: list[str], relname: str
             for a in out]
 
 
+# What may stand around a dictionary's name where nothing is handed on
+# what could change it: a part of it, one of its own methods that only
+# read (a method that changes it is in _ITEM_CHANGE_RE), a line that sets
+# it (scanned), a keyword's name; a test of it, a loop over it, a built-in
+# that reads it.
+_HELD_AFTER_RE = re.compile(
+    r"\s*(?:\[|=(?!=)|\.(?:get|keys|values|items|copy|has_key|append|extend|"
+    r"insert|pop|popitem|remove|clear|update|setdefault|sort|reverse|add|"
+    r"discard|difference_update|intersection_update|"
+    r"symmetric_difference_update)\s*\()")
+_HELD_BEFORE_RE = re.compile(
+    r"(?:\b(?:in|not|if|elif|while|global)"
+    r"|\b(?:len|bool|str|repr|sorted|list|dict|set|tuple|any|all)\(|[=!]="
+    r"|\b(?:SetDict|ToggleDict)\(|^(?:if|elif|while)\b.*\b(?:and|or))\s*$")
+_SHOWN_RE = re.compile(
+    r"(?:scene|hide|image|play|queue|stop|voice|with|show(?!\s+screen))\b")
+
+
+def _scan_held(raw_lines: list[str], relname: str, names: set[str]
+               ) -> list[conditions.Assignment]:
+    """The lines that use one of the dictionaries ``names`` whole, so that
+    code the converter does not follow may change it (`$ save(flags)`, `$
+    old = flags`, `use board(flags)`), filed under its name and
+    conditions.HELD (docs/plan.md Phase 69 item 5b)."""
+    if not names:
+        return []
+    word = re.compile(r"(?<![\w.])(?:(?:renpy\.)?store\.)?("
+                      + "|".join(map(re.escape, sorted(names))) + r")\b")
+    out: list[conditions.Assignment] = []
+    for n, raw in enumerate(raw_lines):
+        if not word.search(raw):
+            continue
+        text = _STRING_RE.sub('""', strip_comment(raw).strip())
+        if _SHOWN_RE.match(text):
+            continue
+        for m in word.finditer(text):
+            if not _HELD_AFTER_RE.match(text, m.end()) \
+                    and not _HELD_BEFORE_RE.search(text[:m.start()]):
+                out.append(conditions.Assignment(
+                    m.group(1) + conditions.HELD, "held", "",
+                    f"{relname}:{n + 1}"))
+    scopes = _scan_labels(raw_lines, relname) if out else []
+    return [replace(a, scope=scopes[int(a.source.rpartition(":")[2]) - 1])
+            for a in out]
+
+
 def _scan_attribute_sets(raw_lines: list[str], relname: str
                          ) -> list[conditions.Assignment]:
     """Every place a line sets a dotted name (FileParse.attribute_sets):
@@ -6009,6 +6058,11 @@ def parse_file(text: str, relname: str,
                              else _scan_screens(raw_lines, relname))
     result.known_variables = (variables if variables is not None else
                               conditions.by_variable(result.assignment_scan))
+    dicts = conditions.dict_names(result.known_variables)
+    held = _scan_held(raw_lines, relname, dicts)
+    result.assignment_scan += held
+    if variables is None:
+        result.known_variables.update(conditions.by_variable(held))
     _scan_settings(raw_lines, relname, result)
     result.story_reports_from = len(result.reports)
     # What _fold_runtime did, among the walk's reports: dropped with the
@@ -6199,9 +6253,14 @@ def _scan_lines(raw_lines: list[str], start: int, stop: int, relname: str,
                 events.append(Event("assign", source, text=line))
             elif _DOLLAR_METHOD_RE.fullmatch(line):
                 result.method_calls.append(line)
-                if _LIST_CHANGE_RE.fullmatch(line):
+                changed = _DICT_CHANGE_RE.fullmatch(line)
+                if _LIST_CHANGE_RE.fullmatch(line) or changed \
+                        and conditions.is_dict(
+                            changed.group(1), result.known_variables):
                     # A pool changed in place (`$ tales_left.remove(tale)`):
-                    # the hubs follow it (docs/plan.md Phase 68 item 11).
+                    # the hubs follow it (docs/plan.md Phase 68 item 11);
+                    # a dictionary whose parts a test may read (Phase 69
+                    # item 5b).
                     events.append(Event("assign", source, text=line))
             _audio_event(result, events, source, line, read_python(line))
             continue
@@ -6912,6 +6971,11 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
     variables = conditions.by_variable(
         [a for rel, lines in lines_of
          for a in _scan_assignments(lines, rel)])
+    # Where the dictionaries whose parts a test may read are used whole.
+    dicts = conditions.dict_names(variables)
+    variables.update(conditions.by_variable(
+        [a for rel, lines in lines_of
+         for a in _scan_held(lines, rel, dicts)]))
     # How often the project names each store function (item 9q2).
     names = {d.name for rel, lines in lines_of
              for d in _scan_py_defs(lines, rel) if d.kind == "def"}

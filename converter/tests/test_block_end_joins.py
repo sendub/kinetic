@@ -131,7 +131,8 @@ def test_a_nested_menu_at_a_block_end_before_a_chain(tmp_path: Path
     script = 'default points = 3\n' + nested(
         '    if points > 1:\n        "High."\n'
         '    else:\n        "Low."\n'
-        '    "More."\n    return\n')
+        '    "More."\n    return\n').replace(
+            LEAD, LEAD + '    $ points = renpy.random.randint(0, 3)\n')
     out, manifest, ledger = extract(tmp_path, script)
     assert texts(manifest) == ["Lead.", "You go.", "You drink tea.",
                                "You drink coffee.", NEXT, "High.", "Low.",
@@ -145,7 +146,7 @@ def test_a_nested_menu_at_a_block_end_before_a_chain(tmp_path: Path
                    ("points under 2", "Low.", "Low.", "continue")],
         "continuing": "points under 2", "continueAt": "More."}
     assert "past a return or an if that shows nothing" in note_at(
-        ledger, "game/script.rpy:19")
+        ledger, "game/script.rpy:20")
     no_empty_place(ledger)
     check_folder(tmp_path, out, manifest)
 
@@ -294,7 +295,8 @@ def test_a_join_at_a_shown_screen_keeps_its_place(tmp_path: Path) -> None:
     one straight after a join is, with the converter's line before it
     (docs/plan.md Phase 60 item 9p; before, it stayed linear)."""
     out, manifest, ledger = extract(tmp_path, (
-        'default points = 3\n' + LEAD + MENU +
+        'default points = 3\n' + LEAD
+        + '    $ points = renpy.random.randint(0, 3)\n' + MENU +
         '    show screen hud\n'
         '    if points > 1:\n        "High."\n'
         '    else:\n        "Low."\n'
@@ -307,8 +309,8 @@ def test_a_join_at_a_shown_screen_keeps_its_place(tmp_path: Path) -> None:
                                   "continuing": "Coffee",
                                   "continueAt": NEXT}
     assert shape(manifest)[1]["continueAt"] == "After."
-    assert "'Tea' continue (reaches the join at game/script.rpy:10)" \
-        in note_at(ledger, "game/script.rpy:5")
+    assert "'Tea' continue (reaches the join at game/script.rpy:11)" \
+        in note_at(ledger, "game/script.rpy:6")
     no_empty_place(ledger)
     check_folder(tmp_path, out, manifest)
 

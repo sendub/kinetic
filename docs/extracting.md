@@ -2169,14 +2169,51 @@ What the decision is depends on where the variable is set:
   story ends at, never reaching the test, is in no route's label; its id
   is listed in the first route's `when`, which no reader sees used.
 
+  Three more kinds of value are followed the same way (docs/plan.md
+  Phase 69 item 5b):
+
+  - **set by the arms of another test**: where an arm of a chain sets `x`,
+    or goes to a label that does, a way takes only the arms the values
+    there allow. So a test of what each arm of a chain set follows the
+    choice that chain follows, an arm that sets nothing keeping the value
+    from before. When the chain before is one the reader is asked at, the
+    test follows that chain: `follows` names its decision, and each route
+    keeps its words (`lamp is set`);
+  - **a counter**: `$ x += 1`, `$ x -= 1` and `$ x = x + 1` add to the
+    value from before. A test of it (`==`, `!=`, `<`, `<=`, `>`, `>=`, or
+    the bare name) follows a menu whose choices raise it when one choice
+    decides the arm for every value it may have had. With two menus that
+    raise it, `x >= 5` follows the one that adds 5 or nothing, and `x >=
+    1` asks. A counter a loop raises again and again has no known value.
+    One raised by a line the story is not seen to come to asks too, for
+    such a scene may be reached some way the converter does not read;
+  - **a part of a dictionary**: `flags["met"]` and `flags.get("met",
+    False)`, the key a literal, are variables of their own when the
+    `default` (or `define`) of `flags` writes a dictionary out. They are
+    set by `$ flags["met"] = True`, `+=` and `-=`, `$ flags.update({"met":
+    True})` or `update(met=True)`, and by a whole dictionary written out.
+    From a line on that may set any part, no part is known: `flags` set to
+    something else, a computed key (`flags[who] = True`), another method
+    that changes it, or the dictionary handed on whole (`$ tidy(flags)`,
+    `$ old = flags`). Where such a line stands in no label flow (a
+    function, a screen's `SetDict`), no part is known anywhere.
+
+  A test of such a value every way gives one arm is no decision: the arm
+  is read in line, `skipped (every value lamp has on a way to it takes one
+  arm (if lamp:), read in line)`, with an `if arm never taken` entry for
+  each other arm. So a test after a chain whose every arm sets `x` alike
+  asks nothing. None of this holds in a conversion begun at a `--label`
+  when lines before it set the value.
+
   The chain stays a decision that asks when any of it is not proven: a
-  value that is no literal, a counter, a menu Ren'Py may pass by (each
-  choice used up once taken, or every choice on a condition), two ways of
-  one route that another test parts (each arm of an `if` counts as one a
-  way may take, whatever its test says), a place that may set `x` at any
-  time (a screen's button to a scene of its own, a label the game's
+  value that is no literal, a menu Ren'Py may pass by (each choice used up
+  once taken, or every choice on a condition), two ways of one route that
+  another test parts (but for the tests above, each arm of an `if` counts
+  as one a way may take, whatever its test says), a place that may set `x`
+  at any time (a screen's button to a scene of its own, a label the game's
   Python jumps to), or a story whose tests take more steps to follow than
-  the converter allows (`STEPS_MAX`; the rest ask).
+  the converter allows (`STEPS_MAX`, and `ASK_STEPS_MAX` for one test of
+  the three kinds above; the rest ask).
 
   A test the story comes to only before any choice that sets its variable
   reads the variable's `default`: it is no decision, its arm for that
@@ -2211,13 +2248,14 @@ What the decision is depends on where the variable is set:
 
   The ways follow each arm of an `if` whatever its test says, so they may
   show another arm where no reader can go. To drop a tie the converter
-  therefore plays the story, setting every variable as its lines do and
-  taking only the arms and choices the values allow (a test it does not
-  read gives one answer all through a play), and drops it only for an arm
-  such a play reads. A play stops at a computed jump, takes a screen's
-  buttons only at a `call screen` that shows them all whatever the story
-  (no `if`, `for`, `use` or `sensitive` in it), and goes past one only
-  when it holds a `Return`; and there are at most 400 (`PLAYS_MAX`). So
+  therefore plays the story, setting every variable (counters and parts of
+  dictionaries too) as its lines do and taking only the arms and choices
+  the values allow (a test it does not read gives one answer all through a
+  play), and drops it only for an arm such a play reads. A play stops at a
+  computed jump, takes a screen's buttons only at a `call screen` that
+  shows them all whatever the story (no `if`, `for`, `use` or `sensitive`
+  in it), and goes past one only when it holds a `Return`; and there are at
+  most 400 (`PLAYS_MAX`). So
   a way they do not find leaves the tie with `notChecked`. They are the
   same plays on every run.
 - **ranges**: a counter (`+=` or `-=`, or whole numbers) tested against
@@ -2225,7 +2263,8 @@ What the decision is depends on where the variable is set:
   earlier arm took, are said as ranges joined by "or": `love 3 or more`,
   `love 1 or 2` (two numbers in a row), `love 2 to 5`, `love exactly
   4`, `love under 1`. An `else` whose numbers are more than two ranges
-  is `Otherwise`. An ordinary decision: the reader picks what fits.
+  is `Otherwise`. An ordinary decision, unless it follows a choice as
+  above: the reader picks what fits.
 - **words**: any other test, an ordinary decision. An arm that only
   assignments in menu choices give a value it takes is `If you chose:
   A or B`; else its test in words: `met_x is set`, `met_x is not set`,
@@ -2289,8 +2328,12 @@ converter read every place that sets it (`all 3 places that set x are
 read, and none gives a value it takes`): one it does not read could give
 any value, so then no arm is dropped. In a chain tied along the story's
 ways (above) it is an arm no value takes there: `no value x has on a way
-to the test takes it`. A chain left with one arm is read in line,
-`skipped` in `branchDetection` with the arm it took.
+to the test takes it`, as it is in a chain that asks when the test is of a
+value an arm sets, a counter or a part of a dictionary and every value on
+the ways is known. Nor is an arm kept that a counter's lines can never
+give it, whatever the way: `$ x += 2` from 0 leaves out `x == 1` and `x <
+0` (`no value the game gives x takes it`). A chain left with one arm is
+read in line, `skipped` in `branchDetection` with the arm it took.
 
 A chain whose tests are not all on one variable as above is named whole
 (item 9p): each test is said in words and the chain is a words decision
@@ -2334,11 +2377,13 @@ is set`, `order[0] is more than order[1]`; the same text is its
 `--condition-names` key), when every place that sets the collection
 writes out a list, tuple, set or dict of literals and every change in
 place sets a part by literal keys to a literal or adds or takes a
-number from one (`$ flags["visits"] += 1`; item 9p2). A part read by a
-key that is no literal (`flags[k]`) stays unconverted, and so does one
+number from one (`$ flags["visits"] += 1`; item 9p2). A test of one part
+of a dictionary alone is a variable's, as above, and where a line may set
+any part the reader picks. A part read by a key that is no literal
+(`flags[k]`) stays unconverted, and so does one, in a test named whole,
 of a collection changed by a computed key or value (`$ flags[who] =
-True`), by a method that changes it in place (`append`, `update`,
-`pop` and the like), by `del`, by a screen's `SetDict` or `ToggleDict`,
+True`), by a method that changes it in place (`append`, `update`, `pop`
+and the like), by `del`, by a screen's `SetDict` or `ToggleDict`,
 or set to anything but a literal (`$ flags = dict(...)`): `flags is
 changed at game/script.rpy:12 in a way the converter does not read`.
 A chain named whole whose arms
@@ -2512,9 +2557,9 @@ The ledger's `branchDetection` note for such a decision ends `from a
 condition on love, kind ranges (...)`, and the ledger's `conditions`
 lists each one: `decision`, `source`, `condition` (the chain's heads as
 written), `kind` (`follows`, `ranges` or `words`), `follows` (the
-decision it follows, or null), `followsThrough` (the decisions inside
-that one whose picks its `when` paths read, since 1.16.0; `[]` for
-none), `labels`, `englishFor`, the languages
+decision it follows, a menu's or another chain's, or null),
+`followsThrough` (the decisions inside that one whose picks its `when`
+paths read, since 1.16.0; `[]` for none), `labels`, `englishFor`, the languages
 (the base and each language file written) whose words fell back to
 English, `readerPicks` when the reader picks (above; left out
 otherwise), `notChecked`, why the story's ways could not tell whether the

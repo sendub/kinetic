@@ -726,8 +726,13 @@ Ren'Py runs the story in and what Ren'Py draws:
   choices and in menus written inside them, or reached from one of them
   alone by `jump` (since 1.18.0), every way setting it: the picks at
   the nested menus decide too, and no `Otherwise` route is added. A `$ x = ""` in label flow before that menu
-  (and never again after it) is the starting value, as a `default` is. A counter gives an ordinary decision
-  labelled by ranges (`love 3 or more`, `love 1 or 2`, `love under 1`),
+  (and never again after it) is the starting value, as a `default` is.
+  Since 1.24.0 so does a value set in the scenes a choice leads to, one
+  the arms of another such test set, a counter a menu's choices raise and
+  a part of a dictionary (`flags["met"]`), when one choice decides the
+  test (docs/extracting.md, "Conditions"). Any other counter gives an
+  ordinary decision labelled by ranges (`love 3 or more`, `love 1 or 2`,
+  `love under 1`),
   and any other test one labelled by the choices that set the value or
   in words (`met is set`), so the reader picks what fits their story; the
   prompt is `Which fits your story so far?`. The words are in the

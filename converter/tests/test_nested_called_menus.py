@@ -240,7 +240,9 @@ def test_chains_that_return_early_around_a_called_menu(tmp_path: Path
     Every decision continues after the first `call`: before, the inner
     chain and the menu were pure choices."""
     out, manifest, _ledger = extract(tmp_path, (
-        'default x = 1\n' + LEAD + '    call scene_a\n    "After."\n'
+        'default x = 1\n' + LEAD
+        + '    $ x = renpy.random.randint(1, 3)\n'
+        '    call scene_a\n    "After."\n'
         '    return\n'
         'label scene_a:\n    if x == 2:\n        return\n'
         '    call scene_b\n    call nothing\n    return\n'
@@ -342,7 +344,9 @@ def test_guard_a_block_of_an_unconverted_if_laid_out_after(tmp_path: Path
     route next. Going on at the enclosing `continueAt` would leave that
     line never shown, so the nested decision stays as before."""
     out, manifest, _ledger = extract(tmp_path, (
-        'default x = 1\n' + LEAD + '    call scene_a\n    "After."\n'
+        'default x = 1\n' + LEAD
+        + '    $ x = renpy.random.randint(1, 3)\n'
+        '    call scene_a\n    "After."\n'
         '    return\n'
         'label scene_a:\n    if x == 2:\n        return\n'
         '    if renpy.seen_label("intro"):\n'
@@ -375,7 +379,8 @@ def test_a_chain_whose_join_jumps_to_the_enclosing_join(tmp_path: Path
     reaches that join before any item, so its routes continue where the
     menu's do; before, a pure choice."""
     out, manifest, _ledger = extract(tmp_path, (
-        'default x = 1\n' + LEAD + '    menu:\n'
+        'default x = 1\n' + LEAD
+        + '    $ x = renpy.random.randint(1, 3)\n    menu:\n'
         '        "Stay":\n            jump stay\n'
         '        "Go":\n            jump go\n'
         'label stay:\n    "You stay."\n'

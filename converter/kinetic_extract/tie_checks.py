@@ -37,7 +37,7 @@ from collections.abc import Callable
 from typing import Any
 
 from . import conditions
-from .choice_values import _TooLarge, _through
+from .choice_values import _TooLarge
 from .conditions import UNKNOWN, Assignment, ChoiceTree
 
 PROVEN, MISSED, DISPROVED, UNCHECKED = ("proven", "missed", "disproved",
@@ -79,6 +79,7 @@ class TieChecks:
         self._reads: dict[int, list[tuple[int, int, Any]]] | None = None
         self._picks: list[dict[int, list[tuple[int, int]]]] = []
         self._starts: dict[str, Any] = {}
+        self._sets: dict[str, list[Assignment]] = {}
         self._lines: dict[int, list[tuple[Assignment, bool]]] = {}
 
     def check(self, record: Any, var: str, sets: list[Assignment],
@@ -197,18 +198,18 @@ class TieChecks:
             for m in t._succ[fork]:
                 if m not in t._alt_of:
                     # Past the menu, its choices all used up.
-                    found |= differs(path, _through(
+                    found |= differs(path, known.through(
                         t._ways(var, stops, m, at), before))
             for k, alt in enumerate(t._alts[fork]):
                 inner, way = one.nested[k], path + (k,)
                 if inner is None:
-                    found |= differs(way, _through(
+                    found |= differs(way, known.through(
                         t._ways(var, stops, alt, at), before))
                     continue
                 within = t._menu_at[id(inner.record)]
-                found |= differs(way, _through(
+                found |= differs(way, known.through(
                     t._ways(var, stops | {within}, alt, at), before))
-                found |= wrong(inner, way, stops, _through(
+                found |= wrong(inner, way, stops, known.through(
                     t._ways(var, stops, alt, within), before))
             return found
 
@@ -259,7 +260,12 @@ class TieChecks:
         before took least, and keep what the tests of a tie read."""
         t = self._t
         self._reads = {}
-        for var, assigned in t._assigned.items():
+        for n in t._heads:
+            for expr in self._tests_at(n):
+                self._name_items(expr)
+        for var in [*(v for v in t._assigned if not v.endswith(
+                (conditions.ITEMS, conditions.HELD))), *self._sets]:
+            assigned = self._sets_of(var)
             loose = t._loose.get(var, ())
             for a in assigned:
                 if a.op in ("default", "define"):
@@ -332,6 +338,28 @@ class TieChecks:
 
     # -- values and tests ----------------------------------------------------
 
+    def _name_items(self, expr: ast.AST | None) -> None:
+        """Keep the dictionary parts a test reads (conditions.item_name)
+        among the variables a play sets, each one that some line the play
+        does not run may change as set nowhere: it may be anything."""
+        if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, ast.Not):
+            self._name_items(expr.operand)
+        elif isinstance(expr, ast.BoolOp):
+            for part in expr.values:
+                self._name_items(part)
+        elif expr is not None and (test := self._atom(expr)) is not None \
+                and conditions.is_item(test.var) \
+                and test.var not in self._sets:
+            sets = conditions.sets_of(test.var, self._t._assigned)
+            self._sets[test.var] = sets if all(
+                a.unread() is None and (a.op in ("default", "define")
+                                        or a.source in self._t._sources)
+                for a in sets) else []
+
+    def _sets_of(self, name: str) -> list[Assignment]:
+        return self._sets[name] if name in self._sets \
+            else conditions.sets_of(name, self._t._assigned)
+
     def _value(self, values: dict[str, Any], name: str) -> Any:
         """The variable's value, its `default` until a line sets it. A
         field Ren'Py keeps between plays is None in a reader's first; one
@@ -339,12 +367,12 @@ class TieChecks:
         if name in values:
             return values[name]
         if name not in self._starts:
-            starts = [a for a in self._t._assigned.get(name, ())
-                      if a.op in ("default", "define")]
+            sets = self._sets_of(name)
+            starts = [a for a in sets if a.op in ("default", "define")]
             value = starts[0].literal() if len(starts) == 1 else UNKNOWN
             self._starts[name] = \
                 None if not starts and name.startswith("persistent.") else \
-                _FREE if name not in self._t._assigned else \
+                _FREE if not sets else \
                 _UNSET if not starts else \
                 _FREE if value is UNKNOWN else value
         return self._starts[name]
@@ -382,7 +410,8 @@ class TieChecks:
         """The conditions.Test one part of a test is, or None."""
         if id(expr) not in self._atoms:
             try:
-                got = conditions.read_test(ast.unparse(expr))[0]
+                got = conditions.read_test(ast.unparse(expr),
+                                           self._t._assigned)[0]
             except (ValueError, RecursionError):
                 got = None
             self._atoms[id(expr)] = got

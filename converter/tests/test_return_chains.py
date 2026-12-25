@@ -141,7 +141,8 @@ def test_a_quiet_chain_past_returning_choices_holds_the_decision(
     a reason of its own: no line, and the called menu waits on past it to
     the next line (item 9o2g), its routes continuing."""
     out, manifest, ledger = extract(tmp_path, (
-        'default points = 3\n' + LEAD + '    call talk\n'
+        'default points = 3\n' + LEAD
+        + '    $ points = renpy.random.randint(0, 3)\n    call talk\n'
         '    if points > 1:\n        $ points = 0\n'
         '    else:\n        $ points = 1\n'
         '    "After."\n    return\n' + TALK))
@@ -150,7 +151,7 @@ def test_a_quiet_chain_past_returning_choices_holds_the_decision(
                                 "continuing": "Wait",
                                 "continueAt": "After."}]
     assert skipped(ledger) == {
-        "game/script.rpy:6": "every choice is empty: none reads anything "
+        "game/script.rpy:7": "every choice is empty: none reads anything "
                              "before where the choices meet"}
     check_folder(tmp_path, out, manifest)
 
@@ -282,7 +283,9 @@ def test_a_decision_in_a_chain_kept_linear_past_the_return(tmp_path: Path
 def chain_holding(arm: str, other: str) -> str:
     """A chain straight after a menu's join (kept linear until item 9p),
     its arms ``arm`` and ``other``, then a line."""
-    return ('default points = 3\n' + LEAD + '    menu:\n'
+    return ('default points = 3\n' + LEAD
+            + '    $ points = renpy.random.randint(0, 3)\n'
+            '    menu:\n'
             '        "Tea":\n            "You drink tea."\n'
             '            $ points += 1\n'
             '        "Coffee":\n            "You drink coffee."\n'

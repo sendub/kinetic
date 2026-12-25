@@ -586,13 +586,13 @@ def test_a_world_whose_scenes_change_nothing_is_read_as_before(
 def test_a_dispatcher_left_at_its_first_pass_is_read_as_before(
         tmp_path: Path) -> None:
     # The way in sets the step past every scene: by story day nothing
-    # would play, so the loop's scenes stay read one after another.
+    # would play, so the loop is no world, and its tests, which no value
+    # of the step takes, show neither scene (docs/plan.md Phase 69 item 5b).
     manifest, ledger = synthetic(
         tmp_path, DISPATCHER.replace("default step = 0", "default step = 2"))
     record = hub(ledger)
     assert record["kept"] == "by story day it plays no scene"
-    assert texts(manifest) == ["Three days by the sea.", "The first day.",
-                               "The second day.", "Home."]
+    assert texts(manifest) == ["Three days by the sea.", "Home."]
 
 
 def test_a_world_kept_after_its_screen_is_read_in_the_scripts_order(

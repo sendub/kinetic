@@ -128,6 +128,17 @@ something more of an author.
   as it was and the ledger says why (`notChecked`). docs/extracting.md,
   "Conditions". **Upgrading:** convert the game again, with
   `--previous`.
+- **Fewer questions about counters, dictionaries and values a test
+  sets.** A test now follows the choice behind it when the value was set
+  by the arms of an earlier test, is a counter the choices raise (`$ x +=
+  1`, `$ x = x + 1`), or is a part of a dictionary (`flags["met"]`,
+  `flags.get("met", False)`). Where the earlier test is one the reader is
+  asked at, the later one goes by that answer. Such a test that every
+  way of the story gives one answer is read in line with no question, and
+  a question that stays leaves out an answer the game can never give. One
+  the converter cannot settle asks as before. docs/extracting.md,
+  "Conditions". **Upgrading:** convert the game again, with `--previous`
+  to keep its ids.
 - **The hook engine adapter is told the game's functions.** The hints
   file's `"adapter": "hooks"` now needs `"hooks": {"register": NAME,
   "autorun": NAME}`, the game's function that registers a scene on an
