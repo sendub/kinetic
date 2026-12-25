@@ -8,7 +8,9 @@ to or calls, at any depth, before the choice's ways meet again, a variable
 several menus set in turn, a reset the story runs again. It follows the
 script's own statements: every way from the story's start to the test,
 through jumps, calls and their returns (a `return` goes back to the call
-it came from), and which `$ x = literal` line each way passes last.
+it came from), and which `$ x = literal` line each way passes last. The
+ties that rule gives are held against the same ways
+(kinetic_extract.tie_checks).
 
 A chain follows a menu when all of this is proven (Ties.tie):
 
@@ -35,6 +37,7 @@ condition), a story too large (STEPS_MAX).
 from __future__ import annotations
 
 import ast
+import re
 from collections import deque
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -57,6 +60,9 @@ _BEFORE_START = ("splashscreen", "before_main_menu", "main_menu")
 # then one for each line that sets it.
 _BEFORE = 1
 _START = 2
+# A line of a screen that may keep one of its buttons from the reader.
+_MAY_HIDE_RE = re.compile(
+    r"^(?:if|elif|else|for|showif|use)\b|\bsensitive\b|\bIf\s*\(")
 
 
 class _TooLarge(Exception):
@@ -106,14 +112,29 @@ class Ties:
         # step to every label a string of the game names (computed
         # targets go there, as flow.Resets reads them).
         self._succ: list[list[int]] = []
+        # The ways of these the converter only supposes: (node, next), a
+        # computed target, a screen's buttons (but a `call screen`'s when
+        # none stands under a condition), the way past a `call screen`
+        # with no `Return` (all it holds may jump), a menu passed by.
+        self._supposed: set[tuple[int, int]] = set()
         self._callees: dict[int, list[int]] = {}
         self._menu_at: dict[int, int] = {}
         self._record_at: dict[int, Any] = {}
         # Each variable's `if` chains.
         self._tests: dict[str, list[int]] = {}
+        # What each arm of an `if` and each choice of a menu tests, as
+        # they are before conditions.prepare drops an arm.
+        self._heads: dict[int, list[str | None]] = {}
         self._alts: dict[int, list[int]] = {}
         self._alt_of: dict[int, tuple[int, int]] = {}
         blocks: list[list[int]] = []
+        returning = {name for _rel, parsed in parses
+                     for name, (_head, block) in parsed.screen_blocks.items()
+                     if any("Return(" in text for _n, text, _i in block)}
+        open_ = {name for _rel, parsed in parses
+                 for name, (_head, block) in parsed.screen_blocks.items()
+                 if not any(_MAY_HIDE_RE.search(text)
+                            for _n, text, _i in block)}
         # A scene a shown screen's button calls, come back from, leaves
         # the other buttons to press: Kinetic reads those scenes in a row,
         # so a choice in one stands before the tests in the next.
@@ -132,11 +153,14 @@ class Ties:
                 else:
                     to = [labels[op.target]] if op.target in labels else []
                 nexts = list(dict.fromkeys(to))
+                if op.target is None:
+                    self._supposed.update((n, m) for m in nexts)
                 if op.kind == "call":
                     self._callees[n] = nexts
                     nexts = [n + 1]
             elif op.kind == "goto":
                 nexts = [op.to, *([again[n]] if n in again else [])]
+                self._supposed.update((n, m) for m in nexts[1:])
             elif op.kind == "fork":
                 nexts = []
                 for k, alt in enumerate(op.alts):
@@ -145,6 +169,12 @@ class Ties:
                     self._alt_of[node] = (n, k)
                     nexts.append(node)
                 self._alts[n] = list(nexts)
+                self._heads[n] = list(op.heads)
+                if op.screen and not (
+                        op.statement.startswith("call screen")
+                        and op.target in open_):
+                    # A button's own test is not read here.
+                    self._supposed.update((n, m) for m in nexts[:-1])
                 if op.menu is not None:
                     record = parses[op.file][1].menus[op.menu]
                     self._menu_at[id(record)] = n
@@ -152,10 +182,18 @@ class Ties:
                     if record.condition is not None:
                         self._tests.setdefault(record.condition.variable,
                                                []).append(n)
+                        self._heads[n] = list(record.condition.heads)
+                    else:
+                        self._heads[n] = list(record.choice_tests)
                     if _passed_by(op, record):
                         nexts.append(n + 1)
+                        self._supposed.add((n, n + 1))
             else:
                 nexts = []   # a return, a file's end
+            if (op.screen or op.kind == "goto") \
+                    and op.statement.startswith("call screen") \
+                    and op.target not in returning:
+                self._supposed.add((n, nexts[-1]))
             self._succ.append([m for m in nexts if 0 <= m <= hub])
         self._succ += blocks + [named]
         self._returns = [n for n, op in enumerate(ops)
@@ -170,6 +208,9 @@ class Ties:
         self._replayed: set[tuple[str, str]] = set()
         self._read_sets(parses)
         self._labels = labels
+        self._assigned = conditions.by_variable(
+            [a for _rel, parsed in parses for a in parsed.assignment_scan])
+        self._checks: Any = None
         self._preds: list[list[int]] = [[] for _ in self._succ]
         for n, nexts in enumerate(self._succ):
             for m in nexts:
@@ -198,8 +239,10 @@ class Ties:
         if start_label is None and start is not None:
             loose += [labels[one.label]
                       for one in handed_starts(parses, labels)]
-            loose += [labels[name] for name
-                      in called_after(ops, labels, bytearray(self._story))]
+            reached = bytearray(self._story)
+            for name in called_after(ops, labels, reached):
+                loose.append(labels[name])
+                reached[:] = self._closure([*self._starts, *loose])
         self._any_time = self._closure(
             [n for n in dict.fromkeys(loose) if not self._story[n]])
         self._skip = self._straight()
@@ -272,7 +315,8 @@ class Ties:
     def _straight(self) -> list[int]:
         """Each node's first node on from it (itself included) that a way
         may do something at: a fork, a call, a `return`, a line that sets
-        a value, a menu's choice; -1 for a way that goes round for ever."""
+        a value, a menu's choice, a computed jump; -1 for a way that goes
+        round for ever."""
         out = [-2] * len(self._succ)
         for first in range(len(self._succ)):
             way: list[int] = []
@@ -280,7 +324,8 @@ class Ties:
             while out[n] == -2:
                 kind = self._ops[n].kind if n < len(self._ops) else ""
                 if kind in ("fork", "call", "set") or self._is_return[n] \
-                        or n in self._alt_of or len(self._succ[n]) != 1:
+                        or n in self._alt_of or len(self._succ[n]) != 1 \
+                        or (n, self._succ[n][0]) in self._supposed:
                     out[n] = n
                     break
                 out[n] = -1   # met again on this way: a loop
@@ -725,6 +770,16 @@ class Ties:
             return (self._tree(fork, ways, known, before),
                     _start(known, leaves, before))
         return None
+
+    def check(self, record: Any, var: str, sets: list[Assignment],
+              tree: ChoiceTree) -> tuple[str, set[int], str]:
+        """What the story's ways say of the tie ``tree`` that
+        conditions._followed gives the chain ``record``
+        (kinetic_extract.tie_checks)."""
+        if self._checks is None:
+            from .tie_checks import TieChecks
+            self._checks = TieChecks(self)
+        return self._checks.check(record, var, sets, tree)
 
     def _choices(self, fork: int, at: int, var: str, stops: frozenset[int],
                  before: int, arms: Callable[[int], set[int] | None]

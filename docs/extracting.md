@@ -2188,6 +2188,38 @@ What the decision is depends on where the variable is set:
   keeps every arm and asks. The scenes a screen's buttons call count as
   coming one after another, as Kinetic reads them, so a choice in one
   comes before a test in the next.
+
+  The rules before 1.24.0 (one menu, or menus nested in its choices, whose
+  blocks hold every assignment) go by where the lines stand. Each tie they
+  give is held against the story's ways too (docs/plan.md Phase 69 item
+  5d; `kinetic_extract/tie_checks.py`):
+
+  - every way reads the arm the tie gives: the tie stands;
+  - some ways come to the test past the menu and take an arm none of its
+    choices does. The tie the ways themselves give is taken when there is
+    one (a choice before the menu that led past it). Else the arm is a
+    route with no `when`, worded by its test: a reader who made a pick at
+    the menu gets the arm it decides, one who made none is asked, and
+    Play all routes reads the arm on the way back. With two such arms or
+    more the chain asks everyone. Before, the arm was dropped as one no
+    value takes;
+  - the story comes back through the menu and a choice that sets nothing
+    keeps the value an earlier pick gave, so another arm is read than the
+    tie gives: the tie the ways give, else the chain asks;
+  - the ways cannot tell: the tie stands, and the ledger's `conditions`
+    entry says why (`notChecked`, below).
+
+  The ways follow each arm of an `if` whatever its test says, so they may
+  show another arm where no reader can go. To drop a tie the converter
+  therefore plays the story, setting every variable as its lines do and
+  taking only the arms and choices the values allow (a test it does not
+  read gives one answer all through a play), and drops it only for an arm
+  such a play reads. A play stops at a computed jump, takes a screen's
+  buttons only at a `call screen` that shows them all whatever the story
+  (no `if`, `for`, `use` or `sensitive` in it), and goes past one only
+  when it holds a `Return`; and there are at most 400 (`PLAYS_MAX`). So
+  a way they do not find leaves the tie with `notChecked`. They are the
+  same plays on every run.
 - **ranges**: a counter (`+=` or `-=`, or whole numbers) tested against
   whole numbers. Each arm's numbers, what its test passes that no
   earlier arm took, are said as ranges joined by "or": `love 3 or more`,
@@ -2485,7 +2517,9 @@ that one whose picks its `when` paths read, since 1.16.0; `[]` for
 none), `labels`, `englishFor`, the languages
 (the base and each language file written) whose words fell back to
 English, `readerPicks` when the reader picks (above; left out
-otherwise), and `startingValue`. That is null unless the decision follows a
+otherwise), `notChecked`, why the story's ways could not tell whether the
+choices decide the test (above; left out when they could, or when it
+follows none), and `startingValue`. That is null unless the decision follows a
 menu some choice of which sets nothing and label flow resets the
 variable before that menu; then it is the value those choices keep with
 where it came from, `{"value": "", "resets": ["game/script.rpy:94"],

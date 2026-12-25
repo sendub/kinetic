@@ -15300,7 +15300,41 @@ truthful: an unchecked box means nothing was accepted.
       scripts, taken over the corpus in item 5d; that 14 of the random
       stories' ties still asked, laid inside a route of the menu they
       follow, is left to item 8. Leads: item 5d.
-- [ ] Every tie proven, and the counts (item 5d).
+- [x] Every tie proven, and the counts (item 5d).
+      `kinetic_extract/tie_checks.py` holds each tie of the older rule
+      against item 5's ways and, where they do not prove it, against at
+      most 400 seeded plays of the story that take only the arms and
+      choices the values allow. An arm only ways past the menu read is a
+      route again (11 tests of three games had lost one); a tie a play
+      disproves takes what the ways give, or asks; one that cannot be
+      settled stays, its reason in the ledger (`notChecked`). Decisions
+      taken: with one lost arm the tie stays and that arm is a route with
+      no `when`, asked only of a reader who made no pick at the menu; with
+      two or more the test asks; the ways alone never disprove a tie, as a
+      program's shape allows ways no reader can go. Also mended: a hang of
+      item 5's on a game whose shown screen's buttons call labels.
+      Counts over 74 of the corpus's games, scripts only, before item 5
+      and now: ties 2,867 and 3,614; questions about the past 19,937 and
+      19,202 (6,225 of them variables the converter cannot read); forks
+      read in a row 23,523 and 23,519; items 1,252,177 and 1,252,200;
+      2,442 and 2,430 s in all. Two games ask more than before (97 to 139,
+      106 to 108): a menu opens again after a pick and their ties were
+      wrong. One game takes over twice as long (9 to 33 s). Of the older
+      ties 384 miss the menu on some way, 76 are disproved and 5,197 stay
+      unchecked, 3,749 of them because no way the converter follows leads
+      from the story's start to the test; the proven ones were not
+      totalled for the final code (956 in an earlier pass).
+      Tests: 13 new; 8 of the 12 on ties fail with the change backed out,
+      the other 4 are near misses, and the hang's test does not end
+      without its fix. Subagent: 2,500 random invented stories played by
+      an interpreter of its own, 1.92 million readings, no arm wrong and
+      no line missing, where item 5's code had 13 bad stories of 600;
+      `run_pytest.py --half rest` 4,262 passed; 12 files 254 passed.
+      Orchestrator: nine files 246 passed; the change read; diff scanned,
+      nothing met. Not checked: output byte for byte on real games. Left
+      for item 17 to weigh: a test could ask "was that choice ever made"
+      where a menu opens again (45 questions in one game); games whose
+      story the ways cannot follow from its start.
 - [ ] Values set by a test's own arms, counters and dictionaries (item
       5b).
 - [ ] A chain with every case covered (item 5c).

@@ -1737,7 +1737,8 @@ def finalize_branches(result: TimelineResult,
             if all(when is not None for when in whens) \
                     and (not passes or continuing is not None):
                 for route, when in zip(routes, whens):
-                    route["when"] = when
+                    if when:   # none: only ways missing the menu take it
+                        route["when"] = when
                 decision["follows"] = followed["branch"]["id"]
                 cond.passes = passes
                 nested = [inner["branch"]["id"] for inner
@@ -1962,6 +1963,13 @@ def _condition_note(cond: Any, decision: dict[str, Any]) -> str:
                  + conditions.start_sources(start))
     if cond.passes and "follows" in decision:
         note += "; the choices there no arm takes pass it at continueAt"
+    if cond.open_arm is not None and "follows" in decision:
+        note += ("; some ways of the story come to it past that decision "
+                 "and take an arm none of its choices does: a reader who "
+                 "made no pick there is asked")
+    if cond.not_checked and "follows" in decision:
+        note += ("; not checked against every way of the story: "
+                 + cond.not_checked)
     if cond.unread:
         note += f"; {cond.unread}: the reader picks"
     return note + ")"
@@ -1987,7 +1995,9 @@ def condition_ledger(candidates: list[dict[str, Any]], base: str,
     that set nothing keep a value label flow reset, that value and the
     resets (and `default`) it came from (`startingValue`, else null),
     and, when a place the converter does not read sets the variable, why
-    the reader picks (`readerPicks`, item 9k; left out otherwise)."""
+    the reader picks (`readerPicks`, item 9k; left out otherwise), and,
+    when the story's ways could not tell whether the choices decide it,
+    why (`notChecked`, docs/plan.md Phase 69 item 5d; the same)."""
     out: list[dict[str, Any]] = []
     for cand in candidates:
         branch = cand.get("branch")
@@ -2011,6 +2021,8 @@ def condition_ledger(candidates: list[dict[str, Any]], base: str,
         })
         if cond.unread:
             out[-1]["readerPicks"] = cond.unread
+        if cond.not_checked and "follows" in branch:
+            out[-1]["notChecked"] = cond.not_checked
     return out
 
 

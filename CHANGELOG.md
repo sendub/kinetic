@@ -117,6 +117,17 @@ something more of an author.
   default, and the ledger says so. One the converter cannot tie to a
   choice asks as before. docs/extracting.md, "Conditions". **Upgrading:**
   convert the game again, with `--previous` to keep its ids.
+- **A test that follows a choice is held against the whole story.** Two
+  faults of the converter: where some ways of the story come to the test
+  past the choice, the part only they read was left out of the game; and
+  where the story comes back to a choice and the reader takes one that
+  sets nothing, the test forgot what the first pick had set. The part is
+  now there (a reader who missed the choice is asked, one who made it is
+  not), and a test the choice does not decide asks. Each such tie is
+  held against every way of the story; one that cannot be settled stays
+  as it was and the ledger says why (`notChecked`). docs/extracting.md,
+  "Conditions". **Upgrading:** convert the game again, with
+  `--previous`.
 - **The hook engine adapter is told the game's functions.** The hints
   file's `"adapter": "hooks"` now needs `"hooks": {"register": NAME,
   "autorun": NAME}`, the game's function that registers a scene on an

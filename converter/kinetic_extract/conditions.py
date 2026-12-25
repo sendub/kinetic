@@ -917,6 +917,13 @@ class ChainCondition:
     # sets it first.
     traced: bool = False
     at_default: str | None = None
+    # What the story's ways say of a tie _followed finds (docs/plan.md
+    # Phase 69 item 5d; tie_checks), why when they cannot tell (the
+    # ledger's `notChecked`), and the arm that ways missing the menu take
+    # and no choice of it does: a route with no `when`.
+    tie_check: str | None = None
+    not_checked: str | None = None
+    open_arm: int | None = None
     # The languages (base and language files) whose words for this
     # decision fell back to English for a phrase.
     english_for: set[str] = field(default_factory=set)
@@ -1774,10 +1781,21 @@ def classify(cond: ChainCondition, sets: list[Assignment],
             cond.traced, cond.at_default = True, default.source
             arm = cond.arm_of(default.literal())
             return [k for k in range(count) if k != arm]
+        lost: set[int] = set()
+        kept = followed
+        if followed is not None:
+            cond.tie_check, lost, cond.not_checked = ties().check(
+                cond.record, var, sets, followed[0])
+            if lost or cond.tie_check == "disproved":
+                followed = None
         if followed is None:
             followed = ties().tie(cond.record, var, sets, cond.arm_of)
             if followed is not None:
-                cond.traced, cond.unread = True, None
+                cond.traced, cond.unread, cond.not_checked = True, None, None
+            elif len(lost) == 1 and cond.tie_check != "disproved":
+                # Right after every choice; the ways that miss the menu
+                # are asked, their arm among the routes.
+                followed, (cond.open_arm,) = kept, lost
     if followed is not None:
         tree, cond.start = followed
         taken: list[list[tuple[int, ...]]] = [[] for _ in range(count)]
@@ -1801,7 +1819,10 @@ def classify(cond: ChainCondition, sets: list[Assignment],
         explicit = sum(1 for k in range(count - 1) if taken[k])
         if cond.absent_else and taken[-1] and explicit >= 2:
             cond.drop_when_following[-1] = True
-        return [k for k in range(count) if not taken[k]]
+        if cond.open_arm is not None:
+            cond.phrases[cond.open_arm] = _arm_words(cond, cond.open_arm)
+        return [k for k in range(count)
+                if not taken[k] and k != cond.open_arm]
     if cond.unread:
         # The reader picks: no value is known, so every arm is one some
         # value takes.
@@ -1847,12 +1868,19 @@ def classify(cond: ChainCondition, sets: list[Assignment],
             cond.phrases[k] = ("chose", or_join([("text", c)
                                                  for c in choices]))
             continue
-        if test is None:
-            earlier = [t for t in cond.tests[:k] if t is not None]
-            test = earlier[0].negated() if len(earlier) == 1 else None
-        phrase = words_phrase(var, test) if test is not None else None
-        cond.phrases[k] = phrase or ("otherwise",)
+        cond.phrases[k] = _arm_words(cond, k)
     return dead
+
+
+def _arm_words(cond: ChainCondition, k: int) -> tuple[Any, ...]:
+    """Arm ``k``'s test said by itself, an `else` after one test as that
+    test negated, else "Otherwise"."""
+    test = cond.tests[k]
+    if test is None:
+        earlier = [t for t in cond.tests[:k] if t is not None]
+        test = earlier[0].negated() if len(earlier) == 1 else None
+    phrase = words_phrase(cond.variable, test) if test is not None else None
+    return phrase or ("otherwise",)
 
 
 def call_picks(cond: ChainCondition, sets: list[Assignment],

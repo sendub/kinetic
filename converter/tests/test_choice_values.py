@@ -356,3 +356,27 @@ def test_a_choice_the_story_ends_at_takes_no_arm(tmp_path: Path) -> None:
     labels = [r[0] for r in decision_shape(manifest)["routes"]]
     assert labels == ["If you chose: Fill it", "If you chose: Leave it"]
     check_folder(tmp_path, out, manifest)
+
+
+def test_scenes_a_shown_screen_calls_are_each_read_once(tmp_path: Path
+                                                        ) -> None:
+    """A room's screen calls two scenes the converter reads after the
+    story (`Call ("x")`). They may run at any time, but set nothing here:
+    the test still follows its choice."""
+    script = ("default lamp = False\ndefault warm = False\n" + LEAD
+              + SCENES["jump"]
+              + TEST.replace("    return\n", "    jump kitchen_room\n")
+              + "screen kitchen():\n    if warm:\n"
+                '        textbutton "Kettle" action Call ("kettle")\n'
+                '    textbutton "Window" action Call ("window")\n'
+                '    textbutton "Bed" action Jump("night")\n'
+                "label kitchen_room:\n"
+                "    $ warm = renpy.random.random() < 0.5\n"
+                "    call screen kitchen\n    jump kitchen_room\n"
+                'label window:\n    "Snow on the sill."\n    return\n'
+                'label kettle:\n    "The kettle sings."\n    return\n'
+                'label night:\n    "Night falls."\n    return\n')
+    _out, manifest, _ledger, _err = extract(tmp_path, script)
+    (test,) = [b for b in manifest["branches"] if "follows" in b]
+    assert {"Snow on the sill.", "The kettle sings."} <= set(texts(manifest))
+    assert len(test["routes"]) == 2
