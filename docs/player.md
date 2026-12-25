@@ -641,6 +641,14 @@ choice to the last place it matters.
 - Solid, dashed and dotted still mean read, part read and not read. Two
   routes of one choice never share a colour (up to eight routes), and
   gold and the soft blue of the ways back are never a route's colour.
+- At most eight lines run side by side, unless one scene tells more
+  apart. Where there would be more, the choices that matter again soonest
+  keep theirs, and the lines of the others are folded into one grey,
+  twisted cord under them, which counts as one of the eight. A line curves
+  out of the cord in its own colour before a scene that depends on its
+  choice and back in after it, when the next such scene is far off: a line
+  that goes into the cord has not ended. A choice always starts with its
+  lines out, and all of one choice's lines fold together.
 
 A choice nothing later depends on is drawn as before.
 
@@ -648,11 +656,14 @@ Hover such a route's pill, or its line anywhere, to light the whole line,
 and the tooltip lists where the route differs: each part's chapter or
 opening words, the first three and how many more. With Spoilers off a
 part you have not reached says only that. Hover a part's mark to see
-whose it is ("The red scarf: this part differs"). Click a mark you have
-reached to read that part as a route that has it, the one you are on if
-it does, and the later scenes then go by that route. A map with many such
-choices is taller, and where the lines leave no place to wrap it at the
-window's width, Full size is drawn smaller to fit.
+whose it is ("The red scarf: this part differs"). A route whose line is
+folded lights the same way, its colour shown along the cord. Hover the
+cord to light every line in it; the tooltip says how many choices it
+holds and lists their questions. Click a mark you have reached to read
+that part as a route that has it, the one you are on if it does, and the
+later scenes then go by that route. A map with many such choices is
+taller. Where long rows run beside each other it is spread a little, to
+leave places to wrap it at the window's width.
 
 ### Full size and Fit
 

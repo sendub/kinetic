@@ -194,6 +194,75 @@ export function linesManifest() {
   };
 }
 
+/** The questions of `foldsManifest`, with their two answers, in order. */
+export const FOLD_CHOICES = [
+  ["What goes in the basket?", "Bread", "Pears"],
+  ["Which coat do you wear?", "The long coat", "The short coat"],
+  ["Who minds the shop?", "Your neighbour", "Your cousin"],
+  ["Which lamp do you bring?", "The oil lamp", "The torch"],
+  ["Where do you leave the key?", "Under the pot", "On the hook"],
+  ["What do you write on the note?", "Back by six", "Back tomorrow"],
+];
+
+/**
+ * More routes side by side than the map draws (Phase 69 item 3b): six
+ * choices of two routes made one after another, then a test of each in the
+ * same order, a line of their own for each route and one to go on with.
+ */
+export function foldsManifest() {
+  const lines = { "fold-start": "A list of things to settle before you go." };
+  const branches = [];
+  const add = (id, after, prompt, labels, on, more = () => ({}), of = {}) => {
+    labels.forEach((label, k) => {
+      lines[`${id}-${k}`] = `${label}, then.`;
+    });
+    lines[on] = "That is settled.";
+    branches.push({
+      id,
+      after,
+      prompt,
+      ...of,
+      routes: labels.map((label, k) => ({
+        id: `r${k}`,
+        label,
+        start: `${id}-${k}`,
+        end: `${id}-${k}`,
+        ...(k === 0 ? { result: "continue" } : {}),
+        ...more(k),
+      })),
+      continuingRoute: "r1",
+      continueAt: on,
+    });
+  };
+  let last = "fold-start";
+  for (const test of [false, true])
+    FOLD_CHOICES.forEach(([prompt, ...labels], n) => {
+      const id = `${test ? "test" : "choice"}${n}`;
+      add(
+        id,
+        last,
+        prompt,
+        labels,
+        `${id}-on`,
+        (k) => (test ? { when: [`r${k}`] } : {}),
+        test ? { follows: `choice${n}` } : {},
+      );
+      last = `${id}-on`;
+    });
+  return {
+    ...linesManifest(),
+    storyId: "kinetic-route-folds",
+    title: "Kinetic route folds",
+    chapters: [],
+    items: Object.entries(lines).map(([id, text]) => ({
+      id,
+      type: "text",
+      text,
+    })),
+    branches,
+  };
+}
+
 /** The folder, a copy of the demo with this manifest, beside the demo. */
 export function buildLinesFolder(name, manifest = linesManifest()) {
   const dir = join(dirname(demoDir), `demo-routelines-${name}`);

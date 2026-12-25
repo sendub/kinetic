@@ -1058,6 +1058,27 @@ msgctxt "map.line.more"
 msgid "and {count} more"
 msgstr "e mais {count}"
 
+#. Branch map tooltip over the grey line that stands for several choices' lines where too many run side by side: a heading, before a short list of the choices' questions. {count} is how many choices.
+#. Placeholders: {count}.
+#. Plural form "one" (CLDR), chosen by {count}.
+msgctxt "map.strand.title#one"
+msgid "{count} choice in this line:"
+msgstr "{count} decisão nesta linha:"
+
+#. Branch map tooltip over the grey line that stands for several choices' lines where too many run side by side: a heading, before a short list of the choices' questions. {count} is how many choices.
+#. Placeholders: {count}.
+#. Plural form "many" (CLDR), chosen by {count}.
+msgctxt "map.strand.title#many"
+msgid "{count} choices in this line:"
+msgstr "{count} de decisões nesta linha:"
+
+#. Branch map tooltip over the grey line that stands for several choices' lines where too many run side by side: a heading, before a short list of the choices' questions. {count} is how many choices.
+#. Placeholders: {count}.
+#. Plural form "other" (CLDR), chosen by {count}.
+msgctxt "map.strand.title#other"
+msgid "{count} choices in this line:"
+msgstr "{count} decisões nesta linha:"
+
 #. Branch map, a route's status: the route last picked there.
 msgctxt "map.route.lastPick"
 msgid "your last pick"

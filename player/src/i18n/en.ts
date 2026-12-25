@@ -439,6 +439,11 @@ export const EN = {
   "map.span.title": "Shared scene",
   /** Branch map tooltip over a line, under the routes it lists: how many more routes the line lights. */
   "map.line.more": "and {count} more",
+  /** Branch map tooltip over the grey line that stands for several choices' lines where too many run side by side: a heading, before a short list of the choices' questions. {count} is how many choices. */
+  "map.strand.title": {
+    one: "{count} choice in this line:",
+    other: "{count} choices in this line:",
+  },
   /** Branch map, a route's status: the route last picked there. */
   "map.route.lastPick": "your last pick",
   /** Branch map tooltip, under a route of a choice that later scenes depend on: a heading, before a short list of the later places where the story differs for that route (each a chapter's name or a line's opening words). */

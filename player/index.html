@@ -2529,6 +2529,9 @@
         --k-route-5: #3aa85b;
         --k-route-6: #6db0f4;
         --k-route-7: #cb73c4;
+        /* Several choices' lines folded into one cord, and its twist. */
+        --k-strand: #a5a3a0;
+        --k-strand-twist: #38383c;
         /* An empty thumbnail (its picture still loading). */
         --k-thumb: rgb(46, 46, 52);
         /* The header's height, so the view can paint the ground's radial
@@ -2824,12 +2827,16 @@
       /* The routes' lines side by side (render/routelines.ts `BUNDLE`), in
          the looks of a stretch's own line. They thicken as they shrink
          only until they all but touch their neighbours. */
-      #branchmap .map-line {
+      #branchmap .map-line,
+      #branchmap .map-strand,
+      #branchmap .map-twist {
         --strand-px: min(1.4, var(--line-px, 1));
         fill: none;
+        stroke-linejoin: round;
+      }
+      #branchmap .map-line {
         stroke-width: calc(4px * var(--strand-px));
         stroke-linecap: round;
-        stroke-linejoin: round;
       }
       #branchmap .map-line-partly {
         stroke-dasharray:
@@ -2862,6 +2869,19 @@
       }
       .map-line-7 {
         stroke: var(--k-route-7);
+      }
+      /* Lines folded together (render/routelines.ts `STRAND`): one cord in no
+         route's colour, its twist drawn over it, read or not. */
+      #branchmap .map-strand {
+        stroke: var(--k-strand);
+        stroke-width: calc(6px * var(--strand-px));
+      }
+      #branchmap .map-twist {
+        stroke: var(--k-strand-twist);
+        stroke-width: calc(6px * var(--strand-px));
+        stroke-dasharray:
+          calc(2px * var(--strand-px))
+          calc(5px * var(--strand-px));
       }
       /* A "continues" tick's slash: its line's colour and weight, solid
          even on a dashed or dotted line, so it reads as a tick. */
@@ -3366,6 +3386,8 @@
           --k-route-5: #53b887;
           --k-route-6: #fd95dc;
           --k-route-7: #a8a917;
+          --k-strand: #c6c4c1;
+          --k-strand-twist: #000000;
         }
         .map-svg .map-count {
           fill: rgb(var(--k-ink));

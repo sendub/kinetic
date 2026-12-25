@@ -15160,7 +15160,29 @@ truthful: an unchecked box means nothing was accepted.
       and lit looked at; diff scanned, nothing met. Lead: the first
       conversion has stretches 8,317 and 6,986 wide with no place to
       wrap, so Full size draws at a fifth (item 3b).
-- [ ] Too many routes at once (item 3b).
+- [x] Too many routes at once (item 3b). At most 8 lines run side by side
+      (`BUNDLE.most`); past that the choices whose next part is furthest
+      on fold whole into one grey cord under the others, their lines
+      curving out in their colours before a part and back in after it.
+      Pointing at a folded route lights it along the cord too, and at the
+      cord all it holds, with their questions. A main-line decision too
+      wide to wrap is laid out again with columns every 576 px that only
+      straight lines cross. One finished conversion's Full size at 1,280
+      goes from a scale of 0.15 to 1, the other stays at 1. Decisions
+      taken: the limit is 8, as there are eight colours (the user judges
+      it before the closer); a choice with more routes than that folds
+      between its tests and comes out whole; a colour is picked by how
+      seldom lines out together use it; one choice of about 150 routes or
+      more is still wider than the view. Tests: `routefolds.test.ts`, 13
+      of 20 fail with folding off and 2 with the columns off; scenario
+      part `routeFolds`. Subagent: map layout in Node within a tenth of
+      before; the large conversion's first open 0.4 s from 0.24 s.
+      Orchestrator: `npm test` 3336, `npm run check`, `branchmap follows`
+      286/286 on both engines; both conversions' maps, with neutral
+      words, looked at; diff scanned, nothing met. Left: where a choice
+      with many routes meets others at a join two lines can run 1 to 2 px
+      apart for a short way; that conversion's Full size is tall, 244,000
+      px at 1,280.
 - [ ] Skip shows each picture whole (item 4).
 - [ ] No engine's own names in Kinetic (item 4b).
 - [ ] A test follows the choice behind it, wherever the value was set

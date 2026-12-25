@@ -136,6 +136,16 @@
 // says whose it is; a line's own hover names its route; the stock question
 // is nowhere. partClick: a click on a part another route reads lands on it,
 // and the later tests go on by that route. Screenshots routes-*.png.
+//
+// routeFolds (Phase 69 item 3b, the folder of routelines.mjs with six
+// choices made one after another and tested in that order later): where all
+// twelve routes would run side by side, the lines of the three choices
+// tested next are out and the other three's are one strand under them, in
+// no line's colour, at Full size's own scale; the strand's tip says how many
+// choices it holds and their questions (hidden with Spoilers off while not
+// reached); a hover on the pill of the choice tested last lights one line in
+// its colour from its choice to its part, along the strand's place between.
+// Screenshots folds-*.png.
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -178,6 +188,8 @@ import {
 import { buildLanesFolder, LANES_LABELS, LANES_TEXT } from "./returnlanes.mjs";
 import {
   buildLinesFolder,
+  FOLD_CHOICES,
+  foldsManifest,
   LINE_LABELS,
   LINES_TEXT,
   SCARF_PROMPT,
@@ -185,7 +197,7 @@ import {
 } from "./routelines.mjs";
 
 export const title =
-  "branch map: open, here-marker (endings too), Full size scrolling (wheel, scroll bar, drag, keys) and nothing else moving, Fit still, the Full size | Fit button and F, C and N, fit fills and refits on resize, no text selection, jumps, Esc, M over Esc, spoilers, header, instant key hints, remembered view (C rule, reload, resize, layout change), marker on the start after reset, line widths in both views, one look either side of 0.6x, ways back over the top and the hover's lit path, join dots only where lines meet and the hover lit to the next turn, no break where a dot went and a lit path keeping every shape, hover over lines, a line for every route later scenes depend on and a click on a part";
+  "branch map: open, here-marker (endings too), Full size scrolling (wheel, scroll bar, drag, keys) and nothing else moving, Fit still, the Full size | Fit button and F, C and N, fit fills and refits on resize, no text selection, jumps, Esc, M over Esc, spoilers, header, instant key hints, remembered view (C rule, reload, resize, layout change), marker on the start after reset, line widths in both views, one look either side of 0.6x, ways back over the top and the hover's lit path, join dots only where lines meet and the hover lit to the next turn, no break where a dot went and a lit path keeping every shape, hover over lines, a line for every route later scenes depend on, a click on a part, and too many of those lines folded into one";
 
 const shots = join(repoRoot, ".tmp", "branchmap-shots");
 mkdirSync(shots, { recursive: true });
@@ -393,6 +405,7 @@ export const parts = [
   lineHover,
   routeLines,
   partClick,
+  routeFolds,
 ];
 
 async function mainView({ check, open }) {
@@ -4318,6 +4331,155 @@ async function routeLines({ check, open }) {
   }
   check(
     "at Full size and Fit a hover on the red scarf's pill lights its line alone with the parts it goes through and says where it differs, two parts by their opening words and the one not reached by none; on the part green and blue share, both their lines, and whose it is; on one route's line that route's alone; moving off clears it",
+    results.length === 2 && results.every((r) => r.ok),
+    results,
+  );
+  rmSync(folder, { recursive: true, force: true });
+}
+
+/** The strand's level stretches and a layer's lines, on screen. */
+const READ_FOLDS = (layer) => {
+  const levels = (el) => {
+    const at = el.getScreenCTM();
+    return Array.from(
+      el.getAttribute("d").matchAll(/([-\d.e]+) ([-\d.e]+)H([-\d.e]+)/g),
+      (m) => {
+        const [a, b] = [Number(m[1]), Number(m[3])].map((x) => x * at.a + at.e);
+        return [Math.min(a, b), Math.max(a, b), Number(m[2]) * at.d + at.f];
+      },
+    );
+  };
+  const all = (sel) =>
+    Array.from(document.querySelectorAll(`#branchmap ${layer} ${sel}`));
+  return {
+    strand: all(".map-strand").flatMap(levels),
+    strandColour: all(".map-strand").map((el) => getComputedStyle(el).stroke),
+    lines: all(".map-line").flatMap((el) =>
+      levels(el).map((level) => [...level, getComputedStyle(el).stroke]),
+    ),
+    parts: all(".map-part").reduce(
+      (n, el) => n + (el.getAttribute("d")?.match(/M/g)?.length ?? 1),
+      0,
+    ),
+  };
+};
+
+async function routeFolds({ check, open }) {
+  const folder = buildLinesFolder("folds", foldsManifest());
+  const { page, cdp } = await open("folds", {
+    closeHelp: true,
+    manualChoices: true,
+    folder,
+  });
+  await page.setViewport({ width: 1280, height: 720 });
+  await openMap(page, cdp);
+  await showMapView(page, cdp, "full");
+  const lastPill = await nodeAt(page, "Unseen route");
+  const { scale } = await page.evaluate(READ_MAP);
+  const drawn = await page.evaluate(READ_FOLDS, ".map-detail");
+  // The routes' lines over the middle of a stretch of the strand.
+  const over = ([x0, x1, y]) => {
+    const x = (x0 + x1) / 2;
+    return drawn.lines
+      .filter((l) => l[0] <= x && l[1] >= x && l[2] < y && y - l[2] < 60)
+      .map((l) => ({ dy: Math.round(y - l[2]), colour: l[3] }))
+      .sort((a, b) => a.dy - b.dy);
+  };
+  // The strand's last stretch before the first test: all twelve are in play.
+  const mark = await page.evaluate(() => {
+    const r = document
+      .querySelector("#branchmap .map-detail .map-part")
+      .getBoundingClientRect();
+    return { x: r.x, y: r.y + r.height / 2 };
+  });
+  const held = drawn.strand
+    .filter(
+      (s) => s[1] < mark.x && s[1] - s[0] > 20 && Math.abs(s[2] - mark.y) < 60,
+    )
+    .sort((a, b) => b[1] - a[1])[0];
+  const above = held === undefined ? [] : over(held);
+  await page.screenshot({ path: join(shots, "folds-full.png") });
+  check(
+    "with twelve routes in play six lines run side by side in six colours, the other six folded into one strand under them in a colour of its own, at Full size's own scale",
+    scale === 1 &&
+      lastPill !== null &&
+      above.map(({ dy }) => dy).join() === "10,17,27,34,44,51" &&
+      new Set(above.map(({ colour }) => colour)).size === 6 &&
+      drawn.strandColour.every((c) => above.every((l) => l.colour !== c)),
+    { scale, held, above, colours: drawn.strandColour },
+  );
+
+  const tip = () =>
+    page.evaluate(() => {
+      const el = document.querySelector("#branchmap .map-tip");
+      return el === null || el.hidden
+        ? null
+        : Array.from(el.querySelectorAll("strong, span"), (e) => e.textContent);
+    });
+  const hoverStrand = async () => {
+    await mouse(cdp, "mouseMoved", 4, 716, 0);
+    await sleep(100);
+    await mouse(cdp, "mouseMoved", (held[0] + held[1]) / 2, held[2] + 1, 0);
+    await sleep(150);
+    return tip();
+  };
+  const hidden = await hoverStrand();
+  await page.evaluate(() => {
+    document.querySelector('#branchmap [data-act="spoil"]')?.click();
+  });
+  await sleep(200);
+  const told = await hoverStrand();
+  const lit = await page.evaluate(READ_FOLDS, ".map-lit");
+  await page.screenshot({ path: join(shots, "folds-strand.png") });
+  check(
+    "the strand's tip says it holds three choices, their questions only with Spoilers on, and a hover on it lights it",
+    hidden?.[0] === "3 choices in this line:" &&
+      hidden.length === 4 &&
+      hidden.slice(1).every((line) => line === "Decision not reached") &&
+      told?.join("|") ===
+        [
+          "3 choices in this line:",
+          ...FOLD_CHOICES.slice(3).map(([prompt]) => prompt),
+        ].join("|") &&
+      lit.strand.length > 0,
+    { hidden, told, lit: lit.strand.length },
+  );
+
+  const results = [];
+  for (const view of ["full", "fit"]) {
+    await showMapView(page, cdp, view);
+    const at = await page.evaluate(READ_FOLDS, ".map-detail");
+    const pill = await nodeAt(page, `1. ${FOLD_CHOICES[5][1]}`);
+    await mouse(cdp, "mouseMoved", pill.x, pill.y, 0);
+    await sleep(150);
+    const one = await page.evaluate(READ_FOLDS, ".map-lit");
+    await page.screenshot({ path: join(shots, `folds-hover-${view}.png`) });
+    const said = await tip();
+    // Its line where the strand is, over most of the strand's own length.
+    const along = at.strand.filter(([x0, x1, y]) =>
+      one.lines.some(
+        (l) => l[0] <= x0 + 1 && l[1] >= x1 - 1 && Math.abs(l[2] - y) < 0.6,
+      ),
+    );
+    const r = {
+      view,
+      one: new Set(one.lines.map((l) => l[3])).size === 1,
+      noStrand: one.strand.length === 0,
+      // The parts of the five tests it passes, and its own of the sixth.
+      parts: one.parts === 11,
+      along: along.length > 0 && along.some(([x0, x1]) => x1 - x0 > 5),
+      tip:
+        said?.[0] === `1. ${FOLD_CHOICES[5][1]}` &&
+        said.includes("Differs later at:"),
+    };
+    r.ok = Object.entries(r).every(([k, v]) => k === "view" || v === true);
+    if (!r.ok) Object.assign(r, { got: { said, one, strand: at.strand } });
+    results.push(r);
+    await mouse(cdp, "mouseMoved", 4, 716, 0);
+    await sleep(100);
+  }
+  check(
+    "at Full size and Fit a hover on the pill of the choice tested last lights one line, in one colour, on through the parts of the other tests to its own, along the strand's place where it is folded, and says where it differs",
     results.length === 2 && results.every((r) => r.ok),
     results,
   );

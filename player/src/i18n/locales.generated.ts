@@ -218,6 +218,14 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "حشو",
     "map.span.title": "مشهد مشترك",
     "map.line.more": "و{count} أخرى",
+    "map.strand.title": {
+      "zero": "{count} اختيار في هذا الخط:",
+      "one": "اختيار واحد في هذا الخط:",
+      "two": "اختياران في هذا الخط:",
+      "few": "{count} اختيارات في هذا الخط:",
+      "many": "{count} اختيارًا في هذا الخط:",
+      "other": "{count} اختيار في هذا الخط:"
+    },
     "map.route.lastPick": "اختيارك الأخير",
     "map.route.differs": "يختلف لاحقًا في:",
     "map.part.passed": "يتابع دون جزء موجود في مسارات أخرى",
@@ -506,6 +514,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "запълване",
     "map.span.title": "Обща сцена",
     "map.line.more": "и още {count}",
+    "map.strand.title": {
+      "one": "{count} избор в тази линия:",
+      "other": "{count} избора в тази линия:"
+    },
     "map.route.lastPick": "последният ви избор",
     "map.route.differs": "Различава се по-късно при:",
     "map.part.passed": "Продължава без част, която други имат",
@@ -785,6 +797,11 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "farciment",
     "map.span.title": "Escena compartida",
     "map.line.more": "i {count} més",
+    "map.strand.title": {
+      "one": "{count} decisió en aquesta línia:",
+      "many": "{count} de decisions en aquesta línia:",
+      "other": "{count} decisions en aquesta línia:"
+    },
     "map.route.lastPick": "la vostra última tria",
     "map.route.differs": "Més endavant canvia a:",
     "map.part.passed": "Continua sense una part que altres rutes tenen",
@@ -1070,6 +1087,12 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "výplň",
     "map.span.title": "Společná scéna",
     "map.line.more": "a další {count}",
+    "map.strand.title": {
+      "one": "{count} volba v této čáře:",
+      "few": "{count} volby v této čáře:",
+      "many": "{count} volby v této čáře:",
+      "other": "{count} voleb v této čáře:"
+    },
     "map.route.lastPick": "vaše poslední volba",
     "map.route.differs": "Později se liší zde:",
     "map.part.passed": "Pokračuje bez části, kterou jiné cesty mají",
@@ -1352,6 +1375,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "fyld",
     "map.span.title": "Fælles scene",
     "map.line.more": "og {count} mere",
+    "map.strand.title": {
+      "one": "{count} valg i denne linje:",
+      "other": "{count} valg i denne linje:"
+    },
     "map.route.lastPick": "dit seneste valg",
     "map.route.differs": "Er anderledes senere ved:",
     "map.part.passed": "Fortsætter uden en del, som andre ruter har",
@@ -1628,6 +1655,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "Füller",
     "map.span.title": "Gemeinsame Szene",
     "map.line.more": "und {count} weitere",
+    "map.strand.title": {
+      "one": "{count} Entscheidung in dieser Linie:",
+      "other": "{count} Entscheidungen in dieser Linie:"
+    },
     "map.route.lastPick": "zuletzt gewählt",
     "map.route.differs": "Unterscheidet sich später bei:",
     "map.part.passed": "Geht ohne einen Teil weiter, den andere Routen haben",
@@ -1904,6 +1935,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "παραγέμισμα",
     "map.span.title": "Κοινή σκηνή",
     "map.line.more": "και {count} ακόμη",
+    "map.strand.title": {
+      "one": "{count} επιλογή σε αυτή τη γραμμή:",
+      "other": "{count} επιλογές σε αυτή τη γραμμή:"
+    },
     "map.route.lastPick": "η τελευταία σας επιλογή",
     "map.route.differs": "Διαφέρει αργότερα σε:",
     "map.part.passed": "Συνεχίζει χωρίς ένα μέρος που έχουν άλλες διαδρομές",
@@ -2183,6 +2218,11 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "relleno",
     "map.span.title": "Escena compartida",
     "map.line.more": "y {count} más",
+    "map.strand.title": {
+      "one": "{count} decisión en esta línea:",
+      "many": "{count} de decisiones en esta línea:",
+      "other": "{count} decisiones en esta línea:"
+    },
     "map.route.lastPick": "tu última elección",
     "map.route.differs": "Más adelante cambia en:",
     "map.part.passed": "Sigue sin una parte que otras rutas tienen",
@@ -2465,6 +2505,11 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "relleno",
     "map.span.title": "Escena compartida",
     "map.line.more": "y {count} más",
+    "map.strand.title": {
+      "one": "{count} decisión en esta línea:",
+      "many": "{count} de decisiones en esta línea:",
+      "other": "{count} decisiones en esta línea:"
+    },
     "map.route.lastPick": "tu última elección",
     "map.route.differs": "Más adelante cambia en:",
     "map.part.passed": "Sigue sin una parte que otras rutas tienen",
@@ -2744,6 +2789,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "پرکننده",
     "map.span.title": "صحنهٔ مشترک",
     "map.line.more": "و {count} مورد دیگر",
+    "map.strand.title": {
+      "one": "{count} انتخاب در این خط:",
+      "other": "{count} انتخاب در این خط:"
+    },
     "map.route.lastPick": "آخرین انتخاب شما",
     "map.route.differs": "بعدتر در اینجاها فرق می‌کند:",
     "map.part.passed": "بدون بخشی که مسیرهای دیگر دارند ادامه می‌یابد",
@@ -3020,6 +3069,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "täyte",
     "map.span.title": "Yhteinen kohtaus",
     "map.line.more": "ja {count} muuta",
+    "map.strand.title": {
+      "one": "{count} valinta tässä viivassa:",
+      "other": "{count} valintaa tässä viivassa:"
+    },
     "map.route.lastPick": "viimeisin valintasi",
     "map.route.differs": "Eroaa myöhemmin kohdassa:",
     "map.part.passed": "Jatkuu ilman osaa, joka muilla reiteillä on",
@@ -3299,6 +3352,11 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "remplissage",
     "map.span.title": "Scène commune",
     "map.line.more": "et {count} de plus",
+    "map.strand.title": {
+      "one": "{count} choix dans cette ligne :",
+      "many": "{count} de choix dans cette ligne :",
+      "other": "{count} choix dans cette ligne :"
+    },
     "map.route.lastPick": "votre dernier choix",
     "map.route.differs": "Diffère plus loin à :",
     "map.part.passed": "Continue sans une partie que d’autres parcours ont",
@@ -3581,6 +3639,11 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "מילוי",
     "map.span.title": "סצנה משותפת",
     "map.line.more": "ועוד {count}",
+    "map.strand.title": {
+      "one": "בחירה אחת בקו הזה:",
+      "two": "{count} בחירות בקו הזה:",
+      "other": "{count} בחירות בקו הזה:"
+    },
     "map.route.lastPick": "הבחירה האחרונה שלך",
     "map.route.differs": "שונה בהמשך ב:",
     "map.part.passed": "ממשיך בלי חלק שיש למסלולים אחרים",
@@ -3860,6 +3923,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "भराव",
     "map.span.title": "साझा दृश्य",
     "map.line.more": "और {count} अन्य",
+    "map.strand.title": {
+      "one": "इस रेखा में {count} चुनाव:",
+      "other": "इस रेखा में {count} चुनाव:"
+    },
     "map.route.lastPick": "आपका पिछला चुनाव",
     "map.route.differs": "आगे यहाँ अलग है:",
     "map.part.passed": "उस हिस्से के बिना आगे बढ़ता है जो दूसरे रास्तों में है",
@@ -4139,6 +4206,11 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "popuna",
     "map.span.title": "Zajednička scena",
     "map.line.more": "i još {count}",
+    "map.strand.title": {
+      "one": "{count} izbor u ovoj liniji:",
+      "few": "{count} izbora u ovoj liniji:",
+      "other": "{count} izbora u ovoj liniji:"
+    },
     "map.route.lastPick": "vaš posljednji izbor",
     "map.route.differs": "Kasnije se razlikuje ovdje:",
     "map.part.passed": "Nastavlja bez dijela koji druge rute imaju",
@@ -4418,6 +4490,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "kitöltés",
     "map.span.title": "Közös jelenet",
     "map.line.more": "és még {count}",
+    "map.strand.title": {
+      "one": "{count} választás ebben a vonalban:",
+      "other": "{count} választás ebben a vonalban:"
+    },
     "map.route.lastPick": "legutóbbi választása",
     "map.route.differs": "Később itt tér el:",
     "map.part.passed": "Egy olyan rész nélkül folytatódik, amely más ágakban megvan",
@@ -4691,6 +4767,9 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "pengisi",
     "map.span.title": "Adegan bersama",
     "map.line.more": "dan {count} lainnya",
+    "map.strand.title": {
+      "other": "{count} pilihan dalam garis ini:"
+    },
     "map.route.lastPick": "pilihan terakhir Anda",
     "map.route.differs": "Nanti berbeda di:",
     "map.part.passed": "Berlanjut tanpa bagian yang ada di rute lain",
@@ -4967,6 +5046,11 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "riempitivo",
     "map.span.title": "Scena comune",
     "map.line.more": "e altri {count}",
+    "map.strand.title": {
+      "one": "{count} scelta in questa linea:",
+      "many": "{count} di scelte in questa linea:",
+      "other": "{count} scelte in questa linea:"
+    },
     "map.route.lastPick": "la tua ultima scelta",
     "map.route.differs": "Più avanti cambia in:",
     "map.part.passed": "Prosegue senza una parte che altri percorsi hanno",
@@ -5243,6 +5327,9 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "つなぎ",
     "map.span.title": "共通シーン",
     "map.line.more": "ほか {count} 件",
+    "map.strand.title": {
+      "other": "この線にまとめた選択 {count} 件："
+    },
     "map.route.lastPick": "前回の選択",
     "map.route.differs": "この先で異なる場面：",
     "map.part.passed": "他のルートにある場面を通らずに進む",
@@ -5513,6 +5600,9 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "채우기",
     "map.span.title": "공통 장면",
     "map.line.more": "외 {count}개",
+    "map.strand.title": {
+      "other": "이 선에 모인 선택 {count}개:"
+    },
     "map.route.lastPick": "마지막 선택",
     "map.route.differs": "이후 달라지는 곳:",
     "map.part.passed": "다른 루트에 있는 부분 없이 이어짐",
@@ -5783,6 +5873,9 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "pengisi",
     "map.span.title": "Babak bersama",
     "map.line.more": "dan {count} lagi",
+    "map.strand.title": {
+      "other": "{count} pilihan dalam garisan ini:"
+    },
     "map.route.lastPick": "pilihan terakhir anda",
     "map.route.differs": "Berbeza kemudian di:",
     "map.part.passed": "Bersambung tanpa bahagian yang ada pada laluan lain",
@@ -6056,6 +6149,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "fyll",
     "map.span.title": "Felles scene",
     "map.line.more": "og {count} til",
+    "map.strand.title": {
+      "one": "{count} valg i denne linjen:",
+      "other": "{count} valg i denne linjen:"
+    },
     "map.route.lastPick": "ditt siste valg",
     "map.route.differs": "Er annerledes senere ved:",
     "map.part.passed": "Fortsetter uten en del som andre ruter har",
@@ -6332,6 +6429,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "opvulling",
     "map.span.title": "Gedeelde scène",
     "map.line.more": "en nog {count}",
+    "map.strand.title": {
+      "one": "{count} keuze in deze lijn:",
+      "other": "{count} keuzes in deze lijn:"
+    },
     "map.route.lastPick": "je laatste keuze",
     "map.route.differs": "Verschilt later bij:",
     "map.part.passed": "Gaat verder zonder een deel dat andere routes hebben",
@@ -6614,6 +6715,12 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "wypełniacz",
     "map.span.title": "Wspólna scena",
     "map.line.more": "i jeszcze {count}",
+    "map.strand.title": {
+      "one": "{count} wybór w tej linii:",
+      "few": "{count} wybory w tej linii:",
+      "many": "{count} wyborów w tej linii:",
+      "other": "{count} wyboru w tej linii:"
+    },
     "map.route.lastPick": "ostatni wybór",
     "map.route.differs": "Później różni się tutaj:",
     "map.part.passed": "Toczy się dalej bez części, którą mają inne ścieżki",
@@ -6899,6 +7006,11 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "preenchimento",
     "map.span.title": "Cena compartilhada",
     "map.line.more": "e mais {count}",
+    "map.strand.title": {
+      "one": "{count} decisão nesta linha:",
+      "many": "{count} de decisões nesta linha:",
+      "other": "{count} decisões nesta linha:"
+    },
     "map.route.lastPick": "sua última escolha",
     "map.route.differs": "Mais adiante muda em:",
     "map.part.passed": "Continua sem uma parte que outras rotas têm",
@@ -7181,6 +7293,11 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "preenchimento",
     "map.span.title": "Cena partilhada",
     "map.line.more": "e mais {count}",
+    "map.strand.title": {
+      "one": "{count} decisão nesta linha:",
+      "many": "{count} de decisões nesta linha:",
+      "other": "{count} decisões nesta linha:"
+    },
     "map.route.lastPick": "a sua última escolha",
     "map.route.differs": "Mais à frente muda em:",
     "map.part.passed": "Continua sem uma parte que outras rotas têm",
@@ -7463,6 +7580,11 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "umplutură",
     "map.span.title": "Scenă comună",
     "map.line.more": "și încă {count}",
+    "map.strand.title": {
+      "one": "{count} alegere în această linie:",
+      "few": "{count} alegeri în această linie:",
+      "other": "{count} de alegeri în această linie:"
+    },
     "map.route.lastPick": "ultima ta alegere",
     "map.route.differs": "Diferă mai târziu la:",
     "map.part.passed": "Continuă fără o parte pe care alte rute o au",
@@ -7748,6 +7870,12 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "заполнитель",
     "map.span.title": "Общая сцена",
     "map.line.more": "и ещё {count}",
+    "map.strand.title": {
+      "one": "{count} выбор в этой линии:",
+      "few": "{count} выбора в этой линии:",
+      "many": "{count} выборов в этой линии:",
+      "other": "{count} выбора в этой линии:"
+    },
     "map.route.lastPick": "ваш последний выбор",
     "map.route.differs": "Дальше отличается здесь:",
     "map.part.passed": "Продолжается без части, которая есть в других ветках",
@@ -8036,6 +8164,12 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "výplň",
     "map.span.title": "Spoločná scéna",
     "map.line.more": "a ďalšie {count}",
+    "map.strand.title": {
+      "one": "{count} voľba v tejto čiare:",
+      "few": "{count} voľby v tejto čiare:",
+      "many": "{count} voľby v tejto čiare:",
+      "other": "{count} volieb v tejto čiare:"
+    },
     "map.route.lastPick": "vaša posledná voľba",
     "map.route.differs": "Neskôr sa líši tu:",
     "map.part.passed": "Pokračuje bez časti, ktorú iné cesty majú",
@@ -8318,6 +8452,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "utfyllnad",
     "map.span.title": "Gemensam scen",
     "map.line.more": "och {count} till",
+    "map.strand.title": {
+      "one": "{count} val i den här linjen:",
+      "other": "{count} val i den här linjen:"
+    },
     "map.route.lastPick": "ditt senaste val",
     "map.route.differs": "Skiljer sig senare vid:",
     "map.part.passed": "Fortsätter utan en del som andra rutter har",
@@ -8594,6 +8732,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "kijaza",
     "map.span.title": "Onyesho la pamoja",
     "map.line.more": "na {count} zaidi",
+    "map.strand.title": {
+      "one": "Chaguo {count} katika mstari huu:",
+      "other": "Chaguo {count} katika mstari huu:"
+    },
     "map.route.lastPick": "chaguo lako la mwisho",
     "map.route.differs": "Baadaye inatofautiana hapa:",
     "map.part.passed": "Inaendelea bila sehemu ambayo njia nyingine zinayo",
@@ -8867,6 +9009,9 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "ส่วนเติม",
     "map.span.title": "ฉากร่วม",
     "map.line.more": "และอีก {count} รายการ",
+    "map.strand.title": {
+      "other": "{count} ทางเลือกในเส้นนี้:"
+    },
     "map.route.lastPick": "ตัวเลือกล่าสุดของคุณ",
     "map.route.differs": "ต่างออกไปภายหลังที่:",
     "map.part.passed": "ดำเนินต่อโดยไม่มีส่วนที่เส้นทางอื่นมี",
@@ -9140,6 +9285,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "dolgu",
     "map.span.title": "Ortak sahne",
     "map.line.more": "ve {count} tane daha",
+    "map.strand.title": {
+      "one": "Bu çizgide {count} seçim:",
+      "other": "Bu çizgide {count} seçim:"
+    },
     "map.route.lastPick": "son seçiminiz",
     "map.route.differs": "Daha sonra burada farklılaşır:",
     "map.part.passed": "Diğer rotalarda olan bir bölüm olmadan devam eder",
@@ -9422,6 +9571,12 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "заповнювач",
     "map.span.title": "Спільна сцена",
     "map.line.more": "і ще {count}",
+    "map.strand.title": {
+      "one": "{count} вибір у цій лінії:",
+      "few": "{count} вибори в цій лінії:",
+      "many": "{count} виборів у цій лінії:",
+      "other": "{count} вибору в цій лінії:"
+    },
     "map.route.lastPick": "ваш останній вибір",
     "map.route.differs": "Далі відрізняється тут:",
     "map.part.passed": "Продовжується без частини, яка є в інших гілках",
@@ -9704,6 +9859,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "بھرتی",
     "map.span.title": "مشترکہ منظر",
     "map.line.more": "اور {count} مزید",
+    "map.strand.title": {
+      "one": "اس لکیر میں {count} انتخاب:",
+      "other": "اس لکیر میں {count} انتخاب:"
+    },
     "map.route.lastPick": "آپ کا آخری انتخاب",
     "map.route.differs": "آگے یہاں مختلف ہے:",
     "map.part.passed": "اس حصے کے بغیر آگے بڑھتا ہے جو دوسرے راستوں میں ہے",
@@ -9977,6 +10136,9 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "phần đệm",
     "map.span.title": "Cảnh chung",
     "map.line.more": "và {count} tuyến khác",
+    "map.strand.title": {
+      "other": "{count} lựa chọn trong đường này:"
+    },
     "map.route.lastPick": "lựa chọn gần nhất của bạn",
     "map.route.differs": "Về sau khác ở:",
     "map.part.passed": "Tiếp tục mà không có phần các tuyến khác có",
@@ -10247,6 +10409,9 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "填充",
     "map.span.title": "共通场景",
     "map.line.more": "及另外 {count} 条",
+    "map.strand.title": {
+      "other": "此线中的 {count} 个选择："
+    },
     "map.route.lastPick": "你上次的选择",
     "map.route.differs": "之后的不同之处：",
     "map.part.passed": "继续前进，没有其他路线拥有的部分",
@@ -10517,6 +10682,9 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "map.route.filler": "填充",
     "map.span.title": "共通場景",
     "map.line.more": "及另外 {count} 條",
+    "map.strand.title": {
+      "other": "此線中的 {count} 個選擇："
+    },
     "map.route.lastPick": "你上次的選擇",
     "map.route.differs": "之後的不同之處：",
     "map.part.passed": "繼續前進，沒有其他路線擁有的部分",

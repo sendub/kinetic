@@ -150,13 +150,14 @@ import {
   routeText,
   type SavedMapView,
   scrollView,
+  strandAt,
   stripSignature,
   tickBox,
   tickPaths,
   viewFor,
   visibleWorld,
 } from "./mapmodel";
-import type { Bundle } from "./routelines";
+import { type Bundle, STRAND } from "./routelines";
 
 /**
  * The header's buttons, in order: what each does, its text (the Spoilers
@@ -580,6 +581,38 @@ export function describeLine(
   };
 }
 
+/**
+ * What the tooltip of a strand of folded lines says (Phase 69 item 3b): how
+ * many choices are in it, then their questions, cut short and hidden as
+ * their nodes' are with Spoilers off; at most `LINE_TIP_ROUTES`, and past
+ * that how many more. Pure.
+ */
+export function describeStrand(
+  model: MapModel,
+  marks: MapMarks,
+  choices: readonly number[],
+): {
+  title: string;
+  choices: { text: string; lang?: string }[];
+  more: number;
+} {
+  const shown =
+    choices.length > LINE_TIP_ROUTES
+      ? choices.slice(0, LINE_TIP_ROUTES - 1)
+      : choices;
+  return {
+    title: t("map.strand.title", { count: choices.length }),
+    choices: shown.map((index) => {
+      const lang = promptShown(model, marks, index)?.lang;
+      return {
+        text: cutShort(promptText(model, marks, index), LINE_TIP_PART),
+        ...(lang ? { lang } : {}),
+      };
+    }),
+    more: choices.length - shown.length,
+  };
+}
+
 /** A world rectangle (culling); null means everything. */
 export type WorldRect = { x0: number; y0: number; x1: number; y1: number };
 
@@ -645,17 +678,30 @@ export function linesMarkup(
   // drawn over the ordinary ones: a path per colour and look.
   const own: Record<string, string[]> = {};
   const over: Record<string, string[]> = { "map-dot": [], "map-end": [] };
-  const ownClass = (line: number, look: string) =>
-    `map-line map-line-${model.lines?.lines[line].colour} map-line-${look}`;
-  const shown = (line: number) =>
-    lit?.lines === undefined || lit.lines.has(line);
+  // Null for one not lit. A strand of folded lines with one of them lit is
+  // drawn as that one, in its colour: its path goes on through its folds.
+  const ownClass = (
+    { line, holds, among = holds }: Pick<MapLeg, "line" | "holds" | "among">,
+    look: string,
+  ): string | null => {
+    const only = lit?.lines;
+    const isLit = (id: number) => only === undefined || only.has(id);
+    const shown = holds.filter(isLit);
+    if (shown.length === 0) return null;
+    if (
+      line === STRAND &&
+      (only === undefined || among.filter(isLit).length > 1)
+    )
+      return "map-strand";
+    return `map-line map-line-${model.lines?.lines[shown[0]].colour} map-line-${look}`;
+  };
   const drawLegs = (legs: readonly MapLeg[], look: string) => {
-    for (const { line, d } of legs)
-      if (shown(line)) {
-        const cls = ownClass(line, look);
-        own[cls] ??= [];
-        own[cls].push(d);
-      }
+    for (const leg of legs) {
+      const cls = ownClass(leg, look);
+      if (cls === null) continue;
+      own[cls] ??= [];
+      own[cls].push(leg.d);
+    }
   };
   /** The lines of a bundle as straight pieces of one look. */
   const abreast = (
@@ -665,9 +711,10 @@ export function linesMarkup(
     x1: number,
     y: number,
   ) =>
-    [...bundle.off]
-      .filter(([line]) => shown(line))
-      .map(([line, dy]) => ({ cls: ownClass(line, look), x0, x1, y: y + dy }));
+    bundle.drawn.flatMap((lane) => {
+      const cls = ownClass(lane, look);
+      return cls === null ? [] : [{ cls, x0, x1, y: y + lane.dy }];
+    });
   // The stretches' straight pieces by look, with the bare join lines
   // drawn in a stretch's look (mapmodel.ts `MapLink.run`); pieces of one
   // look end to end are drawn as one, so a dash or dot pattern runs on
@@ -716,7 +763,7 @@ export function linesMarkup(
         });
   });
   for (const p of joinedPieces(pieces)) {
-    const list = p.cls.startsWith("map-line") ? own : paths;
+    const list = /^map-(line|strand)/.test(p.cls) ? own : paths;
     list[p.cls] ??= [];
     list[p.cls].push(`M${p.x0} ${p.y}H${p.x1}`);
   }
@@ -800,10 +847,21 @@ export function linesMarkup(
       if (within(rect, p.x - 7, p.y - half, p.x + 7, p.y + half))
         over["map-end"].push(`M${p.x - 7} ${p.y - half}h14v${2 * half}h-14z`);
     }
-  return [paths, own, over]
-    .flatMap((list) => Object.entries(list))
+  // The strands go over the lines that come out of them and go into them.
+  const strand = (cls: string) => Number(cls === "map-strand");
+  return [
+    ...Object.entries(paths),
+    ...Object.entries(own).sort(([a], [b]) => strand(a) - strand(b)),
+    ...Object.entries(over),
+  ]
     .filter(([, d]) => d.length > 0)
-    .map(([cls, d]) => `<path class="${cls}" d="${d.join("")}"/>`)
+    .map(([cls, d]) => {
+      const path = `<path class="${cls}" d="${d.join("")}"/>`;
+      // A strand's twist lies along it (index.html `.map-strand`).
+      return strand(cls)
+        ? `${path}<path class="map-twist" d="${d.join("")}"/>`
+        : path;
+    })
     .join("");
 }
 
@@ -2052,16 +2110,18 @@ export function mountBranchMap({
   }
 
   /**
-   * The routes of the line under a client point (Phase 63 item 12i), from
-   * the layout: null off every line.
+   * The routes of the line under a client point (Phase 63 item 12i), or
+   * the choices of the strand there (Phase 69 item 3b, `strandAt`), from
+   * the layout: null off every one.
    */
   function lineAtPoint(
+    find: typeof lineAt | typeof strandAt,
     clientX: number,
     clientY: number,
   ): readonly number[] | null {
     if (model === null) return null;
     const outer = viewport.getBoundingClientRect();
-    return lineAt(
+    return find(
       model,
       (clientX - outer.left - view.x) / view.scale,
       (clientY - outer.top - view.y) / view.scale,
@@ -2139,6 +2199,32 @@ export function mountBranchMap({
     model !== null &&
     routes.length === 1 &&
     linesOf(model, { kind: "line", routes }).length > 0;
+
+  // The tip of a strand of folded lines (Phase 69 item 3b): how many
+  // choices are in it, then their questions.
+  function showStrandTip(
+    choices: readonly number[],
+    clientX: number,
+    clientY: number,
+  ): void {
+    if (model === null || marks === null) return;
+    const m = model;
+    const k = marks;
+    placeTip(
+      `s${choices.join(",")}`,
+      () => {
+        const said = describeStrand(m, k, choices);
+        tip.append(
+          tipText("strong", said.title),
+          ...said.choices.map(({ text, lang }) => tipText("span", text, lang)),
+        );
+        if (said.more > 0)
+          tip.append(tipText("span", t("map.line.more", { count: said.more })));
+      },
+      clientX,
+      clientY,
+    );
+  }
 
   // A line's tip (Phase 63 item 12i): a row per route it lights, its
   // title and dimmer its choice's prompt, then how many more.
@@ -2247,7 +2333,7 @@ export function mountBranchMap({
       const line =
         off || card !== null || hit !== null || touch
           ? null
-          : lineAtPoint(event.clientX, event.clientY);
+          : lineAtPoint(lineAt, event.clientX, event.clientY);
       const lit: LitTarget | null =
         hit ??
         (line !== null && line.length > 0
@@ -2264,9 +2350,12 @@ export function mountBranchMap({
           event.clientX,
           event.clientY,
         );
-      else if (lit?.kind === "line")
-        showLineTip(lit.routes, event.clientX, event.clientY);
-      else hideTip();
+      else if (lit?.kind === "line") {
+        const strand = lineAtPoint(strandAt, event.clientX, event.clientY);
+        if (strand !== null)
+          showStrandTip(strand, event.clientX, event.clientY);
+        else showLineTip(lit.routes, event.clientX, event.clientY);
+      } else hideTip();
       if (!touch) setLit(card === null ? lit : null, focusLit);
       viewport.classList.toggle(
         "map-pointing",

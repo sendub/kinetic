@@ -62,9 +62,11 @@
 //   as a piece per band (`MapRun.pieces`), and everything else, the "you are
 //   here" point and the cards included, follows its piece into its band.
 //   Where no cut lies within the width, the band runs on to the first one
-//   past it. The two views pass the width: Full size the map view's own
-//   width, so nothing runs off its sides; Fit the width at which the whole
-//   map shows largest in the view (`fitWidth`).
+//   past it; long rows side by side are laid out with gates between what is
+//   on them so that one does (`GATE`, Phase 69 item 3b). The two views pass
+//   the width: Full size the map view's own width, so nothing runs off its
+//   sides; Fit the width at which the whole map shows largest in the view
+//   (`fitWidth`).
 // - Endings tuck in. Everything a route nests lies right of its nested
 //   decision's box, so the column under a tall route's pill is empty. An
 //   ending route (it draws no line to the join) goes on the first row under
@@ -112,7 +114,15 @@ import {
 import { shownText } from "../machine/texttags.ts";
 import type { Branch, ContextFrame, Item, RouteSet } from "../machine/types";
 import type { MapPlace, SavedMapView } from "../storage/types";
-import { BUNDLE, type Bundle, type RouteLines, routeLines } from "./routelines";
+import {
+  BUNDLE,
+  type Bundle,
+  continuationOf,
+  type Lane,
+  type RouteLines,
+  routeLines,
+  STRAND,
+} from "./routelines";
 
 export type { MapPlace, SavedMapView };
 
@@ -213,8 +223,20 @@ export const TICK = { reach: 5, rise: 6, lean: 3 } as const;
 const CUT_CLEAR = 4;
 /** How far a band cut keeps from where two lines meet on one row. */
 const CUT_JOINT = 3;
+/** The room gates keep past a line's end for its end mark, and a join's. */
+const END_MARK_ROOM = END_MARK_DX + 7 + CUT_CLEAR;
+const JOIN_ROOM = 5 + CUT_CLEAR;
 /** A count's width per character, a share of its type size (a wide digit). */
 const COUNT_EM = 0.62;
+/**
+ * Where long rows run side by side (Phase 69 item 3b), what is on them
+ * seldom leaves a place to cut on all of them at once. A main-line decision
+ * holding a stretch wider than `GATE.wide` (what a band holds at Full size
+ * in a view 1,280 wide) with no such place is laid out with gates: a column
+ * each `GATE.step`, two cards' pitches, that everything but a straight line
+ * keeps out of, what would lie over one starting past it.
+ */
+export const GATE = { step: 2 * CARD.pitch, wide: 1152 } as const;
 /** The least room a band gets for what it holds, whatever width is asked. */
 const MIN_BAND_ROOM = 120;
 
@@ -272,6 +294,8 @@ export interface MapRun {
   readonly count: MapCount | null;
   /** The routes' lines it is drawn as; absent: one ordinary line. */
   readonly bundle?: Bundle;
+  /** How much further along its cards start, so that gates miss them. */
+  readonly lead?: number;
 }
 
 /**
@@ -382,9 +406,13 @@ export interface MapLink {
   readonly legs?: readonly MapLeg[];
 }
 
-/** One route's line along a connector (`RouteLine.id`): its path data. */
-export interface MapLeg {
-  readonly line: number;
+/**
+ * One line along a connector, as drawn (`Lane`): a route's own
+ * (`RouteLine.id`) or the strand of folded ones, with its path data.
+ */
+export interface MapLeg extends Pick<Lane, "line" | "holds"> {
+  /** All the strand holds there, where this is one line's way along it. */
+  readonly among?: readonly number[];
   readonly d: string;
 }
 
@@ -661,19 +689,6 @@ function tall(
 const lined = (bundle: Bundle | null | undefined): { bundle?: Bundle } =>
   bundle ? { bundle } : {};
 
-/**
- * A decision's menu-region end: the last end of its routes and its shared
- * spans (machine.ts `regionEnd`; a pure choice's close continues past both).
- */
-function regionEndOf(decision: ResolvedDecision): number {
-  let end = -1;
-  for (const route of decision.routes)
-    if (route.endIndex > end) end = route.endIndex;
-  for (const span of decision.shared)
-    if (span.endIndex > end) end = span.endIndex;
-  return end;
-}
-
 /** How a shared span's end leads on, by its `result`. */
 function spanOutcome(result: string): RouteOutcome {
   return result === "continue"
@@ -681,13 +696,6 @@ function spanOutcome(result: string): RouteOutcome {
     : result === "return"
       ? "returns"
       : "ends";
-}
-
-/** Where a decision's line carries on after it (the machine's flow). */
-function continuationOf(decision: ResolvedDecision): number {
-  return decision.continuingRoute >= 0
-    ? decision.continueAt
-    : regionEndOf(decision) + 1;
 }
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -723,7 +731,8 @@ interface RawLink {
 /**
  * How routes' lines run along a connector: which (`lines`), where each is
  * at its start (`from`) and its end (`to`), and in which column it goes up
- * or down between the two (`cols`), so that no two cross that need not.
+ * or down between the two (`cols`), so that no two cross that need not. A
+ * line folded at one end only comes out of the strand there, or into it.
  */
 interface Fan {
   readonly lines: Bundle;
@@ -735,6 +744,18 @@ interface Fan {
 /** The room a bundle's lines take to turn from one row to another. */
 const fanRoom = (bundle: Bundle | null): number =>
   2 * BUNDLE.r + 2 * halfOf(bundle);
+
+/** The lines along a connector as drawn: those folded at both ends as one. */
+function lanesOf({ lines, from, to }: Fan): Omit<Lane, "dy">[] {
+  const through = lines.ids.filter(
+    (id) => from?.folded.has(id) && to?.folded.has(id),
+  );
+  const own = lines.ids.filter((id) => !through.includes(id));
+  return [
+    ...own.map((id) => ({ line: id, holds: [id] })),
+    ...(through.length > 0 ? [{ line: STRAND, holds: through }] : []),
+  ];
+}
 
 /** A route or shared span, by its key in the layout's list. */
 interface Owned {
@@ -889,7 +910,7 @@ function mergedRow(rows: BlockRows, row: number): Float64Array | undefined {
  * right of `cx` whose climb, its turns included (the one off its own row
  * reaching `turn` left of it), keeps `RETURN.clear` from everything
  * blocked on those rows (on its own row, only from what starts past
- * `from`: its line's own end is behind it).
+ * `from`: its line's own end is behind it), and from any gate.
  */
 function climbAt(
   rows: BlockRows,
@@ -897,7 +918,8 @@ function climbAt(
   cx: number,
   top: number,
   bottom: number,
-  turn: number = RETURN.r,
+  turn: number,
+  pastGates: (a: number, b: number) => number,
 ): number {
   let x = cx;
   for (let moved = true; moved; ) {
@@ -929,6 +951,11 @@ function climbAt(
             moved = true;
           }
     }
+    const by = pastGates(x - turn - CUT_CLEAR, x + CUT_CLEAR);
+    if (by > 0) {
+      x += by;
+      moved = true;
+    }
   }
   return x;
 }
@@ -946,43 +973,92 @@ function acrossAt(rows: BlockRows, row: number, x: number): number {
  * Each route's line along a connector: along its place in the row it
  * leaves, up or down a column of its own, along its place in the row it
  * comes to; one line of a turn never crosses another that ends on the same
- * side of it. A small step is one soft curve.
+ * side of it. A small step, and one to another place in its own row, is
+ * one soft curve. A line that comes out of the strand, or goes into it, is
+ * drawn as the strand along the strand's place: up to its own turn from it,
+ * or on from its turn into it.
  */
 function legsOf(raw: RawLink, fan: Fan): MapLeg[] {
   const { kind, ax, ay, bx, by, mx } = raw;
+  const { from, to, cols } = fan;
   const { r } = BUNDLE;
-  const wide = fan.cols.half;
-  return fan.lines.ids.map((line) => {
-    const y0 = ay + (fan.from?.off.get(line) ?? 0);
-    const y1 = by + (fan.to?.off.get(line) ?? 0);
-    const dy = y1 - y0;
-    if (Math.abs(dy) < 0.01) return { line, d: `M${ax} ${y0}H${bx}` };
-    const place = fan.cols.off.get(line) ?? 0;
-    const column =
-      kind === "branch"
-        ? ax + r + wide - place
-        : kind === "join"
-          ? bx - r - wide + place
-          : mx - place;
-    if (Math.abs(dy) < 2 * r) {
-      const from =
-        kind === "branch"
-          ? ax
-          : kind === "join"
-            ? Math.max(ax, bx - fanRoom(fan.cols))
-            : Math.max(ax, mx - wide - r);
-      const to = kind === "feed" ? Math.min(bx, mx + wide + r) : bx;
-      const mid = (from + to) / 2;
-      return {
-        line,
-        d: `M${ax} ${y0}H${from}C${mid} ${y0} ${mid} ${y1} ${to} ${y1}H${bx}`,
-      };
+  const wide = cols.half;
+  /** Whether it goes to another row, not only to other places in its own. */
+  const rows = Math.abs(by - ay) >= 2 * r;
+  const columnOf = (id: number) => {
+    const place = cols.off.get(id) ?? 0;
+    return kind === "branch"
+      ? ax + r + wide - place
+      : kind === "join"
+        ? bx - r - wide + place
+        : mx - place;
+  };
+  // Where the last line of any row turns out of the strand's place, and the
+  // first into it: what keeps to one row changes past it, or before it.
+  const turned = (end: Bundle | null) =>
+    cols.ids.flatMap((id) => (end?.folded.has(id) ? [columnOf(id)] : []));
+  const inStrand = (end: Bundle | null) =>
+    fan.lines.ids.filter((id) => end?.folded.has(id));
+  const last = Math.max(ax, ...turned(from).map((x) => x - r));
+  const first = Math.min(bx, ...turned(to).map((x) => x + r));
+  return lanesOf(fan).flatMap(({ line, holds }) => {
+    const [id] = holds;
+    const y0 = ay + (from?.off.get(id) ?? 0);
+    const y1 = by + (to?.off.get(id) ?? 0);
+    const leaves = from?.folded.has(id) === true && line !== STRAND;
+    const meets = to?.folded.has(id) === true;
+    const step = Math.abs(y1 - y0);
+    const column = columnOf(id);
+    let start = ax;
+    let end = bx;
+    let d: string;
+    if (rows && step >= 2 * r) {
+      const turn = Math.sign(y1 - y0) * r;
+      if (leaves) start = Math.max(ax, column - r);
+      if (meets) end = Math.min(bx, column + r);
+      d = `H${column - r}Q${column} ${y0} ${column} ${y0 + turn}V${y1 - turn}Q${column} ${y1} ${column + r} ${y1}H${end}`;
+    } else {
+      let x0 = kind === "branch" ? ax : bx - fanRoom(cols);
+      let x1 = bx;
+      if (kind === "feed")
+        [x0, x1] = [mx - wide - r, Math.min(bx, mx + wide + r)];
+      x0 = Math.max(ax, x0);
+      if (leaves) start = last;
+      if (meets) end = first;
+      // The strand's own step keeps clear of the end its lines turn at.
+      if (from?.folded.has(id) && (kind === "branch" || !meets)) x0 = last;
+      if (meets && (kind !== "branch" || line !== STRAND)) x1 = first;
+      const mid = (x0 + x1) / 2;
+      d =
+        step < 0.01
+          ? `H${end}`
+          : `H${x0}C${mid} ${y0} ${mid} ${y1} ${x1} ${y1}H${Math.max(x1, end)}`;
+      if (step >= 0.01) end = Math.max(x1, end);
     }
-    const turn = Math.sign(dy) * r;
-    return {
-      line,
-      d: `M${ax} ${y0}H${column - r}Q${column} ${y0} ${column} ${y0 + turn}V${y1 - turn}Q${column} ${y1} ${column + r} ${y1}H${bx}`,
-    };
+    return [
+      ...(start > ax
+        ? [
+            {
+              line: STRAND,
+              holds,
+              among: inStrand(from),
+              d: `M${ax} ${y0}H${start}`,
+            },
+          ]
+        : []),
+      { line, holds, d: `M${start} ${y0}${d}` },
+      // From its end back, so that all there have one pattern.
+      ...(end < bx
+        ? [
+            {
+              line: STRAND,
+              holds,
+              among: inStrand(to),
+              d: `M${bx} ${y1}H${end}`,
+            },
+          ]
+        : []),
+    ];
   });
 }
 
@@ -1050,9 +1126,9 @@ function straightLink(
     x1,
     y1: y + half,
     bundle: fan.lines,
-    legs: fan.lines.ids.map((line) => ({
-      line,
-      d: `M${x0} ${y + (fan.from?.off.get(line) ?? 0)}H${x1}`,
+    legs: lanesOf({ ...fan, to: fan.from }).map((lane) => ({
+      ...lane,
+      d: `M${x0} ${y + (fan.from?.off.get(lane.holds[0]) ?? 0)}H${x1}`,
     })),
   };
 }
@@ -1109,6 +1185,8 @@ export interface StripRun extends OnLine {
   readonly count: StripCount | null;
   /** As `MapRun.bundle`. */
   readonly bundle?: Bundle;
+  /** As `MapRun.lead`. */
+  readonly lead?: number;
 }
 
 /** A count line on the strip (`MapCount`), `x` along the strip. */
@@ -1323,6 +1401,8 @@ export interface MapStrip {
   };
   /** As `MapModel.lines`. */
   readonly lines?: RouteLines;
+  /** How many of its decisions were laid out with gates (`GATE`). */
+  readonly gates?: number;
 }
 
 /**
@@ -1351,7 +1431,15 @@ export function layOutStrip(
   const valid = bookmarkItems.filter(
     (i) => Number.isInteger(i) && i >= 0 && i < items.length,
   );
-  const strip = stripOf(items, branches, valid, chapters);
+  const decisions = resolveDecisions(items, branches ?? []);
+  const told: Told = { items, decisions, lines: routeLines(decisions) };
+  /** Laid out, then again where it needs gates to be cut (`GATE`). */
+  const layOut = (marks: readonly number[]): MapStrip => {
+    const strip = stripOf(told, marks, chapters, new Map());
+    const gates = told.lines === null ? new Map() : gatesOf(strip);
+    return gates.size === 0 ? strip : stripOf(told, marks, chapters, gates);
+  };
+  const strip = layOut(valid);
   // Stretches never depend on the bookmarks (only their lengths do), so
   // a second pass with the stray screens moved onto a stretch's last one
   // gives the same stretches; it runs only when there is a stray.
@@ -1360,24 +1448,59 @@ export function layOutStrip(
     return run !== undefined && i >= run.start && i <= run.end;
   };
   if (valid.every(held)) return strip;
-  return stripOf(
-    items,
-    branches,
+  return layOut(
     valid.map((i) => {
       if (held(i)) return i;
       const run = runAt(strip.runs, i);
       if (run === undefined) return i;
       return i < run.start ? run.start : run.end;
     }),
-    chapters,
   );
 }
 
+/** A story as `stripOf` lays it out. */
+interface Told {
+  readonly items: readonly Item[];
+  readonly decisions: readonly ResolvedDecision[];
+  readonly lines: RouteLines | null;
+}
+
+/**
+ * The decisions of the story line that need gates (`GATE`), by machine
+ * index, and how far right of each its first one lies: at the last place to
+ * cut before its first stretch without one, all left of which stays as it
+ * is.
+ */
+function gatesOf(strip: MapStrip): Map<number, number> {
+  const gates = new Map<number, number>();
+  const { windows, length } = strip;
+  const top = strip.nodes
+    .filter(({ parent }) => parent < 0)
+    .sort((a, b) => a.x - b.x);
+  let next = 0;
+  let from = 0;
+  for (let i = 0; i <= windows.length; i += 2) {
+    const to = i < windows.length ? windows[i] : length;
+    if (to - from > GATE.wide) {
+      while (next < top.length && top[next].x <= from) next += 1;
+      // The one it begins in, and any that begins in it.
+      for (let k = Math.max(0, next - 1); k < top.length; k += 1) {
+        const { index, x } = top[k];
+        if (x >= to) break;
+        if (!gates.has(index))
+          gates.set(index, from > x ? from - x : GATE.step);
+      }
+    }
+    from = windows[i + 1];
+  }
+  return gates;
+}
+
 function stripOf(
-  items: readonly Item[],
-  branches: readonly Branch[] | undefined,
+  { items, decisions, lines }: Told,
   bookmarkItems: readonly number[],
   chapterStarts: readonly ChapterStart[],
+  gates: ReadonlyMap<number, number>,
 ): MapStrip {
   const g = MAP_GEOMETRY;
   // The bookmarks' item indices, ascending: a stretch takes the ones in its
@@ -1393,11 +1516,9 @@ function stripOf(
     }
     return lo;
   };
-  const decisions = resolveDecisions(items, branches ?? []);
-  const lines = routeLines(decisions);
   const linesAt = (index: number) => lines?.at(index) ?? null;
-  const linesIn = (...bundles: (Bundle | null)[]) =>
-    lines?.of(bundles.flatMap((bundle) => bundle?.ids ?? [])) ?? null;
+  const linesIn = (...bundles: (Bundle | null | undefined)[]) =>
+    lines?.together(...bundles) ?? null;
   // The lines at the ends of the parts that go on into each shared span
   // (`"decision:span"`): those of a choice in play there may stop at its box.
   const intoSpan = new Map<string, Bundle | null>();
@@ -1427,6 +1548,14 @@ function stripOf(
     );
     return all === null ? 0 : 2 * all.half + BUNDLE.pitch;
   };
+  /**
+   * The room gates keep past the end of a line for its turn down to the
+   * span its `then` names, where that is another decision's (else 0).
+   */
+  const nestedFeedRoom = (then: SpanRef | undefined, decision: number) =>
+    then === undefined || then.decision === decision
+      ? 0
+      : 2 * FEED_R + columnRoom(then, decision, null) + CUT_CLEAR;
   const children = new Map<number, ResolvedDecision[]>();
   for (const decision of decisions) {
     const list = children.get(decision.parent) ?? [];
@@ -1592,6 +1721,22 @@ function stripOf(
     }
   }
 
+  // The gates (`GATE`) of the decision being laid out: where the first one
+  // is; and all there are, by the x they start from and end at.
+  let gate: number | null = null;
+  const gated: { from: number; to: number }[] = [];
+  /** The first gate past `a`, by more than a hair. */
+  const nextGate = (a: number): number =>
+    gate === null
+      ? Number.POSITIVE_INFINITY
+      : gate +
+        Math.max(0, Math.floor((a + 1e-6 - gate) / GATE.step) + 1) * GATE.step;
+  /** How much further right a thing over (a, b) must go to be over none. */
+  const pastGates = (a: number, b: number): number => {
+    const next = nextGate(a);
+    return next < b - 1e-6 && b - a <= GATE.step ? next - a : 0;
+  };
+
   // The chapters by start (ascending, one each): a stretch finds the ones
   // in its range by binary search.
   const firstChapterAt = (index: number) => {
@@ -1604,18 +1749,23 @@ function stripOf(
     }
     return lo;
   };
+  /** The room of the heading a stretch starts with, if it does. */
+  const headingRoom = (start: number) =>
+    chapterStarts[firstChapterAt(start)]?.start === start ? CHAPTER.w : 0;
   // A stretch of a line from item `start` to `end` at x: split at each
   // chapter start in it, the chapter's heading between the two parts. Its
   // first part joins count group `carry` (one open where it starts: -1 for
-  // none); a heading starts a new one. Returns where it ends (its last
-  // part is the last of `runs`).
+  // none); a heading starts a new one. `room`: how far past its end gates
+  // keep clear of what follows it. Returns where it ends (its last part is
+  // the last of `runs`).
   const addRun = (
     start: number,
     end: number,
     x: number,
     y: number,
     ln: number,
-    carry = -1,
+    carry: number,
+    room: number,
   ): number => {
     let x0 = x;
     let first = start;
@@ -1627,7 +1777,8 @@ function stripOf(
     ) {
       const chapter = chapterStarts[k];
       if (chapter.start > first) {
-        x0 = addPlainRun(first, chapter.start - 1, x0, y, ln, group);
+        const heading = CHAPTER.w + CUT_CLEAR;
+        x0 = addPlainRun(first, chapter.start - 1, x0, y, ln, group, heading);
         first = chapter.start;
       }
       group = -1;
@@ -1646,7 +1797,7 @@ function stripOf(
       });
       x0 += CHAPTER.w;
     }
-    return addPlainRun(first, end, x0, y, ln, group);
+    return addPlainRun(first, end, x0, y, ln, group, room);
   };
   function addPlainRun(
     start: number,
@@ -1655,15 +1806,32 @@ function stripOf(
     y: number,
     ln: number,
     carry: number,
+    room: number,
   ): number {
     const bookmarks = marked.slice(
       firstAtOrAfter(start),
       firstAtOrAfter(end + 1),
     );
-    const w =
+    let w =
       bookmarks.length === 0
         ? g.runW
         : bookmarks.length * CARD.pitch - CARD.gap + 2 * CARD.inset;
+    let lead = 0;
+    if (gate !== null) {
+      if (bookmarks.length > 0) {
+        // The gates fall between two cards, or before the first.
+        const first = x + CARD.inset - CARD.gap / 2;
+        const next = nextGate(first);
+        if (next < x + w) lead = (next - first) % CARD.pitch;
+        w += lead;
+      } else {
+        // Its count needs room on one side of a gate.
+        const count = 2 * countHalf(end - start + 1) + 2 * CUT_CLEAR + 8;
+        const at = pastGates(x, x + w);
+        if (at > 0 && at < count) w = Math.max(w, at + count);
+      }
+      w += pastGates(x + w - CUT_CLEAR, x + w + room);
+    }
     const group = carry >= 0 ? carry : groups.length;
     if (group === groups.length) groups.push([]);
     groups[group].push(runs.length);
@@ -1678,6 +1846,7 @@ function stripOf(
       line: ln,
       group,
       ...lined(linesAt(start)),
+      ...(lead > 0 ? { lead } : {}),
     });
     return x + w;
   }
@@ -1691,6 +1860,8 @@ function stripOf(
     x0: number,
     y: number,
     ln: number,
+    /** How far past its end gates keep clear of what ends it. */
+    tail: number,
   ): Block {
     let x = x0;
     let rows = 1;
@@ -1703,8 +1874,9 @@ function stripOf(
     for (const decision of children.get(parent) ?? []) {
       if (decision.afterIndex < idx || decision.afterIndex > end) continue;
       if (placed.has(decision.index)) continue;
-      x = addRun(idx, decision.afterIndex, x, y, ln, carry);
-      const block = layoutDecision(decision, x, y, ln, end);
+      const head = headOf(decision);
+      x = addRun(idx, decision.afterIndex, x, y, ln, carry, head.w);
+      const block = layoutDecision(decision, x, y, ln, end, head, tail);
       x = block.x;
       carry = block.carry;
       out = block.out;
@@ -1718,24 +1890,19 @@ function stripOf(
       idx = next;
     }
     if (idx <= end) {
-      x = addRun(idx, end, x, y, ln, carry);
+      x = addRun(idx, end, x, y, ln, carry, tail);
       carry = runs[runs.length - 1].group;
       out = linesAt(runs[runs.length - 1].start);
     }
     return { x, rows, belowLeft, carry, out };
   }
 
-  function layoutDecision(
-    decision: ResolvedDecision,
-    x: number,
-    y: number,
-    ln: number,
-    /** The last item of the line it is on. */
-    end: number,
-  ): Block {
-    placed.add(decision.index);
-    const start = mark();
-    const routeKeys: number[] = [];
+  /**
+   * The lines coming to a decision and leaving it for its routes, and how
+   * far its node, their curves and its pills (with a heading a route starts
+   * with) reach along its line, clear of a cut.
+   */
+  function headOf(decision: ResolvedDecision) {
     // A test of an earlier choice (Phase 69 item 3) has no node: the
     // routes' lines come to it and part, each to the part it reads, and
     // the lines that pass it by keep to its own row. Any other decision's
@@ -1747,13 +1914,47 @@ function stripOf(
       coming,
       lines?.of(lines.linesOf(decision.index)) ?? null,
     );
+    // A route's own stretch may have lines out that are folded here: each
+    // has a column of its own.
+    const parting = linesIn(
+      leaving,
+      ...decision.routes.map((route) => linesAt(route.startIndex)),
+    );
+    const nodeW = test ? 0 : g.decW;
+    const pillW = test ? PART.w : g.routeW;
+    const pills = nodeW + Math.max(g.gap, parting ? fanRoom(parting) : 0);
+    const headings = decision.routes.map((route) =>
+      headingRoom(route.startIndex),
+    );
+    const w = pills + pillW + Math.max(0, ...headings) + CUT_CLEAR;
+    return { test, coming, leaving, parting, nodeW, pillW, pills, w };
+  }
+
+  function layoutDecision(
+    decision: ResolvedDecision,
+    x: number,
+    y: number,
+    ln: number,
+    /** The last item of the line it is on, and that line's `tail`. */
+    end: number,
+    head: ReturnType<typeof headOf>,
+    tail: number,
+  ): Block {
+    placed.add(decision.index);
+    const firstGate =
+      decision.parent < 0 ? gates.get(decision.index) : undefined;
+    if (firstGate !== undefined) gate = x + firstGate;
+    const start = mark();
+    const routeKeys: number[] = [];
+    const { test, coming, leaving, parting, nodeW, pillW } = head;
     const passers = test
       ? (lines?.passing(decision.index, coming?.ids ?? []) ?? null)
       : null;
-    const passing = passers === null ? null : (lines?.of(passers) ?? null);
-    const nodeW = test ? 0 : g.decW;
-    const pillW = test ? PART.w : g.routeW;
-    const bx = x + nodeW + Math.max(g.gap, leaving ? fanRoom(leaving) : 0);
+    const passing =
+      passers === null
+        ? null
+        : (lines?.of(passers, (id) => coming?.folded.has(id) === true) ?? null);
+    const bx = x + head.pills;
     // Per row under the decision (0: its own), the leftmost x anything
     // placed so far draws there; rows past the end are free.
     const left: number[] = [];
@@ -1795,6 +1996,9 @@ function stripOf(
         bx + pillW,
         y + bottom * g.rowH,
         own,
+        outcome === "ends"
+          ? END_MARK_ROOM
+          : Math.max(CUT_JOINT, nestedFeedRoom(route.then, decision.index)),
       );
       if (first) carryFirst = inner.carry;
       let row = bottom;
@@ -1823,8 +2027,8 @@ function stripOf(
         lineA: ln,
         lineB: own,
         of: { kind: "route", key },
-        ...(bundle && leaving
-          ? { fan: { lines: bundle, from: leaving, to: bundle, cols: leaving } }
+        ...(bundle && leaving && parting
+          ? { fan: { lines: bundle, from: leaving, to: bundle, cols: parting } }
           : {}),
       });
       routes.push({
@@ -1893,7 +2097,12 @@ function stripOf(
         ),
     );
     const allWide = wide.reduce((sum, w) => sum + w, 0);
-    const spanX = furthest + g.gap + Math.max(0, n - 1) * FEED_STEP + allWide;
+    const headings = drawn.map((at) =>
+      headingRoom(decision.shared[at].startIndex),
+    );
+    const boxRoom = g.routeW + Math.max(0, ...headings) + CUT_CLEAR;
+    let spanX = furthest + g.gap + Math.max(0, n - 1) * FEED_STEP + allWide;
+    if (n > 0) spanX += pastGates(furthest - CUT_CLEAR, spanX + boxRoom);
     let reach = furthest;
     const firstLate = { route: routes.length, span: spans.length };
     const spanKeys: number[] = new Array(decision.shared.length).fill(-1);
@@ -1923,6 +2132,11 @@ function stripOf(
           fed[i].endX + 2 * FEED_R + 2 * halfOf(into) + g.gap,
         );
       });
+      if (boxX > spanX)
+        boxX += pastGates(
+          boxX - 2 * FEED_R - 2 * halfOf(into) - CUT_CLEAR,
+          boxX + boxRoom,
+        );
       const block = line(
         span.startIndex,
         span.endIndex,
@@ -1930,6 +2144,9 @@ function stripOf(
         boxX + g.routeW,
         sy,
         own,
+        span.then === undefined && spanOutcome(span.result) === "ends"
+          ? END_MARK_ROOM
+          : Math.max(CUT_JOINT, nestedFeedRoom(span.then, decision.index)),
       );
       bottom += block.rows;
       const key = spans.length;
@@ -2042,19 +2259,41 @@ function stripOf(
         .filter((key) => key >= 0 && spans[key].outcome === "continues")
         .map((key) => spans[key]),
     ];
-    const arrivingLines = linesIn(
-      passing,
-      ...joining.map((end) => end.out ?? null),
-    );
+    const merging = linesIn(passing, ...joining.map((end) => end.out));
     const next = continuationOf(decision);
     const goingOn =
       next > decision.afterIndex && next <= end
         ? linesAt(next)
-        : (lines?.of(lines.past(decision.index, arrivingLines?.ids ?? [])) ??
-          null);
+        : (lines?.of(
+            lines.past(decision.index, merging?.ids ?? []),
+            (id) => merging?.folded.has(id) === true,
+          ) ?? null);
+    // They come to it as they go on from it: folded or out.
+    const arrivingLines =
+      merging &&
+      (lines?.of(merging.ids, (id) =>
+        (goingOn?.off.has(id) ? goingOn : merging).folded.has(id),
+      ) ??
+        null);
     // Room for their columns up to its row, where any comes from another.
     const across = joining.some((end) => end.line !== ln);
-    const zone = arrivingLines && across ? fanRoom(arrivingLines) + 2 : 0;
+    const columns = linesIn(arrivingLines, merging);
+    const zone = columns && across ? fanRoom(columns) + 2 : 0;
+    // How far before its join gates keep clear of the lines' turns, or of
+    // their moving over to other places; and how far past it.
+    const moves = [passing, ...joining.map((one) => one.out)].some(
+      (one) => one && one !== arrivingLines,
+    );
+    const turning = across
+      ? Math.max(TURN_R, zone)
+      : columns && moves
+        ? fanRoom(columns)
+        : 0;
+    const follows = next > decision.afterIndex && next <= end;
+    const past = Math.max(
+      JOIN_ROOM,
+      follows ? headingRoom(next) + CUT_CLEAR : tail,
+    );
     const nodeHeight = tall(leaving, g.decH, g.decH - 16);
     // The ways back to this choice (over the top, in lanes above its
     // routes), a between-only span on its lane, and where its join goes.
@@ -2074,6 +2313,8 @@ function stripOf(
         right: bx + pillW,
         zone,
         passes: passers !== null,
+        turning,
+        past,
       },
     );
     let joined = false;
@@ -2164,13 +2405,13 @@ function stripOf(
         lineB: ln,
         of,
         ...(zone > 0 ? { zone: Math.max(TURN_R, zone) } : {}),
-        ...(out && arrivingLines
+        ...(out && arrivingLines && columns
           ? {
               fan: {
                 lines: out,
                 from: of.kind === "test" ? coming : out,
                 to: arrivingLines,
-                cols: arrivingLines,
+                cols: columns,
               },
             }
           : {}),
@@ -2223,6 +2464,10 @@ function stripOf(
       ...lined(leaving),
     });
     const rows = Math.max(1, bottom);
+    if (firstGate !== undefined && gate !== null) {
+      gated.push({ from: gate, to: joinX });
+      gate = null;
+    }
     return {
       x: joinX,
       carry: straight ? carryFirst : -1,
@@ -2331,7 +2576,7 @@ function stripOf(
         add(row, mid - half, mid + half);
       } else
         for (let j = 0; j < r.bookmarks.length; j += 1) {
-          const at = r.x0 + CARD.inset + j * CARD.pitch;
+          const at = r.x0 + cardLeft(r, j);
           add(row, at - 3, at + CARD.w + 3);
         }
     }
@@ -2449,14 +2694,19 @@ function stripOf(
       right: number;
       zone: number;
       passes: boolean;
+      /** How far before and past its join gates keep clear of (`GATE`). */
+      turning: number;
+      past: number;
     },
   ): { joinX: number; forks: number[] } {
     const owned = backTo.get(decision.index) ?? [];
     backTo.delete(decision.index);
+    const joinAt = (at: number) =>
+      at + pastGates(at - node.turning - CUT_CLEAR, at + node.past);
     const plainJoin = reach + Math.max(g.gap, node.zone);
     const turnW = Math.max(TURN_R, node.zone);
     if (owned.length === 0 && betweens.length === 0)
-      return { joinX: plainJoin, forks: [] };
+      return { joinX: joinAt(plainJoin), forks: [] };
     const R = RETURN.r;
     // Only the rows from the decision's down to its lowest way's source,
     // right of the leftmost source (a between-only span's forks and box:
@@ -2510,7 +2760,7 @@ function stripOf(
         sy: el.y,
         lineS: el.line,
         row,
-        cx: climbAt(rows, el.endX, el.endX + R, dRow, row),
+        cx: climbAt(rows, el.endX, el.endX + R, dRow, row, R, pastGates),
         key: keyOf(el.startIndex),
       };
     });
@@ -2528,7 +2778,10 @@ function stripOf(
       // pass through it) and of the decision's pills, and as far left as
       // its line's end allows: the forks climb right of that and of the
       // routes' ends.
-      let boxX = Math.max(reach, maxDirect + R) + g.gap;
+      const boxRoom = g.routeW + headingRoom(span.startIndex) + CUT_CLEAR;
+      const clearBox = (at: number) =>
+        at + pastGates(at - CUT_CLEAR, at + boxRoom);
+      let boxX = clearBox(Math.max(reach, maxDirect + R) + g.gap);
       const at0 = mark();
       const block = line(
         span.startIndex,
@@ -2537,13 +2790,15 @@ function stripOf(
         boxX + g.routeW,
         y,
         own,
+        CUT_JOINT,
       );
       const leftmost = Math.max(
         maxDirect + R + g.gap,
         node.right + g.gap,
         reach - (block.x - boxX),
       );
-      if (leftmost < boxX) {
+      // Laid out clear of gates, it stays where it is.
+      if (leftmost < boxX && gate === null) {
         const dx = leftmost - boxX;
         shift(at0, mark(), dx, 0);
         block.x += dx;
@@ -2592,6 +2847,7 @@ function stripOf(
             dRow,
             rowOf(routes[k].y),
             FORK_PEEL.w,
+            pastGates,
           );
           if (at > forkX) {
             forkX = at;
@@ -2642,10 +2898,12 @@ function stripOf(
           spans[key].outcome === "continues" &&
           rowOf(spans[key].y) !== dRow,
       );
-    const joinX = Math.max(
-      plainJoin,
-      box === null ? Number.NEGATIVE_INFINITY : box.end + g.gap,
-      maxCx + RETURN.clear + (turns ? turnW : 7),
+    const joinX = joinAt(
+      Math.max(
+        plainJoin,
+        box === null ? Number.NEGATIVE_INFINITY : box.end + g.gap,
+        maxCx + RETURN.clear + (turns ? turnW : 7),
+      ),
     );
     // The decision's own forward lines, not laid yet, cross its climbs too.
     const forward = (endX: number, at: number, lineOf: number) => {
@@ -2849,8 +3107,9 @@ function stripOf(
   for (const decision of children.get(-1) ?? []) {
     if (decision.afterIndex < idx || decision.afterIndex > last) continue;
     if (placed.has(decision.index)) continue;
-    x = addRun(idx, decision.afterIndex, x, 0, 0, carry);
-    const block = layoutDecision(decision, x, 0, 0, last);
+    const head = headOf(decision);
+    x = addRun(idx, decision.afterIndex, x, 0, 0, carry, head.w);
+    const block = layoutDecision(decision, x, 0, 0, last, head, 0);
     x = block.x;
     carry = block.carry;
     const next = continuationOf(decision);
@@ -2862,7 +3121,7 @@ function stripOf(
   }
   let storyEnd = -1;
   if (idx <= last) {
-    x = addRun(idx, last, x, 0, 0, carry);
+    x = addRun(idx, last, x, 0, 0, carry, END_MARK_ROOM);
     storyEnd = ends.length;
     ends.push({
       x: x + END_MARK_DX,
@@ -2903,7 +3162,7 @@ function stripOf(
     if (r.bookmarks.length > 0 && !pinned.has(r.line))
       roomRanges.push(
         r.line,
-        r.x0 + CARD.inset - ring,
+        r.x0 + cardLeft(r, 0) - ring,
         r.x1 - CARD.inset + ring,
         LINE_ROOM + CARD_ABOVE,
         LINE_ROOM + CARD_BELOW,
@@ -3051,7 +3310,10 @@ function stripOf(
     lo: number,
     hi: number,
   ) => {
-    const out: number[] = [];
+    const out = gatesIn(lo, hi).flatMap((x) => [
+      x - half - CUT_CLEAR,
+      x + half + CUT_CLEAR,
+    ]);
     for (const r of climbs)
       if (r.ly < y && r.sy >= y)
         out.push(
@@ -3069,6 +3331,16 @@ function stripOf(
       if (free(p) && !(Math.abs(p - at) >= Math.abs(best - at))) best = p;
     return best;
   };
+  /** The gates between two places. */
+  const gatesIn = (lo: number, hi: number): number[] =>
+    gated.flatMap(({ from, to }) => {
+      const at = Math.max(0, Math.ceil((lo - from) / GATE.step));
+      const past = Math.floor((Math.min(to, hi) - from) / GATE.step) + 1;
+      return Array.from(
+        { length: Math.max(0, past - at) },
+        (_, k) => from + (at + k) * GATE.step,
+      );
+    });
   const counted: [(typeof runs)[number], number, number, number][] = [];
   for (const group of groups) {
     const members = group.map((k) => runs[k]);
@@ -3082,11 +3354,14 @@ function stripOf(
     let at: number;
     if (cards > 0) {
       carrier = members.find((m) => m.bookmarks.length > 0) ?? carrier;
-      at = carrier.x0 + CARD.inset;
+      at = carrier.x0 + cardLeft(carrier, 0);
     } else {
       const tail = members[members.length - 1];
       at = (carrier.x0 + tail.x1) / 2;
-      if (members.length > 1) {
+      if (
+        members.length > 1 ||
+        (gated.length > 0 && gatesIn(carrier.x0, tail.x1).length > 0)
+      ) {
         const half = countHalf(screens) + 2;
         const near = clearOf(
           at,
@@ -3236,7 +3511,7 @@ function stripOf(
     const n = r.bookmarks.length;
     const c = r.count;
     for (let j = 0; j < n; j += 1) {
-      const left = r.x0 + CARD.inset + j * CARD.pitch;
+      const left = r.x0 + cardLeft(r, j);
       cards[3 * nCards] = left;
       cards[3 * nCards + 1] = r.y;
       // The first card of the stretch carrying a count has it under it.
@@ -3431,6 +3706,7 @@ function stripOf(
     held: heldColumns,
     cards: cardColumns,
     ...(lines === null ? {} : { lines }),
+    ...(gated.length === 0 ? {} : { gates: gated.length }),
   };
 }
 
@@ -3567,13 +3843,16 @@ function lineOffsets(
       if (x1 > from[ln] && x1 < to[ln]) cuts.push(x1);
     }
     cuts.sort((p, q) => p - q);
+    // The first range not over yet: they are in order of where they start.
+    let first = firstRange[ln];
     for (let i = 0; i + 1 < cuts.length; i += 1) {
       const a = cuts[i];
       const b = cuts[i + 1];
       if (!(b > a)) continue;
       let up = LINE_ROOM;
       let down = LINE_ROOM;
-      for (let c = firstRange[ln]; c >= 0; c = nextRange[c]) {
+      while (first >= 0 && ranges[5 * first + 2] <= a) first = nextRange[first];
+      for (let c = first; c >= 0; c = nextRange[c]) {
         if (ranges[5 * c + 1] >= b) break;
         if (ranges[5 * c + 2] <= a) continue;
         up = Math.max(up, ranges[5 * c + 3]);
@@ -3902,6 +4181,7 @@ export function cutBands(strip: MapStrip, width: number): MapModel {
               runs: c.runs,
             },
       ...lined(r.bundle),
+      ...(r.lead === undefined ? {} : { lead: r.lead }),
     };
   });
   const decisions: MapDecision[] = strip.nodes.map((d) => {
@@ -4308,9 +4588,10 @@ export function tickPaths(tick: MapTick): {
     ...(bundle === undefined
       ? {}
       : {
-          legs: bundle.ids.map((line) => ({
+          legs: bundle.drawn.map(({ line, holds, dy }) => ({
             line,
-            d: `M${out ? tick.x : cx} ${tick.y + (bundle.off.get(line) ?? 0)}h${reach}`,
+            holds,
+            d: `M${out ? tick.x : cx} ${tick.y + dy}h${reach}`,
           })),
         }),
   };
@@ -4815,9 +5096,14 @@ function hereOf(
   return { ...itemPoint(run, reader.cursor), decision: -1 };
 }
 
+/** How far along its stretch a stretch's `j`-th card starts. */
+function cardLeft({ lead = 0 }: { readonly lead?: number }, j: number): number {
+  return CARD.inset + lead + j * CARD.pitch;
+}
+
 /** How far along its stretch a stretch's `j`-th card's centre is. */
-function cardAlong(j: number): number {
-  return CARD.inset + j * CARD.pitch + CARD.w / 2;
+function cardAlong(run: MapRun, j: number): number {
+  return cardLeft(run, j) + CARD.w / 2;
 }
 
 /**
@@ -4858,7 +5144,7 @@ function itemAlong(run: MapRun, index: number): number {
     let k = j;
     while (k + 1 < marks.length && marks[k + 1] === marks[j]) k += 1;
     const au = marks[j] - run.start + 0.5;
-    const ax = (cardAlong(j) + cardAlong(k)) / 2;
+    const ax = (cardAlong(run, j) + cardAlong(run, k)) / 2;
     if (u <= au) return u === au ? ax : px + ((ax - px) * (u - pu)) / (au - pu);
     pu = au;
     px = ax;
@@ -6186,6 +6472,8 @@ export function lineRoutes(model: MapModel): LineRoutes {
 interface LineGrid {
   readonly segs: Float64Array;
   readonly routes: readonly (readonly number[])[];
+  /** For the routes of a strand's lines, the choices they are of. */
+  readonly strands: ReadonlyMap<readonly number[], readonly number[]>;
   readonly cells: ReadonlyMap<number, readonly number[]>;
 }
 
@@ -6278,6 +6566,20 @@ function lineGrid(model: MapModel): LineGrid {
       routes.push(set);
     }
   };
+  // A strand lights the routes of all the lines in it.
+  const strands = new Map<readonly number[], readonly number[]>();
+  const strandOf = new Map<string, readonly number[]>();
+  const of = (holds: readonly number[]): readonly number[] => {
+    if (holds.length === 1) return pills[holds[0]];
+    const id = holds.join();
+    const known = strandOf.get(id);
+    if (known !== undefined) return known;
+    const all = holds.flatMap((line) => pills[line]);
+    const choices = new Set(all.map((key) => model.routes[key].decision));
+    strandOf.set(id, all);
+    strands.set(all, [...choices]);
+    return all;
+  };
   const along = (
     bundle: Bundle | undefined,
     y: number,
@@ -6285,14 +6587,15 @@ function lineGrid(model: MapModel): LineGrid {
     list: (y: number) => number[],
   ) => {
     if (bundle === undefined) add(list(y), ordinary);
-    else for (const [id, dy] of bundle.off) add(list(y + dy), pills[id]);
+    else for (const { holds, dy } of bundle.drawn) add(list(y + dy), of(holds));
   };
   model.runs.forEach((run, k) => {
     for (const p of run.pieces)
       along(run.bundle, p.y, by.runs[k], (y) => [p.x0, y, p.x1, y]);
   });
   const legs = (list: readonly MapLeg[]) => {
-    for (const { line, d } of list) add(pathSegments(d), pills[line]);
+    for (const { holds, among = holds, d } of list)
+      add(pathSegments(d), of(among));
   };
   model.links.forEach((link, k) => {
     if (link.legs !== undefined) legs(link.legs);
@@ -6333,7 +6636,12 @@ function lineGrid(model: MapModel): LineGrid {
         else list.push(s);
       }
   }
-  const grid: LineGrid = { segs: Float64Array.from(segs), routes, cells };
+  const grid: LineGrid = {
+    segs: Float64Array.from(segs),
+    routes,
+    strands,
+    cells,
+  };
   lineGrids.set(model, grid);
   return grid;
 }
@@ -6359,11 +6667,43 @@ export function lineAt(
   wy: number,
   px: number,
 ): readonly number[] | null {
-  const { segs, routes, cells } = lineGrid(model);
+  const found = linesNear(model, wx, wy, px);
+  if (found.length === 0) return null;
+  const { routes } = lineGrid(model);
+  const keys = new Set<number>();
+  for (const { s, d } of found)
+    if (d <= found[0].d + px) for (const key of routes[s]) keys.add(key);
+  return [...keys].sort((a, b) => a - b);
+}
+
+/**
+ * The choices, by machine index, whose routes' lines are folded into the
+ * strand under a world point, in story order; null where the nearest line
+ * is not a strand of several. As `lineAt`.
+ */
+export function strandAt(
+  model: MapModel,
+  wx: number,
+  wy: number,
+  px: number,
+): readonly number[] | null {
+  const [nearest] = linesNear(model, wx, wy, px);
+  if (nearest === undefined) return null;
+  const { routes, strands } = lineGrid(model);
+  return strands.get(routes[nearest.s]) ?? null;
+}
+
+/** The segments of lines within `LINE_HIT_PX` of a point, nearest first. */
+function linesNear(
+  model: MapModel,
+  wx: number,
+  wy: number,
+  px: number,
+): { s: number; d: number }[] {
+  const { segs, cells } = lineGrid(model);
   const reach = LINE_HIT_PX * px;
   const found: { s: number; d: number }[] = [];
   const seen = new Set<number>();
-  let best = Number.POSITIVE_INFINITY;
   const lo = (v: number) => Math.max(0, Math.floor((v - reach) / LINE_CELL));
   const hi = (v: number) => Math.max(0, Math.floor((v + reach) / LINE_CELL));
   for (let cy = lo(wy); cy <= hi(wy); cy += 1)
@@ -6381,15 +6721,9 @@ export function lineAt(
             ? 0
             : Math.max(0, Math.min(1, ((wx - x0) * dx + (wy - y0) * dy) / len));
         const d = Math.hypot(wx - x0 - t * dx, wy - y0 - t * dy);
-        if (d > reach) continue;
-        found.push({ s, d });
-        best = Math.min(best, d);
+        if (d <= reach) found.push({ s, d });
       }
-  if (found.length === 0) return null;
-  const keys = new Set<number>();
-  for (const { s, d } of found)
-    if (d <= best + px) for (const key of routes[s]) keys.add(key);
-  return [...keys].sort((a, b) => a - b);
+  return found.sort((a, b) => a.d - b.d);
 }
 
 /** One bookmark's card on the map, world units. */
@@ -6436,7 +6770,7 @@ export function cardSlots(
     );
     list.forEach((i, j) => {
       if (j >= run.bookmarks.length) return;
-      const c = pointAlong(run, cardAlong(j));
+      const c = pointAlong(run, cardAlong(run, j));
       out[i] = { x: c.x - CARD.w / 2, y: c.y - CARD.h / 2, cx: c.x, cy: c.y };
     });
   }

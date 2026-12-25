@@ -55,9 +55,13 @@ something more of an author.
   Hovering a route, its line or a part lights the whole line and says
   where that route differs, or whose the part is; a click on a part you
   have reached reads it as that route. The colours keep apart for the
-  common kinds of colour blindness, and with more contrast asked for. A
-  map of choices nothing later depends on is as it was. In every language
-  the player speaks. docs/player.md, "Routes later scenes depend on".
+  common kinds of colour blindness, and with more contrast asked for. At
+  most eight lines run side by side: past that the choices that matter
+  again furthest on are folded into one grey cord, and come out in their
+  own colours at each of their parts. Full size stays at its own scale
+  however many choices are in play at once. A map of choices nothing later
+  depends on is as it was. In every language the player speaks.
+  docs/player.md, "Routes later scenes depend on".
 - **`kinetic routes` says how far each choice reaches.** For every
   choice it prints the last item a later test of it holds, the decisions
   that test it, how many parts of the story differ on each of its routes,

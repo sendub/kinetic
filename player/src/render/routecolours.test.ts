@@ -110,7 +110,7 @@ for (const look of ["normal", "more"] as const)
 
     it("stand out on the ground, where it is lightest", () => {
       const ground = named("--k-ground-0", html);
-      for (const colour of colours)
+      for (const colour of [...colours, named("--k-strand", css)])
         expect(contrast(colour, ground), colour).toBeGreaterThanOrEqual(
           limits.contrast,
         );
@@ -125,13 +125,14 @@ for (const look of ["normal", "more"] as const)
       });
     });
 
-    it("are told from the gold, the ways back and the ordinary lines", () => {
+    it("are told from the gold, the ways back, the ordinary lines and folded ones", () => {
       const others = [
         named("--k-gold", html),
         named("--k-line-return", css),
         named("--k-line-conn", css),
         named("--k-line-unseen", css),
         named("--k-line-partly", LOOKS.normal),
+        named("--k-strand", css),
       ];
       for (const a of colours)
         for (const b of others)

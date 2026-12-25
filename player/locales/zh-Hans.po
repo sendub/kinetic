@@ -1016,6 +1016,13 @@ msgctxt "map.line.more"
 msgid "and {count} more"
 msgstr "及另外 {count} 条"
 
+#. Branch map tooltip over the grey line that stands for several choices' lines where too many run side by side: a heading, before a short list of the choices' questions. {count} is how many choices.
+#. Placeholders: {count}.
+#. Plural form "other" (CLDR), chosen by {count}.
+msgctxt "map.strand.title#other"
+msgid "{count} choices in this line:"
+msgstr "此线中的 {count} 个选择："
+
 #. Branch map, a route's status: the route last picked there.
 msgctxt "map.route.lastPick"
 msgid "your last pick"
