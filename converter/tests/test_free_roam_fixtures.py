@@ -29,6 +29,7 @@ from helpers import REPO_ROOT
 from kinetic_extract import coverage
 from kinetic_extract.cli import main as cli_main
 from kinetic_extract.parser import parse_project
+from test_hook_engine import HOOKS
 
 FIXTURES = REPO_ROOT / "fixtures" / "free_roam"
 SCRIPT = "game/script.rpy"
@@ -141,14 +142,14 @@ BASELINE = {
 }
 
 
-# A fixture converted with a hints file naming its adapter (the hook
-# engine's runs only where asked for, docs/plan.md Phase 68 item 15c).
-ADAPTERS = {"hook_engine": "hooks"}
+# A fixture converted with a hints file (the hook engine's adapter runs
+# only where one asks for it and names the engine's functions).
+HINTS = {"hook_engine": HOOKS}
 
 
 def say_line_numbers(name: str) -> list[int]:
     parses, *_ = parse_project(FIXTURES / name / "game",
-                               adapter=ADAPTERS.get(name))
+                               hooks=HINTS.get(name, {}).get("hooks"))
     return [say.line for _rel, parsed in parses for say in parsed.say_lines]
 
 
@@ -203,10 +204,9 @@ def convert(name: str, out: Path) -> tuple[dict, dict]:
     """The fixture through `kinetic extract`: (manifest, the build
     ledger's `coverage`)."""
     args = [str(FIXTURES / name), str(out)]
-    if name in ADAPTERS:
+    if name in HINTS:
         hints = out.parent / "hints.json"
-        hints.write_text(json.dumps({"adapter": ADAPTERS[name]}),
-                         encoding="utf-8")
+        hints.write_text(json.dumps(HINTS[name]), encoding="utf-8")
         args += ["--hints", str(hints)]
     with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
         assert cli_main(args) == 0, name
@@ -232,7 +232,7 @@ def test_every_fixture_is_listed_and_has_its_expected_story() -> None:
 @pytest.mark.parametrize("name", NAMES)
 def test_fixture_parses_with_only_the_reports_listed(name: str) -> None:
     parses, *_ = parse_project(FIXTURES / name / "game",
-                               adapter=ADAPTERS.get(name))
+                               hooks=HINTS.get(name, {}).get("hooks"))
     reports = sorted((int(r.source.rsplit(":", 1)[1]),
                       re.split(r" \(|:", r.reason, maxsplit=1)[0])
                      for _rel, parsed in parses for r in parsed.reports)

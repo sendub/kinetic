@@ -5,33 +5,44 @@ run-time hook engine").
 The fixture project (fixtures/free_roam/hook_engine) and synthetic
 variants of the engine's shape, end to end through `kinetic extract`:
 the order the world plays in by story day, the ledger's `adapter`
-record, detection (a game without the engine untouched, one with it
-read as written unless the hints file asks for the adapter, as every
-test here does by default), the hints file refusing the adapter, the older autorun form, a wrapper
-that registers, a replacement, a removal by object, a store loaded from
-a JSON data file, and a world with no way out ending the story when
-nothing is left to play. The walks to the end are
-test_hook_engine_walks.py.
+record, the two functions the hints file names (as every test here does
+by default; without them such a game is read as written and nothing is
+said of it, and a named function the scripts lack is reported), the
+older autorun form, a wrapper that registers, a replacement, a removal
+by object, a store loaded from a JSON data file, and a world with no way
+out ending the story when nothing is left to play. The walks to the end
+are test_hook_engine_walks.py.
 """
 
 from __future__ import annotations
 
 import json
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
 
+import pytest
+
 from kinetic_extract import hook_engine, hubs, simulation
+from kinetic_extract.cli import main as cli_main
 from test_hubs import FIXTURES, texts
 from test_settings_editions import convert as _convert
 from test_settings_editions import project
 
 FIXTURE = FIXTURES / "hook_engine"
+# The hints file asking for the adapter, with the engine's functions.
+HOOKS = {"adapter": hook_engine.NAME,
+         "hooks": {"register": "pin_hook", "autorun": "play_on_entry"}}
+
+
 def convert(tmp_path: Path, *projects: Path, hints: dict | None = None,
             code: int = 0) -> tuple[dict, dict, str]:
     """`kinetic extract` with the hints file asking for the adapter
     unless ``hints`` says otherwise ({} for no hints file)."""
     return _convert(tmp_path, *projects,
-                    hints=({"adapter": hook_engine.NAME} if hints is None
-                           else hints or None), code=code)
+                    hints=HOOKS if hints is None else hints or None,
+                    code=code)
+
 
 # The engine in another style: the room before the label in the
 # autorun, a wrapper that registers, a replacement, removals by object
@@ -48,12 +59,12 @@ default time_of_day = "day"
 default here = "hall"
 
 init python:
-    def add_hook(obj, label, room=None, **kw):
+    def pin_hook(obj, label, room=None, **kw):
         place = world["hooks"].setdefault(room or here, {})
         place.setdefault(obj, []).append(dict(kw, label=label))
 
     def hook_later(label, when):
-        add_hook("Calendar", label, room="everywhere", when=when)
+        pin_hook("Calendar", label, room="everywhere", when=when)
 
     def remove_hooks(obj=None, room=None, label=None):
         for place in world["hooks"].values():
@@ -63,9 +74,9 @@ init python:
 
     def swap_hook(obj, old, new, room=None):
         remove_hooks(label=old)
-        add_hook(obj, new, room=room)
+        pin_hook(obj, new, room=room)
 
-    def autorun_to_object(room, label):
+    def play_on_entry(room, label):
         world["auto"][room] = label
 
     def pass_time(to):
@@ -79,10 +90,10 @@ init python:
 label start:
     scene bg hall
     g "Welcome to the hall."
-    $ add_hook("Desk", "desk_1", room="hall")
-    $ add_hook("Bed", "bed", room="attic")
-    $ add_hook("Plant", "water_plant", room="hall")
-    $ autorun_to_object("hall", "hall_intro")
+    $ pin_hook("Desk", "desk_1", room="hall")
+    $ pin_hook("Bed", "bed", room="attic")
+    $ pin_hook("Plant", "water_plant", room="hall")
+    $ play_on_entry("hall", "hall_intro")
     jump loop
 
 label loop:
@@ -134,26 +145,26 @@ label calendar_1:
 # and the autorun the file holds are registered, and desk_1, which only
 # the first build registers, never plays.
 SAVED = OTHER.replace(
-    """    $ add_hook("Desk", "desk_1", room="hall")
-    $ add_hook("Bed", "bed", room="attic")
-    $ add_hook("Plant", "water_plant", room="hall")
-    $ autorun_to_object("hall", "hall_intro")
+    """    $ pin_hook("Desk", "desk_1", room="hall")
+    $ pin_hook("Bed", "bed", room="attic")
+    $ pin_hook("Plant", "water_plant", room="hall")
+    $ play_on_entry("hall", "hall_intro")
 """, """    $ world = json.loads(renpy.file("saved_world.json").read())
 """)
 SAVED_WORLD = {"hooks": {"hall": {"Desk": [{"label": "desk_2"}]},
                          "attic": {"Bed": [{"label": "bed"}]}},
                "auto": {"hall": "hall_intro"}}
 
-# Not the engine: only one of its two registration functions.
+# Only one of the two functions the hints file names.
 HALF = """\
 define g = Character("Guide")
 init python:
-    def add_hook(obj, label):
+    def pin_hook(obj, label):
         pass
 
 label start:
     g "Hello."
-    $ add_hook("Desk", "desk")
+    $ pin_hook("Desk", "desk")
     g "Goodbye."
     return
 
@@ -214,7 +225,7 @@ def test_fixture_plays_by_story_day(tmp_path: Path) -> None:
         == ["What happens next?"] * 3
     record = _record(ledger)
     assert record["name"] == "hooks" and record["store"] == "town"
-    assert record["registers"] == ["add_hook", "hook_on_day", "talk_hook"]
+    assert record["registers"] == ["hook_on_day", "pin_hook", "talk_hook"]
     assert record["removes"] == ["drop_hook"]
     assert record["clock"] == ["set_part"]
     assert record["runners"] == ["run_hooks"]
@@ -248,7 +259,7 @@ def test_another_style_of_the_engine(tmp_path: Path) -> None:
                        "signed.") > 2
     assert "Tomorrow, the ledger says." not in lines
     record = _record(ledger)
-    assert record["registers"] == ["add_hook", "hook_later"]
+    assert record["registers"] == ["hook_later", "pin_hook"]
     assert record["removes"] == ["remove_hooks", "swap_hook"]
     assert record["clock"] == ["pass_time"]
     # The plant's hook shows nothing and changes no registration: the
@@ -283,17 +294,17 @@ def test_a_missing_data_file_is_recorded(tmp_path: Path) -> None:
 # A registration the story before the world makes only in an `if` arm on
 # a value the converter cannot tell (a function's result).
 MAYBE = OTHER.replace(
-    """    $ autorun_to_object("hall", "hall_intro")
-""", """    $ autorun_to_object("hall", "hall_intro")
+    """    $ play_on_entry("hall", "hall_intro")
+""", """    $ play_on_entry("hall", "hall_intro")
     $ lucky = feeling_lucky()
     if lucky:
-        $ add_hook("Shelf", "shelf_1", room="hall")
+        $ pin_hook("Shelf", "shelf_1", room="hall")
 """).replace(
-    """    def autorun_to_object(room, label):""",
+    """    def play_on_entry(room, label):""",
     """    def feeling_lucky():
         return len(world["hooks"]) > 1
 
-    def autorun_to_object(room, label):""") + """
+    def play_on_entry(room, label):""") + """
 label shelf_1:
     g "A dusty book on the shelf falls open at a map."
     $ remove_hooks()
@@ -341,9 +352,9 @@ def test_a_menu_choice_that_calls_lays_out(tmp_path: Path) -> None:
 # A world the hub stage keeps: entered from two places that bring two
 # values of something its scenes read, with no value set at the start.
 KEPT = OTHER.replace(
-    """    $ autorun_to_object("hall", "hall_intro")
+    """    $ play_on_entry("hall", "hall_intro")
     jump loop
-""", """    $ autorun_to_object("hall", "hall_intro")
+""", """    $ play_on_entry("hall", "hall_intro")
     menu:
         "Take the stairs":
             $ steps = 0
@@ -396,7 +407,7 @@ BREAD = SCRIPT.replace(
             m "Rye. He won't eat anything else."
 """, """        "Ask about the bread":
             m "Rye. He won't eat anything else."
-            $ add_hook("Dawn", "rye_dawn", scene="everywhere")
+            $ pin_hook("Dawn", "rye_dawn", scene="everywhere")
 """) + """
 label rye_dawn:
     $ drop_hook(label="rye_dawn")
@@ -420,9 +431,9 @@ def test_a_scene_a_choice_hooks_on_the_dawn(tmp_path: Path) -> None:
 # A scene whose menu the reader loops through (a choice jumping back to
 # the scene's own label): left out of the world, which plays the rest.
 SHELLS = SCRIPT.replace(
-    """    $ add_hook("Counter", "mira_1", scene="bakery")
-""", """    $ add_hook("Counter", "mira_1", scene="bakery")
-    $ add_hook("Shelf", "count_shells", scene="home")
+    """    $ pin_hook("Counter", "mira_1", scene="bakery")
+""", """    $ pin_hook("Counter", "mira_1", scene="bakery")
+    $ pin_hook("Shelf", "count_shells", scene="home")
 """) + """
 label count_shells:
     n "A row of shells on the shelf."
@@ -453,7 +464,7 @@ def test_a_scene_it_cannot_read_is_left_out(tmp_path: Path) -> None:
 STRANDED = SHELLS.replace("""        "Leave them":
             pass
     return False""", """        "Leave them":
-            $ add_hook("Window", "tide_pools", scene="home")
+            $ pin_hook("Window", "tide_pools", scene="home")
     return False""") + "label tide_pools:\n" + "".join(
     f'    n "The tide pool holds shell number {i}."\n'
     for i in range(1, 16)) + "    return False\n"
@@ -588,65 +599,84 @@ def test_a_clock_value_not_known_is_listed_as_null() -> None:
                                              "day_part": "evening"}
 
 
-def test_no_engine_no_adapter(tmp_path: Path) -> None:
-    _manifest, ledger, _out = convert(
-        tmp_path, project(tmp_path, "half", HALF), hints={})
+@pytest.mark.parametrize("hints", [{}, {"adapter": "screens"}])
+def test_without_the_names_the_scripts_are_read_as_written(
+        tmp_path: Path, hints: dict) -> None:
+    # A game with such functions whose hints file does not name them, or
+    # that has none, is any other game: nothing is said of its engine.
+    manifest, ledger, out = convert(tmp_path, FIXTURE, hints=hints)
     assert "adapter" not in ledger
-    texts_in = [("game/script.rpy", HALF)]
+    assert "hookEngine" not in json.dumps(ledger)
+    assert "adapter" not in out and "not used" not in out
+    assert hook_engine.WORLD not in [h["hub"]
+                                     for h in ledger.get("hubs", [])]
+    # The labels read as the walk reads them: the closed door's line is
+    # read with the rest.
+    assert "We're closed, love. Come back in the morning." \
+        in texts(manifest)
+    texts_in = [("game/script.rpy", SCRIPT)]
     assert hook_engine.adapt(texts_in, None, lambda name: None) \
         == (texts_in, None)
 
 
-def test_an_engine_found_is_used_only_when_asked_for(tmp_path: Path
-                                                    ) -> None:
-    # The adapter runs only where the hints file asks for it (docs/plan.md
-    # Phase 68 item 15c): without one, the ledger says the engine was
-    # found, and the scripts are read as written.
-    manifest, ledger, _out = convert(tmp_path, FIXTURE, hints={})
+@pytest.mark.parametrize("names, lacks", [
+    (("pin_hook", "play_on_entry"), "play_on_entry"),
+    (("pin_note", "play_on_entry"), "pin_note or play_on_entry"),
+])
+def test_a_named_function_the_scripts_lack_is_said(
+        tmp_path: Path, names: tuple[str, str], lacks: str) -> None:
+    hints = tmp_path / "hooks.json"
+    hints.write_text(json.dumps({"adapter": "hooks", "hooks": {
+        "register": names[0], "autorun": names[1]}}), encoding="utf-8")
+    out, err = tmp_path / "out", StringIO()
+    with redirect_stdout(StringIO()), redirect_stderr(err):
+        assert cli_main([str(project(tmp_path, "half", HALF)), str(out),
+                         "--hints", str(hints)]) == 0
+    assert err.getvalue().count(
+        f"warning: --hints: hooks: the scripts define no {lacks}; they are "
+        "read as written") == 1, err.getvalue()
+    ledger = json.loads((out / "build-ledger.json").read_text("utf-8"))
     assert _record(ledger) == {
         "name": "hooks",
-        "hookEngine": "found, not used: the hints file's \"adapter\": "
-                      "\"hooks\" asks for it"}
-    assert hook_engine.WORLD not in [h["hub"]
-                                     for h in ledger.get("hubs", [])]
-    assert "We're closed, love. Come back in the morning." \
-        in texts(manifest)
+        "hookEngine": f"not found: the scripts define no {lacks}"}
+    manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+    assert texts(manifest) == ["Hello.", "Goodbye."]
 
 
-def test_hints_refuse_and_force_the_adapter(tmp_path: Path) -> None:
-    (tmp_path / "a").mkdir()
-    (tmp_path / "b").mkdir()
-    manifest, ledger, _out = convert(tmp_path / "a", FIXTURE,
-                                     hints={"adapter": "screens"})
-    assert _record(ledger) == {
-        "name": "screens",
-        "hookEngine": "found, not used: the hints file names another "
-                      "adapter"}
-    assert hook_engine.WORLD not in [h["hub"]
-                                     for h in ledger.get("hubs", [])]
-    # The labels read as the walk reads them without the adapter: the
-    # closed door's line is read with the rest.
-    assert "We're closed, love. Come back in the morning." \
-        in texts(manifest)
-    _manifest, ledger, _out = convert(
-        tmp_path / "b", project(tmp_path, "half", HALF),
-        hints={"adapter": "hooks"})
-    assert _record(ledger) == {
-        "name": "hooks",
-        "hookEngine": "not found: the scripts define no add_hook and "
-                      "autorun_to_object"}
+# The engine with names of another kind: what it registers is called a
+# deed, so its removals are found by that word, and `drop_hook`, which
+# removes none, is left alone.
+DEEDS = SCRIPT.replace("drop_hook", "drop_deed").replace(
+    "pin_hook", "give_deed").replace("play_on_entry", "deed_at_door"
+                                     ).replace("""    def is_evening(hook):
+""", """    def drop_hook():
+        return None
+
+    def is_evening(hook):
+""")
+
+
+def test_removals_go_by_the_word_the_register_function_uses(
+        tmp_path: Path) -> None:
+    manifest, ledger, _out = convert(
+        tmp_path, project(tmp_path, "deeds", DEEDS),
+        hints={"adapter": "hooks", "hooks": {
+            "register": "give_deed", "autorun": "deed_at_door"}})
+    assert _record(ledger)["removes"] == ["drop_deed"]
+    (tmp_path / "fixture").mkdir()
+    fixture, _ledger, _out = convert(tmp_path / "fixture", FIXTURE)
+    assert texts(manifest) == texts(fixture)
 
 
 def test_lines_keep_their_numbers() -> None:
     text = (FIXTURE / "game" / "script.rpy").read_text("utf-8")
     out, record = hook_engine.adapt([("game/script.rpy", text)],
-                                    hook_engine.NAME,
-                                    lambda name: None)
+                                    HOOKS["hooks"], lambda name: None)
     assert record is not None and out[1][0] == hook_engine.SCRIPT
     before, after = text.split("\n"), out[0][1].split("\n")
     assert len(after) == len(before)
     changed = [(a, b) for a, b in zip(before, after) if a != b]
-    assert ('    $ add_hook("Counter", "mira_1", scene="bakery")',
+    assert ('    $ pin_hook("Counter", "mira_1", scene="bakery")',
             "    $ kinetic_hook_mira_1 = 1") in changed
     assert ("    $ drop_hook(group=\"gossip\")",
             "    call kinetic_hooks_off_1") in changed

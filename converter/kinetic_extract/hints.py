@@ -41,6 +41,10 @@ and no key gives a full scene order:
 - ``versions``: `{"drop": [{NAME: VALUE, ...}]}`: the versions of a
   global switch left out, the choices that set them with them;
 - ``adapter``: the framework adapter (kinetic_extract.adapters);
+- ``hooks``: `{"register": NAME, "autorun": NAME}`, given with the
+  adapter `"hooks"` and only with it: the game's function that registers
+  a scene on an object, and the one that has a scene run by itself
+  (kinetic_extract.hook_engine);
 - ``branchRule``: `"pictures"`, a menu whose options show no different
   pictures read as its first option, the others dropped.
 
@@ -55,6 +59,7 @@ being laid out (``Hints.note_kept``).
 from __future__ import annotations
 
 import json
+import keyword
 import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -63,7 +68,7 @@ from typing import Any
 from . import adapters
 
 KEYS = ("settings", "entry", "classes", "interleave", "scenes", "outcomes",
-        "decisions", "versions", "adapter", "branchRule")
+        "decisions", "versions", "adapter", "hooks", "branchRule")
 ENTRY_KEYS = ("state", "answers", "follows", "from")
 FOLLOW_KEYS = ("question", "decision", "choices")
 INTERLEAVE_KEYS = ("by", "pins")
@@ -71,6 +76,7 @@ PIN_KEYS = ("scene", "after")
 SCENE_KEYS = ("keep", "drop")
 DECISION_KEYS = ("prompt", "labels")
 VERSION_KEYS = ("drop",)
+HOOK_KEYS = ("register", "autorun")
 BY = ("day", "chain")
 BRANCH_RULES = ("pictures",)
 # The variable classes a hint may give (kinetic_extract.scenes.CLASSES).
@@ -143,6 +149,8 @@ class Hints:
     decisions: dict[str, Rename] = field(default_factory=dict)
     versions_dropped: list[dict[str, Any]] = field(default_factory=list)
     adapter: str | None = None
+    # The hook engine's functions by HOOK_KEYS, with the adapter `hooks`.
+    hooks: dict[str, str] | None = None
     branch_rule: str | None = None
     # The keys the file gave, in its order (the ledger's record).
     given: list[str] = field(default_factory=list)
@@ -345,6 +353,7 @@ def parse(data: Any) -> Hints:
             raise HintsError(f"adapter: unknown adapter {adapter!r} (one of "
                              f"{', '.join(sorted(adapters.ADAPTERS))})")
         out.adapter = adapter
+    _hooks(data, out)
     rule = data.get("branchRule")
     if rule is not None:
         if rule not in BRANCH_RULES:
@@ -352,6 +361,30 @@ def parse(data: Any) -> Hints:
                              f"{', '.join(BRANCH_RULES)})")
         out.branch_rule = rule
     return out
+
+
+def _hooks(data: dict, out: Hints) -> None:
+    """The hook engine's functions, which its adapter needs and no other
+    reads."""
+    if out.adapter != "hooks":
+        if "hooks" in data:
+            raise HintsError('hooks: given without "adapter": "hooks"')
+        return
+    if "hooks" not in data:
+        raise HintsError('adapter: "hooks" needs the key hooks: '
+                         '{"register": NAME, "autorun": NAME}')
+    names = _object(data["hooks"], "hooks", HOOK_KEYS)
+    for key in HOOK_KEYS:
+        if key not in names:
+            raise HintsError(f"hooks.{key}: missing")
+        name = names[key]
+        if not isinstance(name, str) or not name.isidentifier() \
+                or keyword.iskeyword(name):
+            raise HintsError(f"hooks.{key}: {name!r} is not a function's "
+                             "name")
+    if names["register"] == names["autorun"]:
+        raise HintsError("hooks: register and autorun are the same function")
+    out.hooks = dict(names)
 
 
 def _settings(data: dict, out: Hints) -> None:

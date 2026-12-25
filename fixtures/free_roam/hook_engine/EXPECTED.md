@@ -4,10 +4,10 @@ A game on an engine of its own (docs/free-roam/hand-converted-case.md):
 rooms of objects, one loop (`town_loop`) that waits for a click and runs
 the scenes hooked on the clicked object through `call expression`, and
 scenes that hook the next scenes at run time with literal arguments
-(`add_hook(OBJECT, LABEL, scene=ROOM)`, `autorun_to_object(LABEL,
+(`pin_hook(OBJECT, LABEL, scene=ROOM)`, `play_on_entry(LABEL,
 scene=ROOM)` for a scene that plays the next time a room is entered,
 `drop_hook()` for "this scene is done", `drop_hook(group=...)`), and
-two wrappers of `add_hook`: `talk_hook(*args, **kwargs)`, its label
+two wrappers of `pin_hook`: `talk_hook(*args, **kwargs)`, its label
 taken from `args[1]` and its keywords passed on (`func="is_evening"`, a
 gate function the scene waits on), and `hook_on_day(LABEL, day=3)`,
 which hooks a scene on the object `day_3`, run at dawn by a runner call
@@ -23,8 +23,9 @@ world plays by story day (docs/plan.md Phase 68 item 15); a menu whose
 choices call the world's labels or return is the simulation's pick, and
 one whose choice calls a label that changes nothing the world follows is
 read as written (item 15c). The adapter runs where a hints file asks
-for it (`{"adapter": "hooks"}`, item 15c); the story and coverage below
-are of that conversion.
+for it and names the two functions (`{"adapter": "hooks", "hooks":
+{"register": "pin_hook", "autorun": "play_on_entry"}}`, Phase 69 item
+4b); the story and coverage below are of that conversion.
 
 ## The story as it reads
 

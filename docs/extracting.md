@@ -1423,7 +1423,6 @@ placed or kept reasons, its parse and hub-stage seconds), and
 ```text
 games 15 (failed 0, no scripts 0), say lines 231, hub stage 0.7 s
 games with worlds laid out 12
-hook engines: found 1, not used (the hints file's "adapter": "hooks" asks for one)
 hubs: laid out 10, lines shown 102, placed 102; kept 1
        1  screen *: buttons made in a for loop at *
 dispatchers: laid out 2, lines shown 25, placed 25; kept 0
@@ -1432,16 +1431,11 @@ choice screens: laid out 0, lines shown 0, placed 0; kept 0
 
 Each kept reason is in its template form, a `*` for each name, line
 and action, with the classes of the values it names (`(progress,
-unclassed)`). A game on a run-time hook engine (Free-roam games: the
-run-time hook engine, below) is read as `kinetic extract` reads it with
-no hints file, its scripts as written: its record's `hookEngine` says
-the engine was found and not used, and a line of the totals counts
-such games, `hook engines: found N, not used (the hints file's
-"adapter": "hooks" asks for one)`. The records name the corpus's games:
-keep DIR out of the repo but `.tmp/`, and delete it when done. Exit 0
-when it ran (a game that fails is counted, not fatal), 2 bad arguments
-(CORPUS not a folder, `--out` inside it, `--jobs` or `--timeout` not
-above 0).
+unclassed)`). Every game is read as `kinetic extract` reads it with no
+hints file. The records name the corpus's games: keep DIR out of the
+repo but `.tmp/`, and delete it when done. Exit 0 when it ran (a game
+that fails is counted, not fatal), 2 bad arguments (CORPUS not a folder,
+`--out` inside it, `--jobs` or `--timeout` not above 0).
 
 ### Say statements
 
@@ -3758,10 +3752,17 @@ several builds.
 - `adapter`: how the converter reads the game's free-roam framework
   (`kinetic_extract/adapters.py`): `screens` (the default: screen hubs
   and dispatchers, as above), `hooks` (a game's own run-time hook
-  engine, below; used only where this key asks for it, the engine
-  otherwise found and not used) or `none` (no world laid
-  out; the walk reads the scripts as written). An unknown adapter is
-  refused, the known ones named.
+  engine, below, with the key `hooks`) or `none` (no world laid out; the
+  walk reads the scripts as written). An unknown adapter is refused, the
+  known ones named.
+- `hooks`: `{"register": NAME, "autorun": NAME}`, the hook engine's two
+  functions (below): the one that registers a scene on an object, and
+  the one that has a scene run by itself. The adapter `hooks` needs both
+  and is refused without them, the missing key named; a value that is no
+  function's name, or the key with another adapter or none, is refused
+  too. A function the scripts do not define stops nothing: a warning and
+  the ledger's `adapter` record name it, and the scripts are read as
+  written.
 - `branchRule`: `"pictures"` reads a menu whose choices show no
   different pictures (the same `scene` and `show` statements in each
   choice's block and the labels it jumps to or calls, one level deep)
@@ -3803,29 +3804,38 @@ item 15; `kinetic_extract/hook_engine.py`;
 docs/free-roam/hand-converted-case.md): rooms of objects, one loop that
 waits for a click and runs the scenes registered on the clicked object
 by `call expression`, and scenes that register the next scenes at run
-time with literal arguments, `add_hook(OBJECT, LABEL, scene=ROOM)`, and
-`autorun_to_object(LABEL, scene=ROOM)` for a scene that plays once the
-next time a room is entered. Read as Ren'Py, the story is `label start`
-and a loop of computed calls. Where the hints file asks for it
-(`"adapter": "hooks"`), the converter reads the engine instead, from
-the scripts alone (no game code runs), and writes its world out as a
-screen hub the simulation plays by story day (above). Without that, the
-engine is found and not used (docs/plan.md Phase 68 item 15c: its world
-plays in no game yet, and reading it doubles a build's conversion
-time): the build ledger's `adapter` record says `"hookEngine": "found,
-not used: the hints file's \"adapter\": \"hooks\" asks for it"`, and the
-scripts are read as written.
+time with literal arguments, `pin_hook(OBJECT, LABEL, scene=ROOM)`, and
+`play_on_entry(LABEL, scene=ROOM)` for a scene that plays once the next
+time a room is entered (each game has names of its own for the two).
+Read as Ren'Py, the story is `label start` and a loop of computed calls.
+Where the hints file asks for it and names the two functions, the
+converter reads the engine instead, from the scripts alone (no game code
+runs), and writes its world out as a screen hub the simulation plays by
+story day (above):
 
-- The engine is found where the game's Python defines both `add_hook`
-  and `autorun_to_object`. Beside them it reads: functions that call
-  `add_hook` with a parameter as the label, or a name set from one of
+```json
+{
+  "adapter": "hooks",
+  "hooks": {"register": "pin_hook", "autorun": "play_on_entry"}
+}
+```
+
+Without that the converter knows nothing of the engine, reports nothing
+about it and reads the scripts as written (reading it doubles a build's
+conversion time, and its world plays in no game yet, docs/plan.md
+Phase 68 item 15c).
+
+- Beside the two functions named it reads: functions that call
+  `pin_hook` with a parameter as the label, or a name set from one of
   their `*args` (`label = args[1]`), as wrappers that register (a
-  wrapper passing its `**kwargs` on to `add_hook` gives the hook its
+  wrapper passing its `**kwargs` on to `pin_hook` gives the hook its
   keywords; a wrapper that names the object from its arguments,
-  `add_hook("day_" + str(day), label, scene="calendar")`, registers on
+  `pin_hook("day_" + str(day), label, scene="calendar")`, registers on
   the object its body works out for each call's literal values),
-  functions whose names say they remove, clear or replace hooks, the
-  store `add_hook` writes into, and clock functions (a function setting
+  functions whose names say they remove, clear or replace what the
+  register function registers (a verb and that function's own word:
+  `drop_hook`, `clear_hooks` or `swap_hook` beside `pin_hook`), the
+  store `pin_hook` writes into, and clock functions (a function setting
   a variable named for the day or the part of the day from its
   argument).
 - Each label registered with a literal name is a scene: a flag
@@ -3935,17 +3945,18 @@ not written out and a data file not found are listed in the record's
 The build ledger's `adapter` record says what was read and written:
 `registers`, `removes`, `clock`, `runners`, `loop`, the counts of
 `scenes`, `autoruns`, `buttons`, scenes `firedByClock` and `quiet`
-labels left out, and the lines `rewritten` per kind. The hints file's
-`"adapter": "hooks"` asks for it (the record says `not found` when the
-scripts lack the engine); with no `adapter`, or with `"screens"` or
-`"none"`, the engine is found and not used, as the record says.
+labels left out, and the lines `rewritten` per kind. Where the scripts
+define no function of a name the hints file gives, the record is
+`"hookEngine": "not found: the scripts define no NAME"`, a warning says
+the same, and the scripts are read as written. With no `adapter`, or
+with `"screens"` or `"none"`, there is no record.
 
 What it does not read yet: rooms entered through the engine's room
 labels (registrations made only in a room's own label are missed), an
 object's own click label (a label name the object holds, which the
 engine calls by computed name: passed over with the other dispatch, so
 the scenes only it reaches are not reached), the older engine form
-with no `add_hook` (`autorun_to_object(ROOM, LABEL)` and labels
+with no `pin_hook` (`play_on_entry(ROOM, LABEL)` and labels
 substituted for an object's click), hook menus, priorities and a
 scene's `return False` stopping lower ones, and a move to the next day
 whose scene runs the engine's new-day routine through every

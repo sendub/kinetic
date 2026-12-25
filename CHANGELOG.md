@@ -92,6 +92,16 @@ something more of an author.
   new page where it was, with the routes read so far kept, says so, and
   goes on, its `--trace` file with no gap and no repeat. The summary gives
   the page's memory on WebKit. CREATE.md, "The quick check".
+- **The hook engine adapter is told the game's functions.** The hints
+  file's `"adapter": "hooks"` now needs `"hooks": {"register": NAME,
+  "autorun": NAME}`, the game's function that registers a scene on an
+  object and the one that has a scene run by itself; without both the
+  file is refused (exit 2). A name the scripts do not define is a warning,
+  and they are read as written. The converter no longer looks for such an
+  engine unasked, so the ledger and the yardstick say nothing of one.
+  docs/extracting.md, "Free-roam games: the run-time hook engine".
+  **Upgrading:** add the two names to a hints file that asks for this
+  adapter.
 
 ## 1.23.0 (2026-12-24)
 
@@ -181,7 +191,7 @@ change below; a folder made by an older converter is unchanged):
   and `kinetic report`, with the hub and the reason (docs/extracting.md,
   "Free-roam games: the hints file").
 - **Run-time hook engines, on request.** A game that registers its
-  scenes on objects at run time (`add_hook`, `autorun_to_object`) is
+  scenes on objects at run time (`pin_hook`, `play_on_entry`) is
   read by an adapter that the hints file's `"adapter": "hooks"` asks
   for. Without it the engine is named in the ledger and not used
   (docs/extracting.md, "Free-roam games: the run-time hook engine").

@@ -1323,19 +1323,26 @@ Reference: docs/extracting.md, "Free-roam games: the hints file".
 #### A game's own hook engine
 
 A few games run their own engine on top of Ren'Py: rooms of objects,
-scenes registered on them at run time with `add_hook` and
-`autorun_to_object`, one click loop. The converter notices such an
-engine, says so in the build ledger's `adapter` record (`"hookEngine":
-"found, not used: ..."`) and reads the scripts as written. An adapter
-that plays the engine's world by story day is there to try:
+one click loop, and two functions of the game's own that its scenes
+call: one registers a scene on an object as the game runs, the other has
+a scene run by itself the next time a room is entered. The converter
+reads such scripts as written. An adapter that plays the engine's world
+by story day is there to try; it needs the names of the two functions,
+which you find in the game's Python (`pin_hook` and `play_on_entry`
+stand for them here):
 
 ```json
-{"adapter": "hooks"}
+{
+  "adapter": "hooks",
+  "hooks": {"register": "pin_hook", "autorun": "play_on_entry"}
+}
 ```
 
-It takes about twice as long, and it is used only where the world places
-about as many lines as the scripts read as written; the `adapter` record
-gives both counts. On the real games it was measured on, the scripts as
+Without both names the file is refused. A name the scripts do not define
+is a warning, and the scripts are read as written. The adapter takes
+about twice as long, and it is used only where the world places about as
+many lines as the scripts read as written; the `adapter` record gives
+both counts. On the real games it was measured on, the scripts as
 written placed far more, so expect the fallback (docs/extracting.md,
 "Free-roam games: the run-time hook engine").
 

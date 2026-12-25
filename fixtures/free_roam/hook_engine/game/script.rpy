@@ -38,7 +38,7 @@ init python:
         "lighthouse": ["Door"],
     }
 
-    def add_hook(obj, label, scene=None, priority=0, once=False, group=None):
+    def pin_hook(obj, label, scene=None, priority=0, once=False, group=None):
         place = town["hooks"].setdefault(scene or here, {})
         hooks = [h for h in place.get(obj, []) if h["label"] != label]
         hooks.append({"label": label, "priority": priority, "once": once,
@@ -56,10 +56,10 @@ init python:
 
     def talk_hook(*args, **kwargs):
         label = args[1]
-        add_hook(args[0], label, **kwargs)
+        pin_hook(args[0], label, **kwargs)
 
     def hook_on_day(label, **when):
-        add_hook("day_" + str(when["day"]), label, scene="calendar")
+        pin_hook("day_" + str(when["day"]), label, scene="calendar")
 
     def is_evening(hook):
         global day_part
@@ -67,7 +67,7 @@ init python:
             return True
         return False
 
-    def autorun_to_object(label, scene=None):
+    def play_on_entry(label, scene=None):
         town["queued"][scene or here] = label
 
     def set_part(part):
@@ -89,11 +89,11 @@ label start:
     scene bg quay
     n "The ferry leaves me on the quay with one bag and a letter of work."
     j "First job: find the baker. Second job: find somewhere to sleep."
-    $ add_hook("Bed", "sleep_in_bed", scene="home")
-    $ add_hook("Window", "wait_for_dusk", scene="home")
-    $ add_hook("Counter", "mira_1", scene="bakery")
-    $ add_hook("Fisher", "gossip_nets", scene="quay", once=True, group="gossip")
-    $ add_hook("Fisher", "gossip_boats", scene="quay", once=True, group="gossip")
+    $ pin_hook("Bed", "sleep_in_bed", scene="home")
+    $ pin_hook("Window", "wait_for_dusk", scene="home")
+    $ pin_hook("Counter", "mira_1", scene="bakery")
+    $ pin_hook("Fisher", "gossip_nets", scene="quay", once=True, group="gossip")
+    $ pin_hook("Fisher", "gossip_boats", scene="quay", once=True, group="gossip")
     jump town_loop
 
 label town_loop:
@@ -187,7 +187,7 @@ label mira_1:
             $ talk_hook("Fisher", "fisher_tale", scene="quay", func="is_evening", once=True)
     $ drop_hook()
     $ mira_seen = day
-    $ add_hook("Counter", "mira_2", scene="bakery")
+    $ pin_hook("Counter", "mira_2", scene="bakery")
     $ hook_on_day("market_day", day=3)
     return False
 
@@ -207,9 +207,9 @@ label mira_2:
             m "Rye. He won't eat anything else."
     $ drop_hook()
     $ mira_seen = day
-    $ add_hook("Door", "tam_1", scene="lighthouse")
-    $ autorun_to_object("lighthouse_first_look", scene="lighthouse")
-    $ add_hook("Counter", "mira_3", scene="bakery")
+    $ pin_hook("Door", "tam_1", scene="lighthouse")
+    $ play_on_entry("lighthouse_first_look", scene="lighthouse")
+    $ pin_hook("Counter", "mira_3", scene="bakery")
     return False
 
 label lighthouse_first_look:
@@ -242,8 +242,8 @@ label tam_1:
     j "It's beautiful up here."
     $ drop_hook()
     $ tam_seen = day
-    $ add_hook("Dawn", "storm_morning", scene="everywhere")
-    $ add_hook("Door", "tam_2", scene="lighthouse")
+    $ pin_hook("Dawn", "storm_morning", scene="everywhere")
+    $ pin_hook("Door", "tam_2", scene="lighthouse")
     return False
 
 label storm_morning:

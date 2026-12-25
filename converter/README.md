@@ -253,7 +253,7 @@ A game whose scenes wait on a map, a day or a quest step is unfolded
 into one story with no option, where the converter can read what the
 scenes wait on (Phase 68). `--hints FILE` (a JSON object of fixed keys:
 settings, entry, classes, interleave, scenes, outcomes, decisions,
-versions, adapter, branchRule) corrects what the converter guesses
+versions, adapter, hooks, branchRule) corrects what the converter guesses
 wrong; an unknown key or name exits 2. Details: docs/extracting.md,
 "Free-roam games" and "Free-roam games: the hints file"; the guide is
 CREATE.md, "Free-roam games".

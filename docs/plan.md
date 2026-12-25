@@ -8480,7 +8480,7 @@ The orchestrator's choices, within those decisions:
     most worlds, judged by the yardstick. Tests: a synthetic project per form
     with a browser walk; the yardstick before and after.
 15. The run-time hook adapter. The engine that registers scenes at run time
-    (`add_hook`, `autorun_to_object` and their kin) in the hand-converted game
+    (`pin_hook`, `play_on_entry` and their kin) in the hand-converted game
     and its sibling: hooks and quest registration read as scene units and
     gates, its day and slot as the clock. A generic fixture project reproduces
     the engine's shape with no code or text of the game. The orchestrator
@@ -8494,10 +8494,10 @@ The orchestrator's choices, within those decisions:
      world plays. Lay it out: a generated fire label's `if flag: call` inside a
      scene is no menu whose choice calls; a value unknown where the story
      enters the world (two builds); a cheat menu and a quest menu whose choices
-     call. Read an object's own click label as a scene (the sibling game loses
-     778 lines without it), registrations' day and time keywords, hook menus,
+     call. Read an object's own click label as a scene (another game on the engine
+     loses lines without it), registrations' day and time keywords, hook menus,
      priorities and `return False`, the first episode's older engine form
-     (`autorun_to_object(room, label)` with no `add_hook`), and apply the
+     (`play_on_entry(room, label)` with no `pin_hook`), and apply the
      fallback in the yardstick. Judged by the hook worlds laid out on each
      build and the sibling, lines placed against the fallback's, and the
      orchestrator's comparison with the hand conversion (shared lines and order

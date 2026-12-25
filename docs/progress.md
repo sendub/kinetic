@@ -14442,10 +14442,9 @@ truthful: an unchecked box means nothing was accepted.
       Lead: one-word clock names (`daynum`) classed as progress.
 - [x] The run-time hook adapter (item 15). New `hook_engine.py`,
       registered as adapter `hooks`, picked when the game's Python
-      defines both `add_hook` and `autorun_to_object` (only the five
-      builds of the hand-converted game's episodes 2 to 5 and its
-      sibling in the corpus; episode 1 uses an older form and is not
-      detected); the hints file's `adapter` forces or refuses it. Read
+      defines both `pin_hook` and `play_on_entry` (only
+      builds of the hand-converted game and one other in the corpus; the
+      first build uses an older form and is not detected); the hints file's `adapter` forces or refuses it. Read
       statically: literal registrations and their wrappers become scene
       flags, removals clear them, clock functions become generated
       labels with their dawn hooks, a store loaded from a JSON file sets
@@ -14455,7 +14454,7 @@ truthful: an unchecked box means nothing was accepted.
       when the hub stage keeps the hook world and no hint asked for
       `hooks`, the build is parsed again as written (ledger: `found, not
       used: its world was kept (WHY)`), since a kept world added nothing
-      and cost the sibling 778 lines; bookkeeping hooks that show
+      and cost the other game lines; bookkeeping hooks that show
       nothing are not offered; flags where the story enters the world
       come from a walk stopping at the world's labels. `scenes.py`:
       duplicate ways found by text, one build's scene model 30+ min ->
@@ -14466,7 +14465,7 @@ truthful: an unchecked box means nothing was accepted.
       places what it placed before (two builds no longer time out at
       1800 s). Comparison with the hand conversion (outside the repo):
       the converter places 97-99% of each later episode's hand-converted
-      new lines, plus 4,000-13,000 lines the hand conversion left out;
+      new lines, plus thousands of lines the hand conversion left out;
       order agreement of shared scenes 0.48-0.79. The game's English
       comes from a run-time translation dictionary and its pictures from
       creator-defined statements, so the converter shows the source
@@ -14505,7 +14504,7 @@ truthful: an unchecked box means nothing was accepted.
       (the day-change scene is left out as copying too much, even at ten
       times the copy limit), two read too long; all read as written.
       Hints on one build (forcing the adapter, `interleave.by: chain`,
-      entry day) played at most 751 of 32,489 lines. Orchestrator's
+      entry day) played at most 2% of its lines. Orchestrator's
       yardstick, HEAD and tree, 119 games: every non-hook game identical
       (worlds, kept, lines placed, times within 15 s in all); the six
       hook builds identical output but hub stage up to 13x and
@@ -14520,9 +14519,8 @@ truthful: an unchecked box means nothing was accepted.
       labels, episode 1's older form, hook menus, priorities, `return
       False`) are leads of item 16, not another item. Comparison with
       the hand conversion, scripts only, outside the repo, unchanged:
-      hand-only / hand new 21/678, 277/25,243, 277/25,185, 297/35,865,
-      160/28,513, 291/9,260 (item 15's method; an earlier count of 1,657
-      missed lines on picture items). Subagent: 14 new or changed tests
+      1% to 3% of the hand conversion's new lines are not placed (item
+      15's method). Subagent: 14 new or changed tests
       fail at HEAD; `--half rest` 4054, `--half browser` 1109 (before
       the opt-in change), hook, fixture, walks and yardstick files 82.
       Orchestrator: `--half rest` 4054 passed 1 skipped; every walks
@@ -15210,7 +15208,25 @@ truthful: an unchecked box means nothing was accepted.
       timed hold ran long in Chrome; `timed` then 29/29 three times); diff
       scanned, nothing met. Not checked: a skip in the Mac app itself.
       Lead: item 4c.
-- [ ] No engine's own names in Kinetic (item 4b).
+- [x] No engine's own names in Kinetic (item 4b). The hook adapter takes
+      the game's two functions from the hints file (`"hooks":
+      {"register": NAME, "autorun": NAME}`), needs both with `"adapter":
+      "hooks"`, and refuses the key with any other adapter; a function
+      the scripts lack is a warning and a ledger record. Finding the
+      engine unasked is gone, with its ledger line and the yardstick's
+      count. Code, docs, CHANGELOG, fixture, tests and older notes use an
+      invented pair. Decisions taken: removal functions are found by a
+      verb and the register function's own word; the same function for
+      both is refused; `scene`, `room`, `label`, `once`, `recursive` and
+      `func` stay as ordinary words. The orchestrator also rewrote the
+      hand-converted game's description in docs/free-roam and
+      docs/future.md as a shape, with no exact counts, as it could be
+      recognised. Tests: 80 of the touched files' 135 fail on the old
+      code, 45 of them for the renamed parameter alone. Subagent: the
+      fixture, its 12 variants and the corpus builds on the engine
+      convert as before given the names. Orchestrator: the six touched
+      test files 147 passed; the old names and the new are in no file and
+      no game; diff scanned, nothing met.
 - [ ] Space never flashes black (item 4c).
 - [ ] A test follows the choice behind it, wherever the value was set
       (item 5).

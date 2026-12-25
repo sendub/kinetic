@@ -2420,8 +2420,8 @@ def main(argv: list[str] | None = None) -> int:
                            "`answers`, `follows`, `from`), `classes`, "
                            "`interleave`, `scenes`, `outcomes`, "
                            "`decisions`, `versions`, `adapter`, "
-                           "`branchRule`; an unknown key or name is "
-                           "refused (docs/extracting.md, \"Free-roam "
+                           "`hooks`, `branchRule`; an unknown key or name "
+                           "is refused (docs/extracting.md, \"Free-roam "
                            "games: the hints file\")")
     argp.add_argument("--previous", type=previous_option, default=None,
                       metavar="FOLDER",
@@ -3091,7 +3091,7 @@ def _parse_one(project: Path, args: argparse.Namespace, n: int = 0,
         carried=carried,
         hint_folds=folds if (folds.outcomes or folds.dropped
                              or folds.branch_rule) else None,
-        adapter=adapter or hints.adapter)
+        hooks=hints.hooks if adapter is None else None)
     if not parses:
         print(f"kinetic-extract: {game_dir}: no .rpy or .rpyc source files"
               + (f" matching {args.files!r}" if args.files else ""),
@@ -3226,6 +3226,14 @@ def _walk_project(one: _Parsed, args: argparse.Namespace) -> _Episode:
     scene_model = one.scene_model
     hints = getattr(args, "hints", None) or hints_mod.Hints()
     world = hints_mod.world_hints(hints, one.prefix, scene_model, parses)
+    for read in sources.get("adapter", []):
+        # A function the hints file names that this build does not have.
+        said = read.get("hookEngine", "")
+        if said.startswith(hook_engine.NOT_FOUND):
+            print("kinetic-extract: warning: --hints: hooks: "
+                  + (f"{one.prefix} " if one.prefix else "")
+                  + said.removeprefix(hook_engine.NOT_FOUND)
+                  + "; they are read as written", file=sys.stderr)
     # The adapter the scripts end up read with, None the hints file's.
     adapter: str | None = None
     if adapters.named(hints.adapter).unfold:

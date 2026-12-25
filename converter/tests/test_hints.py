@@ -465,6 +465,45 @@ def test_an_unknown_adapter_is_refused(tmp_path: Path) -> None:
     assert "unknown adapter 'events'" in err and "screens" in err
 
 
+NAMES = {"register": "pin_hook", "autorun": "play_on_entry"}
+
+
+@pytest.mark.parametrize("given, words", [
+    ({}, 'adapter: "hooks" needs the key hooks: {"register": NAME, '
+     '"autorun": NAME}'),
+    ({"hooks": {}}, "hooks.register: missing"),
+    ({"hooks": {"register": "pin_hook"}}, "hooks.autorun: missing"),
+    ({"hooks": {"autorun": "play_on_entry"}}, "hooks.register: missing"),
+    ({"hooks": {**NAMES, "autorun": ""}},
+     "hooks.autorun: '' is not a function's name"),
+    ({"hooks": {**NAMES, "register": None}},
+     "hooks.register: None is not a function's name"),
+    ({"hooks": {**NAMES, "register": ["pin_hook"]}},
+     "hooks.register: ['pin_hook'] is not a function's name"),
+    ({"hooks": {**NAMES, "register": "engine.pin_hook"}},
+     "hooks.register: 'engine.pin_hook' is not a function's name"),
+    ({"hooks": {**NAMES, "autorun": "class"}},
+     "hooks.autorun: 'class' is not a function's name"),
+    ({"hooks": {**NAMES, "autorun": "pin_hook"}},
+     "hooks: register and autorun are the same function"),
+    ({"hooks": {**NAMES, "remove": "drop_hook"}},
+     "hooks: unknown key 'remove'"),
+    ({"hooks": "pin_hook"}, "hooks: not an object"),
+])
+def test_the_hooks_adapter_needs_both_names(tmp_path: Path, given: dict,
+                                            words: str) -> None:
+    err = refused(tmp_path, {"adapter": "hooks", **given})
+    assert "--hints" in err and words in err, err
+
+
+@pytest.mark.parametrize("given", [
+    {}, {"adapter": "screens"}, {"adapter": "none"}])
+def test_the_hooks_names_go_with_their_adapter_only(tmp_path: Path,
+                                                    given: dict) -> None:
+    err = refused(tmp_path, {**given, "hooks": NAMES})
+    assert 'hooks: given without "adapter": "hooks"' in err
+
+
 # -- the branch rule ---------------------------------------------------------
 
 def test_the_branch_rule_reads_a_menu_of_like_pictures_as_its_first(
@@ -535,7 +574,9 @@ def test_parse_keeps_every_key() -> None:
     assert got.decisions["hub-x-1"].labels == {"A": "B"}
     assert got.versions_dropped == [{"side": "guild"}]
     assert got.adapter == "screens" and got.branch_rule == "pictures"
-    assert len(got.given) == 10
+    assert len(got.given) == 10 and got.hooks is None
+    got = hints.parse({"adapter": "hooks", "hooks": NAMES})
+    assert got.adapter == "hooks" and got.hooks == NAMES
 
 
 # -- the ledger and the report -----------------------------------------------

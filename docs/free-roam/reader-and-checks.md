@@ -17,7 +17,7 @@ twice, so the controls questions go away:
 
 What remains:
 
-- **Size.** The hand-converted story is about 259,000 items; a full walk
+- **Size.** A converted free-roam story can pass 200,000 items; a full walk
   takes 20 to 30 minutes an engine. A story unfolded from a larger hub,
   or with versions for a stance or a global switch, may be larger still.
   Sharded or resumable walks would help (docs/future.md lists this).

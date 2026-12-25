@@ -113,8 +113,7 @@ threshold ([accumulated-values.md](accumulated-values.md)).
    interleaving policy, and the hints file. Converts the free-roam games
    whose gates are in Ren'Py script and screens.
 4. **Framework adapters.** Event-object frameworks, data-file rooms, and
-   the run-time hook engine that the hand-converted game and its sibling
-   use.
+   the run-time hook engine that the hand-converted game uses.
 5. **Switches and versions.** Global switches as one merged layout,
    version-only scenes following the switch, in today's format.
 6. **Recording**, if a game the user wants defeats static analysis.

@@ -18,9 +18,9 @@ build's history or a repair job.
 - **Save migration.** Blocks that run after a load and set counters and
   flags to repair saves from older versions. Found in about 4 games. They
   read like gates and effects.
-- **Episode builds.** The hand-converted game ships each episode as its
-  own build, the later ones cumulative, each starting from an imported
-  save or a quick-start questionnaire. One linear sequel in another game
+- **Episode builds.** A game may ship each episode as its own
+  build, a later one starting from an imported save or a questionnaire.
+  One linear sequel in another game
   is reachable only through a hub's exit.
 - **Questionnaires.** A game asks the reader what happened last season,
   then sets the flags.

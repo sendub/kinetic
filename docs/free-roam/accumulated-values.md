@@ -16,11 +16,9 @@ The kind decides the treatment, so a converter has to tell them apart.
   games.
 - **Fed by the reader's picks.** A stance or morality meter, corruption,
   kindness: each menu pick adds or subtracts, and later options, line
-  variants and endings test the total. Strong in 4 or 5 games: one game
-  gates 67 menu options on corruption; the hand-converted game's stance
-  meter picks kind or harsh lines and two endings, and 654 of its menu
-  options carry conditions on money, corruption, relationship or a
-  visit count.
+  variants and endings test the total. Strong in 4 or 5 games: from
+  dozens to hundreds of menu options are gated on such a total, and a
+  stance can pick the wording of lines and the ending.
 - **Fed by random rolls.** Stats that move by dice on every action, buffs
   bought in a shop, a satisfaction meter with a middle band. Found in 2
   or 3 games; one game makes 1,057 random calls.

@@ -15,9 +15,8 @@ decides which content plays from then on. Found in about 7 games.
   other, each owning about 20 events. One series lets the reader pick
   between alternative day schedules early on, then looks the day labels
   up by a computed name.
-- **Entry choices.** The hand-converted game starts later episodes from a
-  questionnaire or an imported save, with three entries leading to
-  different stories.
+- **Entry choices.** A later episode may start from a questionnaire or
+  an imported save, its entries leading to different stories.
 
 ## How they unfold
 

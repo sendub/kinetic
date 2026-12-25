@@ -525,7 +525,7 @@ decisions still come from the scripts.
 1. **A trial on the hand-converted game, one episode, before anything is
    built for others.** Its hand conversion was recorded this way
    (docs/free-roam/hand-converted-case.md, "How the order was found"), so
-   the method is known to work there with about 5,000 lines of code for
+   the method is known to work there, with thousands of lines of code for
    one game. The trial asks how much of that is general.
 2. **Judge it against the hand conversion**: the share of its lines
    placed, and the order agreement, which has to rise well above 0.48 to
@@ -538,13 +538,13 @@ Games where the scripts do not state an order, found by the pass:
 - A calendar engine of Python objects: places are objects whose linked
   places a `for` loop draws as buttons, each character's next scene is
   an attribute the game sets as it runs (`person.date_label = "..."`),
-  and functions pick the day's events. One game: 9,302 of its 9,435
-  say lines were unreached; walking its 106 scene labels as extra
-  entries places 8,997 of them, in no order.
+  and functions pick the day's events. In one game nearly every
+  say line was unreached; walking its scene labels as extra entries
+  places about 95% of them, in no order.
 - Map buttons the game's own code builds (739 worlds kept in one game).
 - The run-time hook engine: with the hints file's `"adapter": "hooks"`,
-  one build's world places 672 lines where the scripts read as written
-  place 68,936 of 72,625.
+  one build's world places about 1% of the lines where the scripts read
+  as written place 95%.
 
 To settle:
 

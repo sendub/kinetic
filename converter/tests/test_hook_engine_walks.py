@@ -3,8 +3,8 @@ Phase 68 item 15; their layouts are test_hook_engine.py).
 
 The fixture project, the engine in another style (no way out of its
 world) and a build whose store is loaded from a data file each convert
-with `kinetic extract` and a hints file asking for the adapter
-(docs/plan.md Phase 68 item 15c), validate `--strict` with nothing
+with `kinetic extract` and a hints file asking for the adapter and
+naming the engine's functions, validate `--strict` with nothing
 printed, assemble, and `kinetic check --steps all` walks them to the story's end
 with exit 0: Play all routes plays every route once, so an item no walk
 shows would be exit 3. Each walk is of the world the adapter laid out:
@@ -22,14 +22,12 @@ from pathlib import Path
 import pytest
 
 from kinetic_extract import hook_engine
-from test_hook_engine import FIXTURE, OTHER, SAVED, SAVED_WORLD, STRANDED
+from test_hook_engine import (FIXTURE, HOOKS, OTHER, SAVED, SAVED_WORLD,
+                              STRANDED)
 from test_settings_editions import project
 from test_settings_walks import _walk
 
 pytestmark = pytest.mark.browser
-
-# The adapter runs only where the hints file asks for it (item 15c).
-HOOKS = {"adapter": hook_engine.NAME}
 
 
 def _laid_out(tmp_path: Path, line: str) -> None:

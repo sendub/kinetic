@@ -128,10 +128,10 @@ def test_yardstick_on_the_fixtures(tmp_path: Path) -> None:
                   .iterdir()) == ["script.rpy"]
 
 
-def test_a_hook_engine_found_is_read_as_written(tmp_path: Path) -> None:
-    # The hook engine's adapter runs only where a hints file asks for it
-    # (docs/plan.md Phase 68 item 15c): the yardstick reads such a game
-    # as `kinetic extract` does with none, and counts it.
+def test_a_game_on_a_hook_engine_is_read_as_written(tmp_path: Path) -> None:
+    # The hook engine's adapter runs only where a hints file asks for it:
+    # the yardstick reads such a game as `kinetic extract` does with
+    # none, as any other game.
     corpus = tmp_path / "corpus"
     shutil.copytree(FIXTURES / "hook_engine" / "game",
                     corpus / "hooks" / "game")
@@ -141,12 +141,11 @@ def test_a_hook_engine_found_is_read_as_written(tmp_path: Path) -> None:
         capture_output=True, text=True, cwd=tmp_path, timeout=600)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     totals = json.loads((out / "totals.json").read_text(encoding="utf-8"))
-    assert totals["hookEnginesFound"] == 1
-    assert 'hook engines: found 1, not used (the hints file\'s "adapter": ' \
-        '"hooks" asks for one)' in proc.stdout
+    assert totals["games"] == 1 and "hookEnginesFound" not in totals
+    assert "hook" not in proc.stdout
     record = json.loads(next((out / "games").glob("*.json")).read_text(
         encoding="utf-8"))
-    assert record["hookEngine"].startswith("found, not used")
+    assert "hookEngine" not in record
     assert "kinetic_hooks" not in [w["hub"] for w in record["worlds"]]
     assert record["walkPlaced"] > 0
 
