@@ -284,7 +284,7 @@ def _near(kind: str) -> str:
 def test_a_near_miss_stays_as_the_walk_reads_it(tmp_path: Path, kind: str,
                                                 condition: str) -> None:
     """Each looks like the shape but is not proven: no pure choice, and a
-    chain's (or the menu's) rejoin is still reported; the near miss names
+    chain (or the menu) read in a row is reported; the near miss names
     the condition it failed (Phase 63 item 4,
     test_follow_first_near_misses.py)."""
     out, manifest, ledger = extract(tmp_path, _near(kind))
@@ -295,8 +295,11 @@ def test_a_near_miss_stays_as_the_walk_reads_it(tmp_path: Path, kind: str,
     assert [m["condition"] for m in ledger["followFirstNearMisses"]] == [
         condition]
     assert any("rejoins content read at" in r["reason"]
+               or "comes round again to" in r["reason"]
                for r in ledger["report"]), ledger["report"]
-    assert all("continuingRoute" in b for b in manifest.get("branches", []))
+    # No pure choice, but one whose choices go on into scenes read once.
+    assert all("continuingRoute" in b or all("then" in r for r in b["routes"])
+               for b in manifest.get("branches", []))
     assert "followFirst" not in ledger
     proc = run_kinetic("validate", str(out), "--strict")
     assert (proc.returncode, proc.stdout) == (0, ""), proc.stdout

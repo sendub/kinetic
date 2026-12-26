@@ -196,6 +196,20 @@ something more of an author.
   again, with `--previous` to keep its ids, then look through the new
   questions (`kinetic report` lists them) and word the ones that show
   code.
+- **A scene choices come to from several depths is in the game once.**
+  Where one choice jumps to a scene and another, inside a different
+  choice, jumps there too, the scene is now laid out once and each goes
+  to it and reads on, with the menus and tests in it asked as they come:
+  whether a menu, an `if` or a line stands at its head, and whichever
+  place in the script runs it. Before, one such jump often left every
+  menu around it with all its choices' lines read in a row. A choice
+  that jumps back to what was read already goes back to the menu it
+  comes to there. A test in such a scene goes by the choice that led to
+  it, and an `if` on one value at the head of a loop is read, not asked,
+  as others are. A loop with no menu in it, and some jumps back into a
+  choice that is over, are still read in a row, and the ledger says so.
+  docs/extracting.md, "Cross-linked menus". **Upgrading:** convert the
+  game again, with `--previous` to keep its ids.
 - **The hook engine adapter is told the game's functions.** The hints
   file's `"adapter": "hooks"` now needs `"hooks": {"register": NAME,
   "autorun": NAME}`, the game's function that registers a scene on an

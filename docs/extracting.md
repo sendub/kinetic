@@ -686,70 +686,91 @@ game whose story order differs from its file order read out of order.
   which no span of this menu can hold, unless the region is laid out
   as cross-linked menus (next).
 
-  **Cross-linked menus** (Phase 61 item 13): where the shared tails
-  above leave a menu linear for a rejoin, the converter tries the menu's
-  whole region (the outermost menu and every menu inside it) as a
-  cluster of scenes; where that whole region does not hold, each menu
-  nested in it that stays linear for a rejoin of labels first read
-  inside it, with no shared tail of the outer menus reaching into it,
-  is tried as a region of its own, the outermost first (docs/plan.md
-  Phase 68 item 14c: a part's ending screen offering the next part, or a
-  chapter select at the start, has the walk read every later part
-  inside the opening menu's route, and one misfit anywhere in it had
-  left every cross-linked menu after it linear). Each choice's lines are cut at every label a path
-  elsewhere in the region rejoins: what comes before the first such
-  label is the route, and the run from each label to the next one (or to
-  where the choice's lines end) is a scene, laid out once. A route, or a
-  scene, that goes on into another scene (falling or jumping into it)
-  names it in `then`; a scene's own `then` is the span `then` of
-  docs/content-format.md (since 1.16.0), and its own `result` is where
-  the chain of scenes ends for its decision, what a player older than
-  1.16.0, which ignores a span's `then`, acts on. Every menu in the
-  region becomes a decision, the menus a scene holds inside that scene:
-  a scene holding one is a `sharedHolding` span, which a player older
-  than 1.16.0 never enters (a route going on to it acts on its own
-  `result`), the others `shared` spans. A scene is a span of the nearest
-  decision enclosing every route and scene going on to it, worked out in
-  the layout, not in the walk's order: a scene laid out as a span takes
-  the menus it holds with it, so a route of one of those going on to
-  another scene makes that scene a span of the decision the first
-  scene's span belongs to. So a cluster of menus each offering to go on,
-  turn or stop, whose choices jump between scenes and end in a few short
-  endings that jump to one join, is a decision whose spans are those
-  scenes and endings, each laid out once; and a second menu's choice
-  going to the first menu's scene (leave, or stay and then leave) names
-  that scene, a span of the first decision, which goes on into the scene
-  after it by its own `then`. A route or scene may go on into a scene of
-  any decision enclosing its own, a scene holding menus whose routes go
-  on into scenes of an enclosing decision included: under Play all
-  routes the end of such a scene goes back out through the route that
-  led into each scene on the way (Phase 61 item 13b), so every route is
-  read. Only the continuing route's chain of scenes stays in its
-  decision (rule 30 of docs/content-format.md): the continuing route is
-  the last route reaching the join whose chain does, and a menu with no
-  such route is a pure choice. Spans of one decision are laid out in an
-  order putting a span after every span holding a way into it, so the
-  player's picture for its first line is known from each route and span
-  leading in. A scene with nothing to show (a label that only sets
-  values and jumps on) is no span: a path rejoining it goes on where it
-  does. The cluster is laid out only where it holds: no call cutting a
-  route off its menu, every path ending at a join, back at its own menu,
-  at the story's end or at a label first read in the region at the top
-  level of a choice's lines (not in an `if` block), the scenes forming a
-  directed acyclic graph (a scene leading back into itself, as a loop
-  does, cannot be a span), every menu a decision by the rules here, each
-  with every path ending at its own join, way back or the story's end
-  (none in another route), a menu a scene holds after an item of that
-  scene, a scene with nothing to show playing no sound, no sound read
-  after a route's or scene's last item as it goes on into a scene (it
-  would play on that scene's first line, which other ways in share),
-  and, as for the spans above, the join of every menu with a route or
-  span going on to it showing an item (or going on, before any item,
-  where an enclosing decision's does whose join shows one). Anything
-  else keeps the region as the shared tails above leave it, the menus
-  linear and reported `choice N rejoins content read at ...`. The
-  `branchDetection` note marks a span holding decisions (`laid out once,
-  holding decisions`) and gives a span's `then` (`, then
+  **Cross-linked menus** (Phase 61 item 13, Phase 69 item 8;
+  `converter/kinetic_extract/shared_scenes.py`): scenes reached from several
+  depths. Where the shared tails above leave a menu linear for a rejoin, the
+  converter lays out the menu's whole region (the outermost menu and every
+  menu and `if` chain inside it) as scenes. Each choice's lines are cut at
+  every place a path elsewhere in the region rejoins, whatever stands there:
+  a menu, an `if`, a line, a label, where a call goes on or where a menu's
+  choices meet. What comes before the first cut is the route, and the run
+  from each cut to the next one (or to where the choice's lines end) is a
+  scene, laid out once, that every way in goes to and reads on from. A fork
+  several places run (a label holding it, or a jump to it) is so laid out
+  once too.
+
+  A route, or a scene, that goes on into another scene (falling or jumping
+  into it) names it in `then`; a scene's own `then` is the span `then` of
+  docs/content-format.md (since 1.16.0), and its own `result` is where the
+  chain of scenes ends for its decision, what a player older than 1.16.0,
+  which ignores a span's `then`, acts on. The menus a scene holds are
+  decisions inside that scene: a scene holding one is a `sharedHolding`
+  span, which a player older than 1.16.0 never enters (a route going on to
+  it acts on its own `result`), the others `shared` spans. A scene is a span
+  of the innermost decision around every route and scene going on to it for
+  which it ends at the join, back at the menu or at the story's end, worked
+  out in the layout, not in the walk's order: a scene laid out as a span
+  takes the menus it holds with it, so a route of one of those going on to
+  another scene makes that scene a span of the decision the first scene's
+  span belongs to. So a cluster of menus each offering to go on, turn or
+  stop, whose choices jump between scenes and end in a few short endings
+  that jump to one join, is a decision whose spans are those scenes and
+  endings, each laid out once; and a second menu's choice going to the first
+  menu's scene (leave, or stay and then leave) names that scene, a span of
+  the first decision. A route or scene may go on into a scene of any
+  decision enclosing its own: under Play all routes the end of such a scene
+  goes back out through the route that led into each scene on the way (Phase
+  61 item 13b), so every route is read. Only the continuing route's chain of
+  scenes stays in its decision (rule 30 of docs/content-format.md): the
+  continuing route is the last route reaching the join whose chain does, and
+  a menu with no such route is a pure choice. Spans of one decision are laid
+  out in an order putting a span after every span holding a way into it, so
+  the player's picture for its first line is known from each route and span
+  leading in.
+
+  Some places are no scene, or not where the script puts them:
+  - A scene with nothing to show (a label that only sets values and jumps
+    on) is none: a path to it goes on where it does.
+  - A scene that opens with a menu or a chain has no item for that decision
+    to hang off, so the converter puts its own line there (`Another choice
+    follows.`), as after a decision with no line between.
+  - A route that leaves its decision for where an enclosing decision's
+    choices meet goes on to what is read there as to a scene, where that
+    lies in the region.
+  - A menu one of whose choices never comes to where the others meet may
+    read a scene the story after it comes to as well (a bad end several
+    menus lead to). Its choices then meet further on, past every way to that
+    scene, so that one decision holds them all. Where that leaves the menu
+    itself in a row, the story is walked again with its choices meeting
+    where they first can, and the walk with fewer menus in a row is kept.
+  - A way back to what the reader has read, which would go round for ever as
+    `then`, goes back to the first menu it comes to: `result: "return"`, or
+    `returnTo` an enclosing decision (next), for an `if` chain's arm too.
+    The lines between are not shown again. The same holds for a jump back to
+    a scene read before the region, one a decision that is over holds, say,
+    when lines and jumps alone lead from there to the menu: `then` can name
+    a span only of its own decision or of one around it, so the route goes
+    to the menu, not through the scene.
+  - Where only some of the ways into a scene are ways back, those go back at
+    once and the others read it.
+
+  A menu that none of this can say stays linear, its choices' lines read in
+  a row in the route or scene holding it, and only that menu: the region is
+  planned again without it (before 1.24.0 one misfit left every menu of the
+  region linear). What is left so: a loop holding only `if` chains, where
+  nothing asks again (`choice N comes round again to ..., with no menu
+  between to ask again`), its arms read in a row and the way out last; a
+  loop no statement the walk reads ends (something else must end it: a
+  screen, the game's own code), as the route would stop there; a scene read
+  before the region that does not lead straight back to the menu; a scene
+  read in a call whose `return` goes on elsewhere for another way in; a
+  choice reading on past such a scene (it calls a label that jumps there),
+  as its route would leave the scene out; a route whose decision meets the
+  enclosing one's join past the region. Such a menu is reported `choice N
+  rejoins content read at ...`.
+
+  The `branchDetection` note marks a span holding decisions (`laid out
+  once, holding decisions`) and gives a span's `then` (`, then
   shared-scene-c`). fixtures/renpy_demo has one (`label night_walk`):
   "Take the lane" leads to the lane's menu, whose "Turn into the
   orchard" reaches `label orchard` as "Cut through the orchard" does;
@@ -792,29 +813,31 @@ game whose story order differs from its file order read out of order.
   door's route, not at the doors' join. A choice jumping back to its own
   menu keeps the plain `"return"`. A choice going back on some paths
   only (an `if` in its block that goes on on another), or out of a label
-  called inside the route, is still a rejoin; `if` chains neither go
-  back nor are gone back to. A menu whose every choice goes back stays linear, reported
-  `every choice goes back to the choice at ...: a decision needs a
-  choice that does not go back`, its lines read in the route, which goes
-  back to its own menu as before; so does one whose enclosing choice the
-  walk or the parser keeps linear, and one whose enclosing decision the
-  asset pass withdraws is withdrawn with it (`the choice a route goes
-  back to, at ..., is no decision`). The `branchDetection` note gives the route's proof (`'Choose
-  again' return (goes back to the choice at game/script.rpy:5)`, with
-  `through its lead-in at ...` when it passes one) and names the
-  decision (`Choose-again-2 goes back to menu-pick_door-5`); `kinetic
-  report`, `routes` and `export` say where it goes back to (and
-  "(filler)" for a filler route), and `--previous` renames its
-  `returnTo` with the decision it names and keeps its `filler` mark.
-  fixtures/renpy_demo's market has one per stall: each route of the
-  screen choice `screen-pick_stall-414` opens with a confirmation whose
-  "Choose again" jumps back to `label pick_stall`, a route with
-  `returnTo` `screen-pick_stall-414` and, as it holds only its choice's
-  text, `filler: true`. Its evening's songs show both kinds side by
-  side: each route of the menu `menu-pick_song-563` opens with a
-  confirmation whose "Pick another" jumps back to `label pick_song`,
-  the waltz's after a line of Dmitri's (content, no mark), the march's
-  straight away (`filler: true`).
+  called inside the route, is still a rejoin; an `if` chain is not gone
+  back to, and an arm of one goes back only where the region is laid out
+  as cross-linked menus (above). A menu whose every choice goes back
+  stays linear, reported `every choice goes back to the choice at ...: a
+  decision needs a choice that does not go back`, its lines read in the
+  route, which goes back to its own menu as before; so does one whose
+  enclosing choice the walk or the parser keeps linear, and one whose
+  enclosing decision the asset pass withdraws is withdrawn with it (`the
+  choice a route goes back to, at ..., is no decision`). The
+  `branchDetection` note gives the route's proof (`'Choose again' return
+  (goes back to the choice at game/script.rpy:5)`, with `through its
+  lead-in at ...` when it passes one) and names the decision
+  (`Choose-again-2 goes back to menu-pick_door-5`); `kinetic report`,
+  `routes` and `export` say where it goes back to (and "(filler)" for a
+  filler route), and `--previous` renames its `returnTo` with the
+  decision it names and keeps its `filler` mark. fixtures/renpy_demo's
+  market has one per stall: each route of the screen choice
+  `screen-pick_stall-414` opens with a confirmation whose "Choose again"
+  jumps back to `label pick_stall`, a route with `returnTo`
+  `screen-pick_stall-414` and, as it holds only its choice's text,
+  `filler: true`. Its evening's songs show both kinds side by side: each
+  route of the menu `menu-pick_song-563` opens with a confirmation whose
+  "Pick another" jumps back to `label pick_song`, the waltz's after a
+  line of Dmitri's (content, no mark), the march's straight away
+  (`filler: true`).
 
   **Loops a screen's timer ends** (docs/plan.md Phase 68 item 1): a
   scene shows a countdown (`show screen countdown`) whose `timer`
@@ -2062,8 +2085,9 @@ What the decision is depends on where the variable is set:
   do not: then it is a route with those choices as its `when` (before
   1.24.0 its lines were left out and its readers went on with the
   others). When the menu did
-  not become a decision before the chain (it stayed linear, it holds the
-  chain, the asset pass withdrew it) the chain is an ordinary decision
+  not become a decision before the chain (it stayed linear, one of its
+  routes holds the chain, the asset pass withdrew it) the chain is an
+  ordinary decision
   with the same labels, every arm a route, or is withdrawn too when it
   had left out its missing `else`.
 
@@ -2146,6 +2170,14 @@ What the decision is depends on where the variable is set:
   - the choices take two arms or more. A line every way passes after the
     choices have met gives one value whatever was picked, so it ties the
     test to no choice.
+
+  A chain in a scene that menus' routes share (Cross-linked menus, above)
+  follows the menu whose shared scene that is, as every reader of the
+  scene has picked there (docs/plan.md Phase 69 item 8: before, the chain
+  counted as inside the menu and the reader was asked). One the story
+  comes to from a single choice of the menu goes by what is picked after
+  that choice: it follows the menu inside it whose choices decide the
+  arm, or is read in line where the choice leaves one.
 
   The menu nearest the test is tried first, so of two menus that both set
   `x` in every choice the test follows the later. A menu the test's own
@@ -2671,7 +2703,11 @@ What is no question:
   leave" test). The arm a reader takes the first time round is read, then
   those that leave the loop, or one that runs on past the chain when the
   first never does (`if chain at the head of a loop: ...`). Any other arm
-  is left out (`if arm not read`).
+  is left out (`if arm not read`). A chain on one variable is read so too
+  (docs/plan.md Phase 69 item 8) when every way of the story takes one
+  arm the first time and what the loop does can change that (`if lamp:
+  jump porch` above a menu that may light the lamp); one whose value is
+  settled before the loop goes by that, as above.
 - **Ren'Py's own state** (`config.developer`, `renpy.android`,
   `preferences.text_cps`): the arm a reader of the folder gets
   (Settings, galleries and save migration, below).

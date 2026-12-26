@@ -90,7 +90,8 @@ def test_a_linear_menu_past_a_return_holds_the_decision(tmp_path: Path
 def test_a_linear_chain_past_a_return_holds_the_decision(tmp_path: Path
                                                          ) -> None:
     """The caller's next statement is a chain an arm of which jumps back
-    to it, so it stays linear: the routes go on at its first line."""
+    to it, the head of a loop read once: the routes go on at its first
+    line."""
     out, manifest, ledger = extract(tmp_path, called(
         'label check:\n'
         '    if points > 1:\n'
@@ -103,9 +104,9 @@ def test_a_linear_chain_past_a_return_holds_the_decision(tmp_path: Path
                                "You drink coffee.", "Strong.", "Weak.",
                                "After."]
     holds(manifest, "Strong.")
-    assert skipped(ledger) == {
-        "game/script.rpy:8": "arm 1 (if points > 1:) leads back to the "
-                             "condition"}
+    (reason,) = skipped(ledger).values()
+    assert reason.startswith("the head of a loop: label check is come back "
+                             "to after it")
     check_folder(tmp_path, out, manifest)
 
 

@@ -465,7 +465,10 @@ def test_a_called_menu_used_up_returns_to_its_caller(tmp_path: Path
 def test_a_used_up_menu_in_a_dispatched_chapter_goes_on(tmp_path: Path
                                                         ) -> None:
     manifest, ledger = synthetic(tmp_path, DISPATCH)
-    (talk,) = _menus(manifest)
+    # The chapter, come to from both menus' tests, is a scene of the first
+    # menu's, which it goes back to (Phase 69 item 8).
+    (talk, first) = _menus(manifest)
+    assert [s["result"] for s in first["sharedHolding"]] == ["return"]
     assert [r["result"] for r in talk["routes"]] == ["return", "return"]
     assert _after_region(manifest, talk) == "We part as friends."
     assert ledger["coverage"]["unreached"] == 0

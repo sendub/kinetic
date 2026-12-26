@@ -1320,8 +1320,10 @@ class ChainCondition:
     # Whether its arms differ only by the sound heard under the lines after
     # it: a decision though no arm shows anything (kinetic_extract.flow).
     heard: bool = False
-    # The label it is the head of the loop of: no question.
+    # The label it is the head of the loop of: no question; and, for a
+    # chain on one variable, the label it is if the loop changes that.
     loop: str | None = None
+    head: str | None = None
 
     def leftover(self) -> int | None:
         """The arm that is the case no arm written tests, None for a chain
@@ -2272,6 +2274,21 @@ def start_sources(start: dict[str, Any]) -> str:
     return said
 
 
+def _within(cond: ChainCondition, tree: ChoiceTree, sets: list[Assignment],
+            ties: Callable[[], Any]) -> ChoiceTree | None:
+    """The menu, of ``tree`` and those nested in it, whose choice the
+    reader comes to the chain ``cond`` with still to be told: ``tree``,
+    unless the story comes to it from one choice of its menu alone, then the
+    tree nested there; None when that choice leaves one value."""
+    inner: ChoiceTree | None = tree
+    while inner is not None:
+        only = ties().only_by(cond.record, cond.variable, sets, inner.record)
+        if only is None:
+            return inner
+        inner = inner.nested[only]
+    return None
+
+
 def classify(cond: ChainCondition, sets: list[Assignment],
              choice_of: dict[str, tuple[Any, int]],
              before: Before | None = None,
@@ -2326,6 +2343,18 @@ def classify(cond: ChainCondition, sets: list[Assignment],
             elif kept is not None and not lost \
                     and cond.tie_check != "disproved":
                 followed = kept   # a reader who made no pick is asked
+        if followed is not None and len(
+                {arm for _p, arm in followed[0].ways(cond.arm_of)}) > 1:
+            # In one choice of the menu (docs/plan.md Phase 69 item 8): the
+            # menu inside it whose choices decide it, or its one arm.
+            inner = _within(cond, followed[0], sets, ties)
+            if inner is followed[0]:
+                pass
+            elif inner is not None:
+                followed = inner, followed[1]
+            elif len(ties().arms(cond.record, var, sets, cond.arm_of)
+                     or ()) == 1:
+                followed = None
         if followed is None and cond.tie_check != "disproved":
             taken_there = ties().arms(cond.record, var, sets, cond.arm_of)
             if taken_there is not None:
@@ -3209,15 +3238,17 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
             yield event
 
     def loop_head(cond: ChainCondition, event: Any, parsed: Any,
-                  after: After) -> Any:
+                  after: After, first: int | None = None) -> Any:
         """A chain at the head of a loop as the walk reads it (docs/plan.md
-        Phase 69 item 7): the arm a reader comes to the first time round,
-        then those that leave the loop, and where none so far runs on to
-        what follows the chain, one that does; no decision."""
+        Phase 69 item 7): the arm a reader comes to the first time round
+        (``first``, known for a chain on one variable: item 8), then those
+        that leave the loop, and where none so far runs on to what follows
+        the chain, one that does; no decision."""
         flow, record = event.flow, cond.record
         leaving = [k for k, body in enumerate(flow.bodies) if _leads_off(body)]
         stays = [k for k in range(len(flow.bodies)) if k not in leaving]
-        first = _first_time(cond, copies()[0])
+        if first is None:
+            first = _first_time(cond, copies()[0])
         order = [first, *(k for k in leaving if k != first)]
         if first in leaving:
             order += stays[-1:]
@@ -3284,6 +3315,17 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
                     continue
                 every, copied = copies()
                 sets = sets_for(cond)
+                if cond.head is not None and cond.variable not in copied \
+                        and name_sets.why(cond.variable, True) is None:
+                    # Read again each time round, what it tests changed in
+                    # between (docs/plan.md Phase 69 item 8).
+                    first = ties().first_arm(cond.record, cond.variable,
+                                             sets, cond.arm_of)
+                    if first is not None:
+                        cond.loop = cond.head
+                        out.append(loop_head(cond, event, parsed, after,
+                                             first))
+                        continue
                 if cond.variable in copied and cond.named is None:
                     # A persistent field's copy read as its value (Phase
                     # 68 item 3): what the reader picks is read again.

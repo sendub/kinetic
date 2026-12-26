@@ -8893,7 +8893,9 @@ The orchestrator's choices, told to the user or within those decisions:
    Both are laid out as spans of the outer decision. A middle menu with no
    join of its own no more ends the story where a nested choice goes on
    further out, and a menu nested in a route that goes back to a hub goes
-   back too when nothing is laid out after it (leads of item 6). Tests: extract tests
+   back too when nothing is laid out after it (leads of item 6). The 52
+   forks item 8 left in a row though they were decisions before are traced
+   and mended or explained (a lead of item 8). Tests: extract tests
    of each and of both together.
 8c. An ending inside a route. Where one route of a nested decision ends
    the story, only that route ends: the others go on to the join, whether
@@ -8903,7 +8905,10 @@ The orchestrator's choices, told to the user or within those decisions:
    not of one that ended; and a menu whose choices show nothing, one of
    them a `return`, keeps that ending (leads of item 6). An arm of a
    chance that ends the story ends only itself, and an arm that shows
-   nothing but returns is a route that ends there (leads of item 7). Tests:
+   nothing but returns is a route that ends there (leads of item 7). The
+   player's end card shows only where the story ends, not at an item where
+   a nested route that goes on by `then` ends together with an outer route
+   marked an ending (a lead of item 8). Tests:
    extract tests of the inline and the label form giving one layout.
 9. Called scenes at each call. A label called from several places shows
    its content at each: a short run of lines (a cry, a message) at every
@@ -8999,7 +9004,9 @@ The orchestrator's choices, told to the user or within those decisions:
    its own task folder, plays it with Play all routes on, looks at the
    map, and deletes the trial. It opens the lines a build before the
    phase showed and this one does not, and weighs whether tests on two
-   variables, which ask, should follow (leads of item 7). What is still
+   variables, which ask, should follow (leads of item 7), and whether
+   loops with no menu in them, whose arms are read in a row, deserve
+   better (a lead of item 8). What is still
    wrong becomes an item.
 18. The demo and the guide. `fixtures/showcase-demo` gains a story of two
    overlapping choices with later tests, a pairing and a shared scene, to

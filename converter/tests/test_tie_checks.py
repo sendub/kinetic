@@ -155,12 +155,12 @@ BACK = {
         '$ lamp = True\n"You pour."\njump yard', '"You sit down."',
         "    $ lamp = False\n") + 'label yard:\n    "The yard."\n' + ROLL
     + '        "Rain."\n        jump evening\n    jump supper\n',
-    # Only the choice that sets nothing comes back.
-    "nothing-set": evening('$ lamp = True\n"You pour."',
-                           '"You sit down."\njump evening'),
-    # Every choice sets it.
-    "all-set": evening('$ lamp = True\n"You pour."\njump evening',
-                       '$ lamp = False\n"You sit down."'),
+    # Every choice sets it, and more than one goes on.
+    "all-set": evening('$ lamp = True\n"You pour."',
+                       '$ lamp = False\n"You sit down."').replace(
+        '    jump supper\n', '        "Look for oil":\n'
+        '            $ lamp = False\n            "You look about."\n'
+        '            jump evening\n    jump supper\n', 1),
 }
 
 
@@ -171,6 +171,32 @@ def test_a_menu_come_back_to_that_still_decides_stays_tied(
     got = tied(manifest)
     assert got is not None and "Fill it" in got[0][1], got
     assert not_checked(ledger)[-1] is None
+    check_folder(tmp_path, out, manifest)
+
+
+ONE_GOES_ON = {
+    # Only the choice that sets nothing comes back: lit in the end.
+    "nothing-set": (evening('$ lamp = True\n"You pour."',
+                            '"You sit down."\njump evening'),
+                    "The lamp is lit.", "You eat in the dark."),
+    # Every choice sets it, and the one that goes on puts it out.
+    "all-set": (evening('$ lamp = True\n"You pour."\njump evening',
+                        '$ lamp = False\n"You sit down."'),
+                "You eat in the dark.", "The lamp is lit."),
+}
+
+
+@pytest.mark.parametrize("shape", list(ONE_GOES_ON))
+def test_a_menu_only_one_choice_leaves_asks_nothing(
+        tmp_path: Path, shape: str) -> None:
+    """The story comes to the test from one choice of the menu, which
+    leaves one value: its line is read in line (docs/plan.md Phase 69 item
+    8; before, a test tied to both choices)."""
+    script, read, never = ONE_GOES_ON[shape]
+    out, manifest, ledger, _err = extract(tmp_path, script)
+    assert len(manifest["branches"]) == 1
+    assert read in texts(manifest) and never not in texts(manifest)
+    assert any("arm never taken" in r["reason"] for r in ledger["report"])
     check_folder(tmp_path, out, manifest)
 
 

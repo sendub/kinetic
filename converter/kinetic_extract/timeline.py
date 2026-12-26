@@ -153,7 +153,7 @@ from . import chance, conditions, interpolation, motion, parser, sprites
 from .audio_cues import (AudioFiles, AudioLog, AudioTrack, CueWalker,
                          NoFrameSound, collapse_copies, frame_sound)
 from .flow import (add_timeouts, follow_labels, settle_straight,
-                   settle_timeouts)
+                   settle_timeouts, take_up)
 from .media import VIDEO_EXTS, probe_duration_seconds
 from .parser import (_KEYWORD_ARG_RE, ID_MAX, NVL_BOX, SKIPPED_AUDIO,
                      Event, FileParse, Report, _call_arguments,
@@ -1948,7 +1948,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # A time-out kept only where its menu stays a decision (Phase 68 item
     # 1b): a trial walk, before the values are worked out.
     settle_timeouts(parses, start_label, also_labels, include_unreached)
-    settle_straight(parses, start_label, also_labels, include_unreached)
+    settled = settle_straight(parses, start_label, also_labels,
+                              include_unreached)
     # The values the texts show at each statement (docs/plan.md Phase 60
     # item 9q): the lines' fields are filled by the CLI, image names here.
     result.values = Values(parses, characters, image_defs, start_label,
@@ -1964,7 +1965,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # The values at each picture shown again for such a change, by the
     # copy of its `scene`/`show` the walk reads again.
     reshown: dict[int, Any] = {}
-    walk = follow_labels(parses, start_label, also_labels, include_unreached)
+    walk = take_up(settled) if settled is not None else follow_labels(
+        parses, start_label, also_labels, include_unreached)
     result.walk, result.walk_summary = walk.record, walk.summary
     result.walk_lines = walk.lines
     # The open menu regions, innermost last (Phase 13; nested since Phase
@@ -2013,7 +2015,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # Every way in has ended by the span's `shared-open` (Phase 65 item
     # 3f): a span is its owner's, the nearest decision enclosing every way
     # in, laid out after that decision's routes; and among the scenes of
-    # cross-linked menus, flow's plan_cluster ranks a scene after the
+    # cross-linked menus, flow's lay_out_scenes ranks a scene after the
     # innermost scene holding each way into it, which ranks after the
     # scene holding its own ways in, so every scene a way in lies in,
     # however deep, is laid out first (test_join_pictures, the late way
@@ -3821,6 +3823,13 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         if len(result.items) > menu_stack[-1]["starts"][-1]:
             return False
         return pending is None or pending.consumed or pending.drops_bare
+
+    def span_needs_lead() -> bool:
+        """Whether a menu opening now stands at the head of the shared span
+        being laid out, no item of the span before it (docs/plan.md Phase
+        69 item 8): it hangs off an item of the span."""
+        spans = menu_stack[-1].get("spans") if menu_stack else None
+        return bool(spans) and len(result.items) <= spans[-1][1]
 
     def tags() -> dict[str, list[tuple[str, frozenset[str]]]]:
         """Tag -> each image name with the tag and its attributes: the
@@ -5861,12 +5870,13 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 leadless.add(id(record))
                 return None
         elif result.items and (waiting or last in span_ends
-                               or last in region_ends) and (
+                               or last in region_ends
+                               or span_needs_lead()) and (
                 pending is None or pending.consumed or pending.drops_bare) \
                 and not record.parse_reason \
                 and not (event.outcome or {}).get("linear") \
                 and not route_needs_lead():
-            lead_kind = ("span" if last in span_ends
+            lead_kind = ("span" if last in span_ends or span_needs_lead()
                          else "return" if waiting else "region")
             record.lead_kind = lead_kind
             if record.condition is not None or record.lead_text is None:
@@ -6658,7 +6668,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         gone = set(laid) - {span["key"] for span in shared}
         then_of = {k: key for k, key in (outcome.get("then") or {}).items()
                    if key not in gone}
-        cand = {
+        cand = ms.pop("ahead", {})
+        cand.pop("lost", None)
+        cand |= {
             "record": record,
             "after_idx": ms["after"],
             "route_spans": [(record.label_of(k), starts[k], ends[k] - 1)
@@ -6746,16 +6758,37 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         """The candidate a chain on what one menu's choices set follows
         (Phase 60 item 6): that menu's decision, when it became one
         before the chain opened (closed, a candidate, not enclosing the
-        chain); else None."""
+        chain), or when the chain is in a shared span of it, which every
+        way to passed its choice (docs/plan.md Phase 69 item 8: before,
+        the reader was asked): its candidate then is made at its close;
+        else None."""
         cond = record.condition
         if cond is None or cond.kind != "follows" or cond.follow is None:
             return None
         followed = next((c for c in reversed(result.branch_candidates)
                          if c["record"] is cond.follow), None)
-        if followed is None or any(open_ms["record"] is cond.follow
-                                   for open_ms in menu_stack):
-            return None
+        around = next((open_ms for open_ms in menu_stack
+                       if open_ms["record"] is cond.follow), None)
+        if around is not None:
+            return holding_span(around)
         return followed
+
+    def holding_span(ms: dict[str, Any]) -> dict[str, Any] | None:
+        """The candidate the open menu region ``ms`` becomes at its close
+        (close_menu), as far as its routes go, once a shared span of it is
+        read; None in a route of it, and where it becomes none."""
+        if not ms.get("spans") or ms.get("reject") \
+                or ms["record"].parse_reason \
+                or (ms.get("outcome") or {}).get("linear"):
+            return None
+        starts, left_out = ms["starts"], ms.get("drop", set())
+        ends = starts[1:] + [ms["spans"][0][1]]
+        kept = [k for k in range(len(starts)) if k not in left_out]
+        ahead = ms.setdefault("ahead", {"lost": True})
+        ahead.update(kept=kept, route_spans=[
+            (ms["record"].label_of(k), starts[k], ends[k] - 1)
+            for k in kept])
+        return ahead
 
     def nested_for(record: Any, followed: dict[str, Any]
                    ) -> dict[tuple[int, ...], dict[str, Any]] | None:

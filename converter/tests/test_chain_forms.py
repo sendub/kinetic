@@ -817,16 +817,17 @@ def test_a_copy_of_a_story_variable_is_read(tmp_path: Path) -> None:
 
 def test_a_decision_in_a_linear_chain_whose_join_shows_nothing_reads_on(
         tmp_path: Path) -> None:
-    """A menu in a scene one arm of a chain jumps to, the scene going back
-    to a label read before: the chain stays linear (that arm rejoins
-    content read elsewhere) and the menu's join shows nothing before
-    the arm's route ends. It goes on as the chain's lines read in a row
+    """A menu in a scene one arm of a chain jumps to, the arm calling a
+    scene that jumps into one read before: the chain stays linear (that
+    arm rejoins content read elsewhere) and the menu's join shows nothing
+    before the arm's route ends. It goes on as the chain's lines read in a row
     do, at the next arm's line (item 9p2: before, a pure choice whose
     routes ended the story where Ren'Py goes on)."""
     script = (
         'default late = False\n'
         'label start:\n'
         '    "Lead."\n'
+        '    call lamp\n'
         'label hallway:\n'
         '    "The hallway."\n'
         '    label map:\n'
@@ -843,6 +844,7 @@ def test_a_decision_in_a_linear_chain_whose_join_shows_nothing_reads_on(
         'label dorm:\n'
         '    "The dorm."\n'
         '    if late:\n'
+        '        call dark\n'
         '        jump dorm_scene\n'
         '    else:\n'
         '        "Nobody is here."\n'
@@ -856,6 +858,11 @@ def test_a_decision_in_a_linear_chain_whose_join_shows_nothing_reads_on(
         '        "Leave":\n'
         '            "You leave."\n'
         '    jump hallway\n'
+        'label dark:\n'
+        '    jump lamp\n'
+        'label lamp:\n'
+        '    "The lamp flickers."\n'
+        '    return\n'
         'label finish:\n'
         '    "The end."\n'
         '    return\n'
@@ -967,9 +974,10 @@ def test_a_chain_nested_in_a_linear_menus_route_stays_a_decision(
               '            else:\n                "Not met."\n'
               '            jump room\n'
               '        "Meet":\n            $ met = True\n'
-              '            "You meet."\n'
-              '        "Back":\n            jump tail\n'
+              '            "You meet."\n            jump room\n'
+              '        "Back":\n            call again\n'
               '    "After."\n    return\n'
+              'label again:\n    jump tail\n'
               'label tail:\n    "Tail."\n    return\n')
     out, manifest, ledger, _err = extract(tmp_path, script)
     assert texts(manifest) == ["Tail.", "Lead.", "Room.", "You look.",
@@ -1073,9 +1081,10 @@ def test_a_chain_holding_a_decision_whose_join_shows_nothing_goes_on(
               '            else:\n                "Not met."\n'
               '            jump room\n'
               '        "Meet":\n            $ met = True\n'
-              '            "You meet."\n'
-              '        "Back":\n            jump tail\n'
+              '            "You meet."\n            jump room\n'
+              '        "Back":\n            call again\n'
               '    "After."\n    return\n'
+              'label again:\n    jump tail\n'
               'label tail:\n    "Tail."\n    return\n')
     out, manifest, ledger, _err = extract(tmp_path, script)
     wave, chain_d = [decision_shape(manifest, k)

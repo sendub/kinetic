@@ -1004,6 +1004,9 @@ def withdrawn_candidates(result: TimelineResult
         followed = cand.get("follows")
         if followed is None or id(cand) in withdrawn:
             continue
+        if followed.get("lost"):
+            # The decision whose shared span holds it was never made.
+            withdrawn.add(id(followed))
         # The menus inside it its `when` paths go through (Phase 61 item
         # 11) are as needed as the one it follows.
         if id(followed) in withdrawn or any(
@@ -1574,6 +1577,10 @@ def finalize_branches(result: TimelineResult,
     # route, the record of the menu it goes back to and whether it is
     # filler (its choice's text alone).
     pending_back: list[tuple[dict[str, Any], dict[str, Any], Any, bool]] = []
+    # Each decision in a shared span of the one it follows, both and that
+    # one's candidate.
+    pending_follow: list[tuple[dict[str, Any], dict[str, Any],
+                               dict[str, Any]]] = []
     span_notes: dict[int, list[tuple[dict[str, Any], dict[str, Any]]]] = {}
 
     withdrawn_ids, why_withdrawn = (withdrawn if withdrawn is not None
@@ -1729,24 +1736,11 @@ def finalize_branches(result: TimelineResult,
             decision["continueAt"] = result.items[at].item["id"]
         followed = cand.get("follows")
         if followed is not None and "branch" in followed:
-            cond = rec.condition
-            whens = [when_entries(cond.when[k], followed,
-                                  cand.get("follows_nested", {}))
-                     for k in cand["arms"]]
-            passes = cond.leaves_untaken(cand["arms"])
-            if all(when is not None for when in whens) \
-                    and (not passes or continuing is not None):
-                for route, when in zip(routes, whens):
-                    if when:   # none: only ways missing the menu take it
-                        route["when"] = when
-                decision["follows"] = followed["branch"]["id"]
-                cond.passes = passes
-                nested = [inner["branch"]["id"] for inner
-                          in cand.get("follows_nested", {}).values()]
-                if nested:
-                    cand["follows_through"] = nested
-            # Else its join item was dropped, or a route a path names: an
-            # ordinary decision.
+            follow_decision(cand, decision, followed)
+        elif followed is not None:
+            # In a shared span of the decision it follows (docs/plan.md
+            # Phase 69 item 8), made after it.
+            pending_follow.append((cand, decision, followed))
         asked = question_whens(cand, routes)
         if asked is not None:
             # A later build's question about an earlier build's choice
@@ -1754,12 +1748,17 @@ def finalize_branches(result: TimelineResult,
             for route, when in zip(routes, asked[1]):
                 route["when"] = when
             decision["follows"] = asked[0]["branch"]["id"]
-        lead_phrase_for(cand, decision, result)
+        if followed is None or "branch" in followed:
+            lead_phrase_for(cand, decision, result)
         branches.append(decision)
         # The decision the candidate became, for its translations.
         cand["branch"] = branches[-1]
         decision_of[id(rec)] = (decision, how, cand)
         span_notes[id(decision)] = list(zip(made_spans, spans))
+    for cand, decision, followed in pending_follow:
+        if "branch" in followed:
+            follow_decision(cand, decision, followed)
+        lead_phrase_for(cand, decision, result)
     for decision, route, key in pending_then:
         # A span withdrawn, or dropped with its items, is none: the
         # route (or span) acts on its own result, as an older player
@@ -1885,6 +1884,30 @@ def finalize_branches(result: TimelineResult,
                               "reason": reason})
     return branches, notes
 
+
+
+def follow_decision(cand: dict[str, Any], decision: dict[str, Any],
+                    followed: dict[str, Any]) -> None:
+    """Give ``decision``, made from the chain of ``cand``, its `follows`
+    and its routes' `when`; it stays an ordinary decision when its join
+    item was dropped or a `when` path names no route."""
+    cond, routes = cand["record"].condition, decision["routes"]
+    whens = [when_entries(cond.when[k], followed,
+                          cand.get("follows_nested", {}))
+             for k in cand["arms"]]
+    passes = cond.leaves_untaken(cand["arms"])
+    if any(when is None for when in whens) \
+            or passes and "continuingRoute" not in decision:
+        return
+    for route, when in zip(routes, whens):
+        if when:   # none: only ways missing the menu take it
+            route["when"] = when
+    decision["follows"] = followed["branch"]["id"]
+    cond.passes = passes
+    nested = [inner["branch"]["id"] for inner
+              in cand.get("follows_nested", {}).values()]
+    if nested:
+        cand["follows_through"] = nested
 
 
 def when_entries(paths: list[tuple[int, ...]], followed: dict[str, Any],

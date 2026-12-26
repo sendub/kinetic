@@ -15525,7 +15525,45 @@ truthful: an unchecked box means nothing was accepted.
       test files 826 passed, the new one again after a flower's name was
       changed; the change read; diff scanned. Leads: items 8, 8c, 9, 16
       and 17.
-- [ ] Scenes reached from several depths (item 8).
+- [x] Scenes reached from several depths (item 8). A new planner
+      (`shared_scenes.py`) cuts a menu's whole region wherever another way
+      comes in, a menu, an `if` or a line there, and lays each scene out
+      once in the innermost decision around every way in. A menu it cannot
+      say stays read in a row by itself, no more the region around it.
+      Only fields the format has are used.
+      Counts over 69 games, item 7's build and now: forks read in a row
+      24,932 and 21,504, `rejoins content` 7,724 and 3,293 with another
+      1,339 now said to come round again with no menu between, decisions
+      35,255 and 38,676, ties 4,727 and 5,184, items 1,145,529 and
+      1,149,950, lines said the same in every game. Questions the reader
+      answers rise with the decisions, but tests asked for want of an
+      earlier one's answer fall from 698 to 477. 3,480 forks became
+      decisions and 52 went the other way, 33 of them in one game and not
+      traced one by one (item 8b). The slowest five games take 0.89 to
+      1.04 of the old processor time; one smaller game took 1.16 before
+      two late savings and was not timed again (item 17).
+      Decisions taken: a way back goes to the first menu it comes to, the
+      lines between not shown again; a menu whose choices meet later when
+      that keeps one decision around a scene meets early again if it would
+      else be read in a row, the better of two walks kept; a loop with no
+      menu in it stays in a row; a choice reading on past a way in (a call
+      that comes back) stays in a row, as a decision would lose lines
+      (item 9); an `if` reached from one choice only goes by the menu
+      inside that choice; a loop's head on one value is read only where
+      every way takes one arm the first time and the loop can change it.
+      The format cannot say "go into a scene of a decision that is over";
+      no field was added.
+      Tests: 26 new in `test_scenes_at_depths.py`, 24 failing on the old
+      source with the updated expectations of 11 files. Subagent: 1,000
+      random stories a setting against an interpreter of its own, misread
+      before and now: 204 and 44; with ways back 447 and 328; with calls
+      506 and 474. Those left traced to items 8b, 8c and 9 and to loops
+      with no menu. 43 stories walked in the player with every item met;
+      `--previous` kept 1,215 of 1,223 ids in 57 changed stories, 243
+      others byte for byte the same; `run_pytest.py --half rest` 4,262
+      passed; the converter's browser files 1,456 passed. Orchestrator:
+      sixteen files 560 passed; the change read; diff scanned. Leads:
+      items 8b, 8c and 17.
 - [ ] Routes that leave early or cross (item 8b).
 - [ ] An ending inside a route (item 8c).
 - [ ] Called scenes at each call (item 9).

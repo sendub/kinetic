@@ -324,11 +324,12 @@ def test_refusal_through_a_longer_lead_in_returns(tmp_path: Path) -> None:
     # Another jump on the way.
     '    jump ask_menu\nlabel ask_menu:\n',
 ])
-def test_refusal_whose_way_back_branches_stays_a_rejoin(
+def test_refusal_whose_way_back_branches_asks_again(
         tmp_path: Path, between: str) -> None:
     """A jump back to a label whose way to the menu passes a fork or
-    another jump is no straight-line lead-in: the menu stays linear,
-    reported as a rejoin, inside the fork's route when there is one."""
+    another jump is no straight-line lead-in, but it comes round to the
+    menu all the same: the refusal asks again, inside the fork's route
+    when there is one (docs/plan.md Phase 69 item 8; before, linear)."""
     out, manifest, ledger = extract(tmp_path, LEAD + (
         'label ask:\n'
         '    "Will you come with me?"\n' + between +
@@ -340,13 +341,12 @@ def test_refusal_whose_way_back_branches_stays_a_rejoin(
         '            jump ask\n'
         'label rest:\n    "You rest first."\n    jump go\n'
         'label go:\n    "We go."\n    return\n'))
-    assert [r["label"] for b in manifest.get("branches", [])
-            for r in b["routes"]] == (
-        ["tired is set", "tired is not set"] if "if" in between else [])
-    (reason,) = menu_reports(ledger)
-    assert "choice 2 (No) rejoins content read at game/script.rpy:" \
-        in reason
-    assert detection(ledger)[-1]["result"] == "skipped"
+    got = {r["label"]: r["result"] for b in manifest["branches"]
+           for r in b["routes"]}
+    assert (got["Yes"], got["No"]) == ("continue", "return")
+    assert ("tired is not set" in got) == ("if" in between)
+    assert menu_reports(ledger) == []
+    check_folder(tmp_path, out, manifest)
 
 
 def test_nested_menu_refusal_through_its_lead_in(tmp_path: Path) -> None:

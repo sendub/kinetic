@@ -416,15 +416,15 @@ def test_a_nested_decisions_scene_falling_into_an_enclosing_scene(
     check_folder(tmp_path, out, manifest)
 
 
-def test_a_cluster_whose_join_shows_nothing_stays_linear(tmp_path: Path
-                                                         ) -> None:
-    """Guard: the second shape with no line after the join (the story
-    ends there): as decisions the menus would be pure choices ending
-    where their lines read in a row read on (join_shows), so they stay
-    linear, reported as before."""
+def test_a_cluster_whose_join_shows_nothing_ends_the_story(tmp_path: Path
+                                                           ) -> None:
+    """The second shape with no line after the join: the story ends there
+    for every choice, so the three menus are pure choices (docs/plan.md
+    Phase 69 item 8; before, linear)."""
     out, manifest, ledger = extract(
         tmp_path, SECOND.replace(AFTER, 'label after:\n    return\n'))
-    assert manifest.get("branches", []) == []
-    assert any(" rejoins content read at " in r
-               for r in menu_reports(ledger))
+    assert len(manifest["branches"]) == 3
+    assert {r["result"] for b in manifest["branches"]
+            for r in b["routes"]} == {"ending"}
+    assert menu_reports(ledger) == []
     check_folder(tmp_path, out, manifest)

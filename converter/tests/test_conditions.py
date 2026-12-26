@@ -399,8 +399,9 @@ def test_a_chain_inside_a_route(tmp_path: Path) -> None:
 
 def test_a_chain_inside_a_choice_of_the_menu_it_reads_is_ordinary(
         tmp_path: Path) -> None:
-    """A decision cannot follow one that encloses it: inside the menu
-    whose choices set x, the chain is an ordinary decision."""
+    """A decision cannot follow one that encloses it: inside the choice
+    that sets x, the chain has one value and is read in line (docs/plan.md
+    Phase 69 item 8)."""
     out, manifest, _ledger, _err = extract(tmp_path, LEAD + (
         '    menu:\n'
         '        "Wake Robin":\n'
@@ -416,11 +417,11 @@ def test_a_chain_inside_a_choice_of_the_menu_it_reads_is_ordinary(
         '            "You leave."\n'
         '    "The end."\n'
         '    return\n'))
-    # The chain closes before the menu holding it, so comes first.
-    chain = manifest["branches"][0]
-    assert "follows" not in chain
-    assert [r["label"] for r in chain["routes"]] == [
-        "If you chose: Wake Robin", "If you chose: Leave"]
+    (wake,) = manifest["branches"]
+    assert "follows" not in wake
+    assert [r["label"] for r in wake["routes"]] == ["Wake Robin", "Leave"]
+    said = [i["text"] for i in manifest["items"] if "text" in i]
+    assert "Robin yawns." in said and "Odd." not in said
     check_folder(tmp_path, out, manifest)
 
 

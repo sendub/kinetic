@@ -243,28 +243,32 @@ def test_a_chain_past_a_lifted_return_whose_join_shows_nothing_is_held(
 
 def test_a_menu_in_a_linear_chains_last_arm_takes_the_enclosing_join(
         tmp_path: Path) -> None:
-    """A chain kept linear (an arm jumps back to the label) in the "Go"
-    route of a called menu, the nested menu in its last arm: the chain's
-    lines meet where the called menu's choices do, past the `call`, and
+    """A chain kept linear (an arm calls a scene that jumps into one read
+    before) in the "Go" route of a called menu, the nested menu in its
+    last arm: the chain's lines meet where the called menu's choices do, past the `call`, and
     nothing of the route is laid out after them. The nested menu goes on
     there, at the called menu's `continueAt` (at edee726 a pure choice,
     held with nowhere to go)."""
     out, manifest, ledger = extract(tmp_path, (
         'default x = 1\n' + LEAD
-        + '    $ x = renpy.random.randint(1, 3)\n'
+        + '    call bell\n    $ x = renpy.random.randint(1, 3)\n'
         '    call visit\n    "After."\n'
         '    return\n'
         'label visit:\n    menu:\n'
         '        "Go":\n            "You go."\n'
-        '            if x == 1:\n                jump visit\n'
+        '            if x == 1:\n                call toll\n'
+        '                jump visit\n'
         '            else:\n                menu:\n'
         '                    "Tea":\n'
         '                        "You drink tea."\n'
         '                    "Coffee":\n'
         '                        "You drink coffee."\n'
-        '        "Stay":\n            return\n    return\n'))
+        '        "Stay":\n            return\n    return\n'
+        'label toll:\n    jump bell\n'
+        'label bell:\n    "A bell rings."\n    return\n'))
     other = "(x under 1 or x 2 or more)"
-    assert texts(manifest) == ["Lead.", "You go.", other, "You drink tea.",
+    assert texts(manifest) == ["Lead.", "A bell rings.", "You go.", other,
+                               "You drink tea.",
                                "You drink coffee.", "Stay", "After."]
     assert shape(manifest) == [
         {"after": other,
@@ -272,14 +276,13 @@ def test_a_menu_in_a_linear_chains_last_arm_takes_the_enclosing_join(
                     ("Coffee", "You drink coffee.", "You drink coffee.",
                      "continue")],
          "continuing": "Coffee", "continueAt": "After."},
-        {"after": "Lead.",
+        {"after": "A bell rings.",
          "routes": [("Go", "You go.", "You drink coffee.", "continue"),
                     ("Stay", "Stay", "Stay", "continue")],
          "continuing": "Stay", "continueAt": "After."}]
-    assert skipped(ledger)["game/script.rpy:13"] == (
-        "choice 1 (x exactly 1) rejoins content read at game/script.rpy:9")
-    assert "its choices meet where those of the if chain at " \
-        "game/script.rpy:13 do, which stays linear, so it continues at " \
-        f"{id_of(manifest, 'After.')} (game/script.rpy:7)" in note_of(
-            ledger, "game/script.rpy:16")
+    assert skipped(ledger)["game/script.rpy:14"] == (
+        "choice 1 (x exactly 1) rejoins content read at game/script.rpy:28")
+    assert ("continuingRoute Coffee-2, continueAt "
+            + id_of(manifest, "After.")) in note_of(
+                ledger, "game/script.rpy:18")
     check_folder(tmp_path, out, manifest)

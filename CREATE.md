@@ -499,20 +499,21 @@ Ren'Py runs the story in and what Ren'Py draws:
   it joins (the nested one adding `(decision menu-night_noise-160)`).
   The branch map (`m` while playing) draws it as one box with rounded
   corners and a line in from each of the two routes (kinetic routes,
-  below; docs/player.md, "The branch map"). Menus whose choices jump
-  into each other's scenes (a second menu's choice going to the first
-  menu's scene, or a cluster of scenes ending in a few short endings
-  that jump to one join) become decisions too, each shared scene laid
-  out once: a scene holding a menu of its own is a span holding that
-  menu as a decision (`sharedHolding`), and a scene falling into the
-  next names it in its own `then` (docs/extracting.md, "Cross-linked
-  menus"), also when they sit in a later part the walk reads inside an
-  earlier menu's route (a part's "next part?" screen, a chapter select
-  at the start). A menu stays linear, reported, when a choice's path rejoins
-  another's content in a shape no span can hold (a loop back into a
-  scene, a call cutting a choice off its menu, a path ending in another
-  route's lines) or its block holds a line Ren'Py's menu does not take;
-  its choices' lines are then read in a row. Before 1.15.0 only menus
+  below; docs/player.md, "The branch map"). A scene that choices come to
+  from several depths (a second menu's choice going to the first menu's
+  scene, a menu, an `if` or a label several places jump to, a cluster of
+  scenes ending in a few short endings that jump to one join) is laid
+  out once too, and every choice goes to it: a scene holding a menu of
+  its own is a span holding that menu as a decision (`sharedHolding`),
+  and a scene falling into the next names it in its own `then`
+  (docs/extracting.md, "Cross-linked menus"). A choice that jumps back
+  to what was read already goes back to the first menu that comes after
+  it there, which is asked again. A menu stays linear, reported, when a
+  choice's path rejoins another's content in a shape the format cannot
+  say (a loop with no menu in it, a scene called from two places, a path
+  back into a choice that is over) or its block holds a line Ren'Py's
+  menu does not take; its choices' lines are then read in a row, and the
+  menus around it are decisions all the same. Before 1.15.0 only menus
   whose choices held their lines in place converted, and those as pure
   choices whose routes all ended, so a reader with Play all routes off
   read every route before going on.

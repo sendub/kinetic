@@ -2366,6 +2366,10 @@ class MenuRecord:
     # timeline lays out before this menu or chain, which the pure choice
     # closes onto.
     follow_first_join: str | None = None
+    # Whether its choices meet where they first can, a later place
+    # (kinetic_extract.flow's past_shared; docs/plan.md Phase 69 item 8)
+    # having left it no decision; None until a walk had to choose.
+    meets_early: bool | None = None
     # A menu that falls through once used up (docs/plan.md Phase 68 item
     # 16b; kinetic_extract.flow._fall_throughs): ``by``, `set` (a `menu:
     # set x`) or `tests` (each choice's test false once its block ran),
@@ -4342,7 +4346,8 @@ def _loop_head(raw_lines: list[str], lineno: int, indent: int, end: int,
     back = re.compile(r"\s*(?:jump|call)\s+(?:" + "|".join(names)
                       + r")\s*(?:\(|$)")
     if any(back.match(strip_comment(raw))
-           for raw in raw_lines[lineno if wide else end:]):
+           for raw in raw_lines[lineno if wide else end:]
+           if raw.lstrip().startswith(("jump", "call"))):
         return full
     return None
 
@@ -4558,6 +4563,9 @@ def _handle_chain(raw_lines: list[str], i: int, relname: str, lineno: int,
             head = _loop_head(raw_lines, lineno, indent, j, cur_global,
                               wide=read.named is not None and leaves)
             read.loop = head
+        else:
+            read.head = _loop_head(raw_lines, lineno, indent, j, cur_global,
+                                   wide=leaves)
         if read.named is not None and not any(says) or read.loop is not None \
                 or read.variable.startswith("persistent."):
             read.as_written = True

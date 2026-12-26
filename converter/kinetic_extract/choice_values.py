@@ -1266,6 +1266,52 @@ class Ties:
 
         return self._more(ask, "tests", var)
 
+    def first_arm(self, record: Any, var: str, sets: list[Assignment],
+                  arm_of: Callable[[Any], int]) -> int | None:
+        """The arm the chain ``record`` takes the first time the story
+        comes to it, on every way, when what is read after it brings the
+        story back with ``var`` changed; else None (docs/plan.md Phase 69
+        item 8)."""
+        at = self._at(record)
+
+        def ask() -> int | None:
+            known = self._sets_of(var, sets)
+            if known is None or not self._whole(known):
+                return None
+            assert at is not None
+
+            def arms(stops: frozenset[int], frm: _From) -> set[int]:
+                return {-1 if value is UNKNOWN else arm_of(value)
+                        for value, _s in _given(known, self._ways(
+                            var, stops, None, at, frm=frm))}
+
+            first = arms(frozenset({at}), self._past(at))
+            return first.pop() if len(first) == 1 and -1 not in first \
+                and arms(frozenset(), self._start) != first else None
+
+        return None if at is None else self._more(ask, "tests", var)
+
+    def only_by(self, record: Any, var: str, sets: list[Assignment],
+                menu: Any) -> int | None:
+        """The one choice of ``menu`` the story comes to the chain
+        ``record``, a test of ``var``, from, not passing the menu again;
+        None for several."""
+        at, fork = self._at(record), self._menu_at.get(id(menu))
+        if at is None or fork is None or not self._usable(fork):
+            return None
+        found: int | None = None
+        try:
+            if self._sets_of(var, sets) is None:
+                return None
+            for k, alt in enumerate(self._alts[fork]):
+                if self._ways(var, frozenset({fork}), alt, at):
+                    if found is not None:
+                        return None
+                    found = k
+        except _TooLarge:
+            return None
+        return found
+
     def tie(self, record: Any, var: str, sets: list[Assignment],
             arm_of: Callable[[Any], int]
             ) -> tuple[ChoiceTree, dict[str, Any] | None] | None:

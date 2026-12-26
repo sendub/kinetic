@@ -41,10 +41,38 @@ HILL_CHAIN = ('    if first == "hill":\n        jump river\n'
               '    else:\n        jump joined\n')
 
 
+# The kinds whose hill goes on to no other storyline: with the river alone
+# to come to its chain, that chain has one value and is read in line, no
+# near miss (docs/plan.md Phase 69 item 8), so a lake goes on to it too.
+WITH_LAKE = {"returns", "to-join", "to-menu", "no-chain", "arm-own",
+             "no-storyline-arm"}
+
+
+def _with_lake(script: str) -> str:
+    """A third storyline, the lake, which goes on to the river, which goes
+    on to the hill: eleven lines before `label hill`."""
+    script = _swap(script, '        "The hill":\n',
+                   '        "The lake":\n            $ first = "lake"\n'
+                   '            jump lake\n        "The hill":\n')
+    script = _swap(script, RIVER_CHAIN, RIVER_CHAIN.replace(
+        '        jump hill\n', '        jump lake\n'
+        '    elif first == "lake":\n        jump hill\n'))
+    return _swap(script, 'label hill:\n',
+                 'label lake:\n    "Lake one."\n    if first == "lake":\n'
+                 '        jump river\n    else:\n        jump joined\n'
+                 'label hill:\n')
+
+
 def _case(kind: str) -> str:
     """TWO changed one way; TWO's lines: the menu at 4, `label river` at
     12, the river's chain at 15, `label hill` at 19, its chain at 22,
-    `label joined` at 26."""
+    `label joined` at 26; a lake too for the kinds that need one."""
+    if kind in WITH_LAKE:
+        return _with_lake(_two(kind))
+    return _two(kind)
+
+
+def _two(kind: str) -> str:
     if kind == "arm-elsewhere":
         return _swap(_swap(TWO, HILL_CHAIN, HILL_CHAIN.replace(
             "jump joined", "jump aside")), 'label joined:',
@@ -185,16 +213,16 @@ CASES = {
     "join-arm-content": (ff.JOIN_ARM_CONTENT, 18, 4),
     "arm-unread": (ff.ARM_UNREAD, 23, 4),
     "arm-python": (ff.ARM_PYTHON, 16, 4),
-    "returns": (ff.RETURNS, 22, 4),
-    "to-join": (ff.TO_JOIN, 22, 4),
+    "returns": (ff.RETURNS, 33, 4),
+    "to-join": (ff.TO_JOIN, 33, 4),
     "computed": (ff.COMPUTED, 22, 4),
-    "to-menu": (ff.TO_MENU, 22, 4),
+    "to-menu": (ff.TO_MENU, 33, 4),
     "to-other": (ff.TO_OTHER, 22, 4),
-    "no-chain": (ff.NO_CHAIN, 19, 4),
+    "no-chain": (ff.NO_CHAIN, 30, 4),
     "shared-chain": (ff.SHARED_CHAIN, 21, 4),
-    "arm-own": (ff.ARM_OWN, 23, 4),
+    "arm-own": (ff.ARM_OWN, 34, 4),
     "no-join-arm": (ff.NO_JOIN_ARM, 22, 4),
-    "no-storyline-arm": (ff.NO_STORYLINE_ARM, 22, 4),
+    "no-storyline-arm": (ff.NO_STORYLINE_ARM, 33, 4),
     "join-shows-nothing": (ff.JOIN_SHOWS_NOTHING, 27, 4),
     "unread-value": (ff.UNREAD_VALUE, 22, 4),
     "many-before": (ff.MANY_BEFORE, 11, 11),
