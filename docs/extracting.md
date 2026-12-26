@@ -2439,7 +2439,7 @@ when only its readers see something there: a line past the chain, the
 story's end, or a picture taken off, a movie stopped, a tune or a sound
 started or stopped (a `hide moon` the arms jump past; docs/plan.md Phase
 69 items 5c and 6). Where that is all it holds, its line is `(If you
-chose: Rose)`, which shows or plays the change. Any other such case passes
+chose: Lemon)`, which shows or plays the change. Any other such case passes
 the decision.
 
 **A test straight after its menu** (docs/plan.md Phase 69 item 6;
@@ -2453,7 +2453,7 @@ written at the end of the choice.
 menu:
     "Mint":
         $ tea = "mint"
-    "Rose":
+    "Lemon":
         $ tea = "rose"
 scene kitchen
 if tea == "mint":
@@ -2463,7 +2463,7 @@ else:
 ```
 
 is a decision of two routes, `Mint` with the kitchen and the first line,
-`Rose` with the kitchen and the second.
+`Lemon` with the kitchen and the second.
 
 - What stands between may be pictures, sounds, settings, labels and
   jumps; each route shows them once, in order. A line or a video between
