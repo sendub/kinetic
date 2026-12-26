@@ -791,7 +791,7 @@ def test_demo_output_validates_with_coverage(demo: dict) -> None:
     # (docs/plan.md Phase 60 item 9o3), and the nested chain's and the
     # small hours' chain's prompts and labels (Phase 67 item 12).
     assert validator_coverage(demo["out"]) == {
-        "de": (80, 266, 0, 0), "zh-Hans": (29, 266, 0, 0)}
+        "de": (77, 263, 0, 0), "zh-Hans": (26, 263, 0, 0)}
 
 
 def test_demo_report(demo: dict) -> None:
@@ -806,8 +806,8 @@ def test_demo_report(demo: dict) -> None:
             "pass or empty 1, unmatched 1; identifier and comment: agree "
             "37, disagree 0, no comment 0") in printed
     assert ("    strings used 13 of 13; several lines joined 1, duplicates "
-            "0, same as the base text 0; coverage de: 80 of 266 strings "
-            "(30.0%), 0 stale, 0 unchecked; ignored: style blocks 1, "
+            "0, same as the base text 0; coverage de: 77 of 263 strings "
+            "(29.2%), 0 stale, 0 unchecked; ignored: style blocks 1, "
             "python blocks 1") in printed
     assert ("    replacement files 4: pictures shipped 3, same as the base "
             "picture 0, voice lines shipped 1; not shipped: videos 0, "
@@ -819,7 +819,7 @@ def test_demo_report(demo: dict) -> None:
     assert ledger["skipped"] == ["klingon (unknown name)"]
     de = ledger["languages"]["de"]
     assert (de["name"], de["blocks"], de["matched"], de["done"],
-            de["total"]) == ("de", 39, 36, 80, 266)
+            de["total"]) == ("de", 39, 36, 77, 263)
 
 
 def test_demo_without_translations_is_the_english_golden(

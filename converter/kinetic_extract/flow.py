@@ -164,7 +164,7 @@ WalkLines, the coverage report's facts (kinetic_extract.coverage).
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -184,6 +184,8 @@ _FLOW_KINDS = frozenset({"jump", "call", "return", "fork", "screen"})
 # line, a picture, a video or a timed pause (one over no picture change is
 # an item of its own, docs/plan.md Phase 66 item 3).
 _STORY_KINDS = frozenset({"dialogue", "visual", "video", "pause"})
+# Events that show no item but leave another picture or sound behind.
+_CHANGES = frozenset({"hide", "stop-movie", "audio"})
 NOT_REACHED = "not reached from label {start}"
 NOT_WALKED = ("not reached: no path of the walk reaches it (what comes "
               "before it in its label jumps, calls or returns elsewhere)")
@@ -262,6 +264,10 @@ class _Op:
     # screen (`Call ("x")`, parser.spaced_action), read after the story
     # (docs/plan.md Phase 68 item 16e; screen_calls).
     calls: list[FlowStep] = field(default_factory=list)
+    # A menu's choice -> the spans of ops besides its block that are read
+    # as its own: the arm of a chain straight after the menu that it takes
+    # (docs/plan.md Phase 69 item 6; kinetic_extract.straight_after).
+    own: dict[int, list[tuple[int, int]]] = field(default_factory=dict)
 
 
 class _Cont:
@@ -302,6 +308,9 @@ class Walk:
     # (kinetic_extract.coverage); a file-order walk reads every line it
     # parses, in no label.
     lines: WalkLines | None = None
+    # The chains read in the choices of the menu straight before them
+    # (straight_after.Folded.chains).
+    straight: list[Any] = field(default_factory=list)
 
 
 @dataclass
@@ -1678,6 +1687,97 @@ def _put_back(state: list[Any]) -> None:
                 setattr(record, key, value)
 
 
+def _straight_after(parses: list[tuple[str, FileParse]], ops: list[_Op],
+                    labels: dict[str, int], entries: set[str]) -> Any:
+    """Read each chain straight after the menu whose choices decide it in
+    that menu's choices (docs/plan.md Phase 69 item 6; kinetic_extract.
+    straight_after), ``entries`` the labels the walk may come to otherwise
+    than by the scripts' jumps; the chain's record says so."""
+    from .straight_after import READ_IN, fold
+    got = fold(parses, ops, labels, {labels[name] for name in entries
+                                     if name in labels})
+    for cond, menus, _fork in got.chains:
+        menu = menus[0]
+        cond.record.skip_reason = READ_IN.format(
+            what="if chain" if menu.condition is not None
+            else "screen choice" if menu.screen is not None else "menu",
+            menu=menu.source)
+    return got
+
+
+def settle_straight(parses: list[tuple[str, FileParse]],
+                    start_label: str | None = None,
+                    also_labels: list[str] | None = None,
+                    include_unreached: bool = False) -> None:
+    """Keep a chain straight after its menu a decision of its own where
+    reading it in that menu's choices (_straight_after) would cost one
+    (docs/plan.md Phase 69 item 6): trial walks (their changes to the
+    parses put back after), one with every such chain a decision and one
+    with it read so, find each menu of its choices that is a decision only
+    in the first, and each chain that follows such a menu and would lie in
+    a choice of it only in the second, where it cannot follow it."""
+    chains = [parsed.menus[event.flow.menu].condition
+              for _rel, parsed in parses for event in _forks(parsed.events)
+              if event.flow is not None and event.flow.menu is not None]
+    chains = [cond for cond in chains if cond is not None
+              and cond.kind == "follows"]
+
+    def walk() -> tuple[list[Any], set[int], set[tuple[int, int]]]:
+        """The chains read in their menus' choices, the menus kept linear
+        and the chains in a choice of the menu they follow."""
+        state = _walk_state(parses)
+        got = follow_labels(parses, start_label, also_labels,
+                            include_unreached)
+        _put_back(state)
+        linear: set[int] = set()
+        within: set[tuple[int, int]] = set()
+        around: list[Any] = []
+        for parsed, event in got.events:
+            if event.kind == "menu-open":
+                record = parsed.menus[int(event.name or "")]
+                cond = record.condition
+                if cond is not None and any(
+                        cond.follow is one for one in around):
+                    within.add((id(record), id(cond.follow)))
+                around.append(record)
+            elif event.kind == "menu-close":
+                around.pop()
+                if (event.outcome or {}).get("linear"):
+                    linear.add(id(parsed.menus[int(event.name or "")]))
+        return got.straight, linear, within
+
+    if not chains:
+        return
+    read_in, linear, within = walk()
+    if not read_in:
+        return
+    for cond in chains:
+        cond.apart = True
+    _none, linear_before, within_before = walk()
+    for cond in chains:
+        cond.apart = False
+    while read_in:
+        lost = linear - linear_before
+        held = {menu for _chain, menu in within - within_before}
+        apart = [cond for cond, menus, _fork in read_in
+                 if any(id(menu) in lost or id(menu) in held
+                        for menu in menus)]
+        if not apart:
+            break
+        for cond in apart:
+            cond.apart = True
+        read_in, linear, within = walk()
+
+
+def _forks(events: list[Event]) -> Iterator[Event]:
+    """Each fork among ``events`` and in their blocks."""
+    for event in events:
+        if event.kind == "fork" and event.flow is not None:
+            yield event
+            for body in event.flow.bodies:
+                yield from _forks(body)
+
+
 def settle_timeouts(parses: list[tuple[str, FileParse]],
                     start_label: str | None = None,
                     also_labels: list[str] | None = None,
@@ -1810,13 +1910,16 @@ def _menu_meets(ops: list[_Op], n: int, ipdom: list[int],
     common = ipdom[n]
     if 0 <= common < exit_ and not any(lo <= common <= hi
                                        for lo, hi in blocks) \
+            and not any(_within(common, spans)
+                        for spans in fork.own.values()) \
             and not any(_chain_passes(ipdom, lo, back, exit_)
                         for lo, _hi in blocks):
         return common, 0   # every choice gets there: the usual case
     chains: list[list[tuple[int, int]]] = []
     # Per chain kept, whether it stopped at a menu of ``back``.
     going: list[bool] = []
-    for lo, hi in blocks:
+    for k, (lo, hi) in enumerate(blocks):
+        own = fork.own.get(k, ())
         chain: list[tuple[int, int]] = []
         m, level, looping, steps = lo, 0, False, 0
         gone = False
@@ -1835,7 +1938,7 @@ def _menu_meets(ops: list[_Op], n: int, ipdom: list[int],
             if m in back and level == 0:
                 gone = True
                 break
-            if level or not lo <= m <= hi:
+            if level or not (lo <= m <= hi or _within(m, own)):
                 chain.append((m, level))
             m = ipdom[m]
             steps += 1
@@ -1863,6 +1966,11 @@ def _menu_meets(ops: list[_Op], n: int, ipdom: list[int],
             if count[m] == best:
                 return m
     return -1, 0
+
+
+def _within(m: int, spans: Iterable[tuple[int, int]]) -> bool:
+    """Whether op ``m`` is in one of ``spans``."""
+    return any(lo <= m <= hi for lo, hi in spans)
 
 
 def _chain_passes(ipdom: list[int], m: int, forks: frozenset[int],
@@ -2000,14 +2108,16 @@ def _shown_screen(op: _Op) -> bool:
 
 
 def _back_jumps(ops: list[_Op], labels: dict[str, int],
-                parsed_of: list[FileParse], way_end: Any, way_to_menu: Any
-                ) -> frozenset[int]:
+                parsed_of: list[FileParse], way_end: Any, way_to_menu: Any,
+                held_by: dict[int, int]) -> frozenset[int]:
     """The jumps written in a choice of a menu nested in a choice of
     another menu (or screen choice) that go back to that one's label
     (docs/plan.md Phase 63 item 9): from the label, the way to a menu
     (way_end, way_to_menu: its label, or its lead-in) reaches the
     enclosing menu, which is not the innermost menu the jump lies in.
-    `if` chains are no menus here, as in going_back."""
+    `if` chains are no menus here, as in going_back. ``held_by``: the menu
+    whose choices each chain straight after one is read in (kinetic_extract.
+    straight_after), which holds the chain's arms."""
     def is_menu(op: _Op) -> bool:
         return op.kind == "fork" and op.menu is not None \
             and _may_go_back(parsed_of[op.file].menus[op.menu])
@@ -2020,6 +2130,8 @@ def _back_jumps(ops: list[_Op], labels: dict[str, int],
             for lo, hi in zip(op.alts, op.alt_ends):
                 for m in range(lo, min(hi, len(ops) - 1) + 1):
                     owner[m] = n
+    for n, menu in held_by.items():
+        owner[n] = menu
     found: set[int] = set()
     for n, op in enumerate(ops):
         if op.kind != "jump" or op.target not in labels:
@@ -2697,10 +2809,20 @@ def follow_labels(parses: list[tuple[str, FileParse]],
         if name not in jumped and name not in back_at:
             back_at[name] = len(ops)
             ops.append(_Op("back", ops[labels[name]].file, target=name))
-    exit_ = len(ops)
     parsed_of = [parsed for _rel, parsed in parses]
     in_order = sorted(labels.items(), key=lambda kv: kv[1])
     literals: set[str] = set().union(*(p.literals for p in parsed_of))
+    # The chains read in the menus straight before them, and the program
+    # as written, which what was read is told by.
+    written_labels = dict(labels)
+    straight = _straight_after(parses, ops, labels, literals | {
+        start, *(also_labels or ()), *(one.label for one in given),
+        *(step.target or "" for _n, step in calling),
+        *(name for name, _source in other_starts(parses, labels)
+          if start_label is None)})
+    stands_for = straight.stands_for
+    written = straight.before or ops
+    exit_ = len(ops)
     dynamic_ops = [n for n, op in enumerate(ops)
                    if op.kind in ("jump", "call") and op.target is None]
     # The ops a path can stop at as already walked (a label, where a
@@ -2867,17 +2989,6 @@ def follow_labels(parses: list[tuple[str, FileParse]],
         # any item gets a line before it, which the decision continues at
         # (a `path-end` marker named ``crossed``; item 9o2b).
         crossed = [False] if wait is None else wait[1]
-        # The same as before item 9o2j: a join in the caller crossed its
-        # `return` only where item 9o2f followed it there
-        # (``past_return``), so a menu met past one only the wider rule
-        # crosses was linear (a chain straight after the join) or a
-        # decision with no line before it (read_on).
-        crossed_before = [False] if wait is None else wait[2]
-        # Each `return` a menu's join passed on its way to an enclosing
-        # menu's join that took the call's continuation (item 9o2k), past
-        # where the join stayed before: a path stopping there meets at
-        # that join, where before it rejoined content read elsewhere.
-        took_via: set[int] = set()
         Ctx = tuple[tuple[int, int, frozenset[int]], ...]
         # Shared tails (docs/plan.md Phase 60 item 9i), final walk only:
         # every path end (``n``, ``kind``, ``ctx``, ``floor`` and ``got``,
@@ -2911,6 +3022,13 @@ def follow_labels(parses: list[tuple[str, FileParse]],
         walked_at: dict[_Cont, int] = {}
         region: list[int] = []
         moves: list[dict[str, Any]] = []
+
+        def read(n: int) -> None:
+            """Mark op ``n`` read, and the statements as written it stands
+            for (kinetic_extract.straight_after)."""
+            visited[n] = 1
+            for m in stands_for.get(n, ()):
+                visited[m] = 1
 
         def report(op: _Op, reason: str) -> None:
             if final:
@@ -2958,15 +3076,12 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             if not final:
                 return
             pending, at = awaiting[0], n
-            lifted = None
             moved = False
             if kind == "stop" and n in via \
                     and any(c is via[n][2] for c in rets):
                 # A `return` a menu's join follows (item 9o2f), in the
                 # same call: the path goes on there, in the caller, as
                 # through the return.
-                if n in took_via:
-                    lifted = n
                 n, floor, _cont = via[n]
                 returned = moved = True
             steps = 0
@@ -3002,7 +3117,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                     and (at in pending or walked_next(at)):
                 # The join of an `if` the join's path is inside, past
                 # its block's end (item 9o2h), as one met on the way.
-                crossed[0] = crossed_before[0] = True
+                crossed[0] = True
             elif pending is not None:
                 awaiting[0] = None
                 # A join's path reaching an enclosing menu's join before
@@ -3024,11 +3139,13 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                                   and menus[f]["join"] == j), None)
                 if outer is not None and not route_ends_next(ctx, []):
                     outer = None
+                # Or the story ends there (docs/plan.md Phase 69 item 6).
                 events.append((parsed_of[ops[min(at, exit_ - 1)].file],
-                               Event("path-end", "", outcome=None
-                                     if outer is None else {"link": (
-                                         parsed_of[ops[outer].file],
-                                         ops[outer].menu)})))
+                               Event("path-end", "", outcome={"link": (
+                                   parsed_of[ops[outer].file],
+                                   ops[outer].menu)} if outer is not None
+                                   else {"at_end": True} if kind == "exit"
+                                   and not rets else None)))
             # Where the path ended in the events and whether it stopped at
             # a fork's join inside its choice (an `if` the walk does not
             # convert), for plan_cluster; ``moved``: its op is where a
@@ -3165,13 +3282,6 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 record["got"][depth] = got
                 if got == "join" and returned:
                     info["returned"][k] = True
-                if got == "join" and lifted is not None \
-                        and ops[lifted].source \
-                        and stop_got(lifted, depth, ctx, stops) == "rejoin":
-                    # It met the others only through a `return` an
-                    # enclosing join took past (item 9o2k): before, it
-                    # rejoined content read there (read_on).
-                    info["lifted"].setdefault(k, ops[lifted].source)
                 info["ends"][k].append(me)
                 info["endings"][k].add(got)
                 if got in ("rejoin", "unfollowed", "back", "left") \
@@ -3311,13 +3421,15 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             info["texts"].append((k, marker))
             events.append((parsed_of[ops[fork].file], marker))
 
-        def quiet_way(n: int, joins: set[int]) -> int | None:
+        def quiet_way(n: int, joins: set[int], end: bool = False
+                      ) -> int | None:
             """The first of ``joins`` the way from op ``n`` reaches past
             ops that show nothing (labels, gotos, sounds and values set,
-            `jump`s to a label), else None."""
+            `jump`s to a label), else None; with ``end``, the `return` or
+            file's end it reaches so too."""
             steps = 0
             while 0 <= n < exit_ and steps < _LEAD_IN_MAX:
-                if n in joins:
+                if n in joins or end and ops[n].kind in ("return", "end"):
                     return n
                 op = ops[n]
                 if op.kind == "goto":
@@ -3487,8 +3599,6 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 # at a block's end (item 9o2h) goes on past that block, as
                 # past an `if` that shows nothing.
                 crossed[0] = info["into_caller"] \
-                    or block_end(info["join"])
-                crossed_before[0] = info["past_return"] \
                     or block_end(info["join"])
             region.append(fork)
             if not ctx:
@@ -3690,8 +3800,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 # A span item 9o4 adds makes decisions of the menus whose
                 # routes reach it, linear before, whose lines read in a row
                 # read on: only where each one's join shows an item, so
-                # none is a pure choice ending the story there (as read_on
-                # keeps item 9o2j's).
+                # none is a pure choice ending the story there.
                 return None
             return {"x": x, "e0": e0, "e1": e1, "owner": owner,
                     "got": got, "end": end, "routes": routes,
@@ -4560,214 +4669,6 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                                           for r in info["ends"][k]}
             fallbacks.clear()
 
-        # Each menu's first event (its `menu-lead`; read_on, quiet_close).
-        open_forks: dict[int, int] = {}
-
-        def read_on(laid: list[tuple[FileParse, Event]]) -> None:
-            """A menu or chain that items 9o2j and 9o2k made a decision,
-            linear before, whose join's path ended before an item of its
-            own while the walk lays out more of the story after it, stays
-            as it was (docs/plan.md Phase 60 item 9o2m): a pure choice
-            there would end the story where its lines, read in a row, let
-            the reader read on. One met past a `return` only item 9o2j
-            crosses keeps no line before it when it would have none
-            without that rule (``reads_on``, for the timeline: a chain, or
-            a menu with a visual still to show); one a choice of which
-            meets the others only through a `return` an enclosing menu's
-            join took past (item 9o2k), where before it rejoined content
-            read elsewhere, stays linear for that rejoin. Its join has no
-            item when the first event past its `menu-close` that the
-            timeline judges a waiting decision's join by ends that wait
-            (a route's or menu's boundary, the join's path ending with no
-            enclosing join to go on to) rather than showing an item or
-            opening a menu. So does a chain item 9p made a decision: one
-            named whole is read in a row, one straight after a decision's
-            join (``joinless``, for the timeline) gets no line and holds
-            that decision, as before; one a menu or chain kept linear will
-            hold all the same stays a decision (``held_on``; item 9p3)."""
-            open_forks.clear()
-            open_forks.update((info["open_at"], f) for f, info in menus.items()
-                              if info.get("open_at") is not None)
-            later = [False] * (len(laid) + 1)
-            for i in range(len(laid) - 1, -1, -1):
-                later[i] = later[i + 1] or laid[i][1].kind in _STORY_KINDS
-            # How many story events come before each event (held_on).
-            story_before = [0] * (len(laid) + 1)
-            for i, (_p, event) in enumerate(laid):
-                story_before[i + 1] = story_before[i] + (
-                    event.kind in _STORY_KINDS)
-            for fork, info in menus.items():
-                record = parsed_of[ops[fork].file].menus[ops[fork].menu]
-                chain = getattr(record, "condition", None)
-                if not (info.get("new_cross") or info["lifted"]
-                        or chain is not None) \
-                        or info.get("close_at") is None:
-                    continue
-                got = info["outcome"]
-                # A chain item 9p made a decision (any but one items 9o2j
-                # and 9o2k made, unless it goes on only where an enclosing
-                # menu does) reads on as before too.
-                linked = chain is not None and (
-                    bool(got.get("link"))
-                    or not (info.get("new_cross") or info["lifted"]))
-                at = joinless_at(laid, info["close_at"] + 1, linked=linked)
-                if at is None or not later[at] or got.get("linear") \
-                        or (got.get("link") and not linked) \
-                        or not got.get("join") \
-                        or "continue" not in (got.get("results") or ()) \
-                        or got.get("shared") or got.get("then") \
-                        or got.get("join_span") is not None:
-                    continue
-                if info["lifted"] and not (linked and got.get("link")):
-                    k, where = min(info["lifted"].items())
-                    got["linear"] = (
-                        f"choice {k + 1} ({record.choices[k]}) rejoins "
-                        f"content read at {where}, and the choices' join "
-                        "has no item of its own")
-                    # As judged linear (finish_menu): no choice text or
-                    # route line of its own.
-                    record.stat_choice = False
-                    for _k, marker in info["texts"]:
-                        marker.kind = "choice-text"
-                    if info["route_lead"] is not None:
-                        info["route_lead"].kind = "choice-text"
-                elif info["new_cross"] and not got.get("link"):
-                    got["reads_on"] = True
-                elif chain.named is not None:
-                    # A chain named whole (item 9p), not converted before:
-                    # its lines read in a row, as a pure choice there would
-                    # end the story where Ren'Py goes on.
-                    got["linear"] = ("its tests named whole, and its join "
-                                     "has no item of its own")
-                    for _k, marker in info["texts"]:
-                        marker.kind = "choice-text"
-                    if info["route_lead"] is not None:
-                        info["route_lead"].kind = "choice-text"
-                else:
-                    # It stays linear wherever it is met, unless it goes on
-                    # where an enclosing decision does (its link, or its
-                    # join's path ending at that decision's join: item
-                    # 9o2k), and holds a decision straight before it
-                    # (timeline; item 9p2: item 9p, only straight after a
-                    # join).
-                    got["joinless"] = True
-                    end = laid[at][1] if at < len(laid) else None
-                    if end is not None and end.kind == "path-end" \
-                            and (end.outcome or {}).get("link"):
-                        got["joins_outer"] = True
-                    elif held_on(info, at, story_before):
-                        got["held_on"] = True
-
-        def held_on(info: dict[str, Any], at: int,
-                    story_before: list[int]) -> bool:
-            """Whether a chain whose own join shows nothing before event
-            ``at`` (joinless_at) is held all the same, so that as a
-            decision it goes on at a later item rather than being a pure
-            choice (docs/plan.md Phase 60 item 9p3; the timeline learns
-            it only after the chain): a story event of the menu it is
-            nested in follows ``at`` inside that menu, and either the
-            chains its join passes, kept linear showing nothing, end in
-            one whose choices meet where an enclosing menu's do (its
-            link: the chain goes on there), or that menu stays linear
-            (its lines read in a row: the chain goes on at the next, as
-            a decision nested there does) and each chain passed walks
-            its join next (``awaits``), so the wait goes on to it. Not one
-            holding a decision whose own join shows nothing (one the
-            chain kept linear holds, which a decision there would leave a
-            pure choice)."""
-            ctx = info["ctx"]
-            if not ctx or any(
-                    not (menus[q]["outcome"].get("linear")
-                         or menus[q]["outcome"].get("link")
-                         or parsed_of[ops[q].file].menus[ops[q].menu]
-                         .parse_reason)
-                    and joinless_at(laid, menus[q]["close_at"] + 1,
-                                    linked=parsed_of[ops[q].file].menus[
-                                        ops[q].menu].condition is not None)
-                    is not None
-                    for x in range(info["open_at"] + 1, info["close_at"])
-                    if (q := open_forks.get(x)) is not None
-                    and menus[q].get("close_at") is not None):
-                return False
-            outer = menus[ctx[-1][0]]
-            close = outer.get("close_at")
-            if close is None or story_before[close] <= story_before[at]:
-                return False
-            passed: list[int] = []
-            x = info["close_at"] + 1
-            while x < at:
-                q = open_forks.get(x)
-                if q is not None and menus[q].get("close_at") is not None:
-                    passed.append(q)
-                    x = menus[q]["close_at"] + 1
-                else:
-                    x += 1
-            if passed and menus[passed[-1]]["outcome"].get("link"):
-                return True
-            record = parsed_of[ops[ctx[-1][0]].file].menus[
-                ops[ctx[-1][0]].menu]
-            return bool(outer["outcome"].get("linear")
-                        or record.parse_reason) \
-                and all(menus[q]["outcome"].get("awaits") for q in passed)
-
-        def joinless_at(laid: list[tuple[FileParse, Event]], i: int,
-                        linked: bool = False) -> int | None:
-            """Where the decision closed just before event ``i`` gets no
-            join item in the timeline (read_on), else None: an item, a
-            menu opening or a line before one, or a join's path going on
-            past a `return` or to an enclosing join, comes first; with
-            ``linked`` (a chain item 9p made a decision) the path past a
-            `return` is judged by what the caller lays out next, and one
-            going on to an enclosing join has none. A chain that stays
-            linear showing nothing (its arms only set variables) is passed
-            over, as the timeline passes it (item 9p)."""
-            at = i
-            while at < len(laid):
-                event = laid[at][1]
-                if event.kind in ("menu-lead", "menu-open"):
-                    past = quiet_close(laid, at)
-                    if past is not None:
-                        at = past
-                        continue
-                if event.kind in _STORY_KINDS or event.kind in (
-                        "interact", "route-lead", "menu-lead", "menu-open"):
-                    return None
-                if event.kind == "path-end" and linked \
-                        and event.name == "crossed":
-                    # Past a `return`: what the caller lays out next.
-                    at += 1
-                    continue
-                if event.kind == "path-end":
-                    return None if event.name == "crossed" or (
-                        not linked and (event.outcome or {}).get("link")) \
-                        else at
-                if event.kind in ("choice-open", "menu-close",
-                                  "shared-open"):
-                    return at
-                at += 1
-            return len(laid)
-
-        def quiet_close(laid: list[tuple[FileParse, Event]], at: int
-                        ) -> int | None:
-            """The event after the `menu-close` of the chain whose first
-            event (its `menu-lead`) is event ``at``, when the chain stays
-            linear and lays out no story event, else None."""
-            fork = open_forks.get(at)
-            if fork is None and at > 0 and laid[at - 1][1].kind == "path-end":
-                # Its first event is the `path-end` its `return` crossed.
-                fork = open_forks.get(at - 1)
-            if fork is None:
-                return None
-            info = menus[fork]
-            record = parsed_of[ops[fork].file].menus[ops[fork].menu]
-            close = info.get("close_at")
-            if getattr(record, "condition", None) is None or close is None \
-                    or not info["outcome"].get("linear") or any(
-                        laid[x][1].kind in _STORY_KINDS
-                        for x in range(at, close)):
-                return None
-            return close + 1
-
         def judge_region(menus_in: list[int], bad: dict[int, set[int]],
                          eff: dict[int, list[set[str]]]
                          ) -> dict[int, str | None]:
@@ -4941,6 +4842,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             info["outcome"].update({
                 "linear": linear, "results": results, "how": how,
                 "join": join_source,
+                "at_end": info["at_end"],
                 "link": None if link is None else
                 (parsed_of[ops[link].file], ops[link].menu),
                 "shared": shared,
@@ -4958,10 +4860,12 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             last = None if cond is None else cond.leftover()
             if linear is None and last is not None and (
                     results[last] != "continue" or (fork, last) in then_of
-                    or info["story"][last]):
-                # The case no arm tests ends the story, or reads lines of
-                # its own: a decision that follows keeps it as a route
-                # (docs/plan.md Phase 69 item 5c).
+                    or info["story"][last] or info["changes"][last]
+                    or info["at_end"]):
+                # The case no arm tests ends the story, reads lines of its
+                # own or changes the picture or the sound: a decision that
+                # follows keeps it as a route (docs/plan.md Phase 69 items
+                # 5c and 6).
                 info["outcome"]["leftover_stays"] = True
 
         def move_span(plan: dict[str, Any]) -> None:
@@ -5320,7 +5224,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                         # no content read elsewhere.
                         n = again
                     else:
-                        visited[n] = 1
+                        read(n)
                         if final and targetable[n]:
                             visit_at[n] = (len(events), len(ends_log),
                                            len(tasks), len(pops), ctx,
@@ -5335,6 +5239,9 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                                 for fork, k, _s in ctx:
                                     menus[fork]["story"][k] = True
                                     menus[fork]["story_n"][k] += 1
+                            elif op.event.kind in _CHANGES:
+                                for fork, k, _s in ctx:
+                                    menus[fork]["changes"][k] = True
                         n += 1
                     elif op.kind in ("jump", "call") and op.target is None:
                         # Computed: each candidate in turn, a call
@@ -5456,12 +5363,6 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                                 # took the call's continuation (item
                                 # 9o2k): the choices meet at that join.
                                 passed += [(m, ups[level]) for m in way]
-                                if not any(c is ups[level] for c in ready) \
-                                        or pending_below(ups[level]):
-                                    # Before item 9o2k the join stayed at
-                                    # ``way``'s first op, and its path read
-                                    # the rest (read_on).
-                                    took_via.update(way[1:])
                                 join = taken[0]
                                 level = next(k for k, c in enumerate(ups)
                                              if c is taken[1]) + 1
@@ -5477,12 +5378,12 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                                 if not visited[m] and ops[m].event is not None]
                         laid += [ops[m] for m in skipped]
                         for m, cont in passed:
-                            visited[m] = 1
+                            read(m)
                             via[m] = (join, ups[level - 1].task[4], cont)
                         for m in skipped:
                             # A path stopping at one meets the others at
                             # the join (path_end).
-                            visited[m] = 1
+                            read(m)
                             skip_to[m] = join
                         # A join past the call the menu is in (item 9l):
                         # walked as the caller's next task would be.
@@ -5526,12 +5427,18 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                                 "join_returns": has_join and level == 0
                                 and bare_return(join) is not None,
                                 "link": link,
+                                # Whether the story ends at its join with
+                                # nothing shown (Phase 69 item 6).
+                                "at_end": has_join and not (
+                                    rets if up is None else up.task[7])
+                                and quiet_way(join, set(), True) is not None,
                                 "endings": [set() for _ in range(count)],
                                 "where": [None] * count,
                                 "lead": [None] * count,
                                 "returned": [False] * count,
                                 "story": [False] * count, "texts": [],
                                 "story_n": [0] * count,
+                                "changes": [False] * count,
                                 "inner": [[] for _ in range(count)],
                                 "ends": [[] for _ in range(count)],
                                 "open_at": len(events), "depth": len(ctx),
@@ -5539,7 +5446,6 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                                 "r_open": len(ends_log),
                                 "past_return": level > found_at,
                                 "into_caller": level > 0,
-                                "lifted": {},
                                 "looped": {},
                                 "timers": {},
                                 "passed": laid,
@@ -5548,10 +5454,6 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                                 events.append((parsed_of[op.file],
                                                Event("path-end", "",
                                                      name="crossed")))
-                            # Met past a `return` only item 9o2j crosses.
-                            menus[n]["new_cross"] = (
-                                awaiting[0] is not None and crossed[0]
-                                and not crossed_before[0])
                             # Met on a decision's join's path before any
                             # item (resolve_region; item 9o4c).
                             menus[n]["after_join"] = awaiting[0] is not None
@@ -5648,19 +5550,18 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                         if rets and not rets[-1].done \
                                 and next_cont() is rets[-1]:
                             ended = ""
-                            crossed[0] = crossed_before[0] = True
+                            crossed[0] = True
                         break
                 if ended:
                     path_end(ended, n, stops, ctx, floor, returned, rets)
         if region:
             resolve_region()
-        if final:
-            read_on(events)
         if moves:
             lay_out_spans(events, moves)
         return out
 
-    back_jumps = _back_jumps(ops, labels, parsed_of, way_end, way_to_menu)
+    back_jumps = _back_jumps(ops, labels, parsed_of, way_end, way_to_menu,
+                             straight.held_by)
     # 1. Literal flow alone: which labels it reaches.
     first = bytearray(exit_)
     # Each op's next ops, as ``ipdom`` is made from (run's gets_to).
@@ -5822,7 +5723,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
     others: list[dict[str, Any]] = []
     # A decision waiting on its join's path, from one scene the game's
     # code calls to the next (run's ``wait``).
-    wait: tuple[list[Any], ...] = ([None], [False], [False])
+    wait: tuple[list[Any], ...] = ([None], [False])
     for name, source, is_given in after_story(
             lambda n: bool(visited[n]), given):
         if tells(name, visited) is not None:
@@ -5834,7 +5735,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
     # Each label's dialogue lines, up to the next label of its file.
     label_lines: dict[int, int] = {}
     current = None
-    for n, op in enumerate(ops):
+    for n, op in enumerate(written):
         if op.kind == "end":
             current = None
         elif op.kind == "label" and op.event is not None:
@@ -5849,7 +5750,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
     if include_unreached:
         for name, n in in_order:
             if n in label_lines and label_lines[n] and not visited[n]:
-                appended.append({"label": name, "source": ops[n].source,
+                appended.append({"label": name, "source": written[n].source,
                                  "lines": label_lines[n]})
                 extra.append(run([(n, frozenset(), -1)], cands, ipdom,
                                  visited, True))
@@ -5895,7 +5796,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
     # that the walk does not reach), and each unreached line's place.
     hub_spans: dict[int, list[tuple[int, bool]]] = {}
     unread: list[tuple[int, int]] = []
-    for n, op in enumerate(ops):
+    for n, op in enumerate(written):
         if op.kind == "end":
             current = None
             continue
@@ -5976,7 +5877,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
     # A menu in a label the walk reaches that it never lays out says why
     # (docs/plan.md Phase 60 item 9l), not "region not completed".
     forks: set[int] = set()
-    for n, op in enumerate(ops):
+    for n, op in enumerate(written):
         if op.kind == "fork" and op.menu is not None:
             menu = parsed_of[op.file].menus[op.menu]
             forks.add(id(menu))
@@ -6047,9 +5948,10 @@ def follow_labels(parses: list[tuple[str, FileParse]],
     tied_names = {ops[n].event.name for d in dynamic_ops
                   for n in [*own_of[d], *tied[d]]
                   if ops[n].event is not None and ops[n].event.name}
-    lines = _walk_lines(ops, labels, visited, cands, parsed_of, literals,
-                        [ops[d].statement for d in dynamic_ops], tied_names)
-    return Walk(events, record, summary, lines)
+    lines = _walk_lines(written, written_labels, visited, cands, parsed_of,
+                        literals, [ops[d].statement for d in dynamic_ops],
+                        tied_names)
+    return Walk(events, record, summary, lines, straight.chains)
 
 
 class Resets:

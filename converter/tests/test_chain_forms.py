@@ -280,8 +280,10 @@ NEXT = "Another choice follows."
 FOLLOWS = "Your earlier choice decides what follows."
 
 
-def test_a_chain_on_a_stat_choice_straight_after_it_follows_it(
+def test_a_chain_on_a_stat_choice_straight_after_it_is_read_in_it(
         tmp_path: Path) -> None:
+    """Each choice goes on through the arm its value takes (docs/plan.md
+    Phase 69 item 6; before, a decision after a line of the converter's)."""
     script = LEAD + (
         '    menu:\n'
         '        "Brave":\n'
@@ -294,15 +296,15 @@ def test_a_chain_on_a_stat_choice_straight_after_it_follows_it(
         '        "You hang back."\n'
         '    "The end."\n    return\n')
     out, manifest, _ledger, _err = extract(tmp_path, script)
-    assert texts(manifest) == ["Lead.", "Brave", "Shy", FOLLOWS,
-                               "You step up.", "You hang back.", "The end."]
-    stat, chain_d = manifest["branches"]
+    assert texts(manifest) == ["Lead.", "You step up.", "You hang back.",
+                               "The end."]
+    (stat,) = manifest["branches"]
     text_of = {i["id"]: i.get("text") for i in manifest["items"]}
-    assert text_of[stat["continueAt"]] == FOLLOWS
-    assert text_of[chain_d["after"]] == FOLLOWS
-    assert chain_d["follows"] == stat["id"]
-    assert {r["result"] for r in stat["routes"] + chain_d["routes"]} == {
-        "continue"}
+    assert text_of[stat["continueAt"]] == "The end."
+    assert [(r["label"], text_of[r["start"]], r["result"])
+            for r in stat["routes"]] == [
+        ("Brave", "You step up.", "continue"),
+        ("Shy", "You hang back.", "continue")]
     check_folder(tmp_path, out, manifest)
 
 
@@ -421,14 +423,13 @@ def test_a_named_chain_whose_arm_jumps_is_a_decision(
     check_folder(tmp_path, out, manifest)
 
 
-def test_a_chain_after_a_join_whose_own_join_shows_nothing_holds_it(
+def test_a_chain_after_a_join_whose_own_join_shows_nothing(
         tmp_path: Path) -> None:
-    """Guard: a chain straight after a stat choice's join, both in a
-    route that loops back to the menu: the chain's own join (the `jump`
-    back) shows no item while the story goes on, so as a decision it
-    would be a pure choice ending the story where Ren'Py goes on. It
-    stays linear, as before item 9p, and the stat choice goes on into
-    its lines."""
+    """A chain straight after a stat choice, both in a route that loops
+    back to the menu: each choice reads its arm, and as their join (the
+    `jump` back) shows no item, they go on past the end of the route
+    holding them, which goes back to the menu (docs/plan.md Phase 69 item
+    6; before, the arms were read in a row)."""
     script = ('default nice = False\n' + LEAD +
               '    label hub:\n'
               '    "Hub."\n'
@@ -455,7 +456,9 @@ def test_a_chain_after_a_join_whose_own_join_shows_nothing_holds_it(
     (stat,) = [d for d in manifest["branches"]
                if [r["label"] for r in d["routes"]] == ["Nice", "Rude"]]
     text_of = {i["id"]: i.get("text") for i in manifest["items"]}
-    assert text_of[stat["continueAt"]] == "Smile."
+    assert [text_of[r["start"]] for r in stat["routes"]] == [
+        "Smile.", "Frown."]
+    assert text_of[stat["continueAt"]] == "The end."
     assert ledger.get("conditions", []) == []
     check_folder(tmp_path, out, manifest)
 
@@ -670,15 +673,13 @@ def test_python_setting_a_literal_is_read_but_a_roll_is_not(
     check_folder(tmp_path, out, manifest)
 
 
-def test_a_chain_whose_join_shows_nothing_reads_on_wherever_it_is_met(
+def test_a_chain_whose_join_shows_nothing_goes_on_as_its_route_does(
         tmp_path: Path) -> None:
     """A chain in a called label whose `return` goes back to a hub's loop:
-    its own join has no item while the story goes on. It stays linear,
-    its arms read in a row, wherever it is met (item 9p2: item 9p did so
-    only straight after a join or a chain kept linear, so whether a chain
-    was a decision hung on how the chains walked before it were read;
-    here it was a pure choice whose routes ended the story inside the
-    hub's "Look" route, where Ren'Py goes back to the hub)."""
+    its own join has no item while the story goes on. Its routes go on
+    past the end of the "Look" route holding it, which goes back to the
+    hub, as Ren'Py does (docs/plan.md Phase 69 item 6; item 9p2 read its
+    arms in a row, before which they ended the story there)."""
     script = (
         'default met = False\n'
         'label start:\n'
@@ -709,15 +710,15 @@ def test_a_chain_whose_join_shows_nothing_reads_on_wherever_it_is_met(
     out, manifest, ledger, _err = extract(tmp_path, script)
     assert texts(manifest) == ["Lead.", "Hub.", "You look.", "Met.",
                                "Not met.", "You meet.", "Leave", "Done."]
-    (hub,) = [decision_shape(manifest, k)
-              for k in range(len(manifest["branches"]))]
+    chain_d, hub = [decision_shape(manifest, k)
+                    for k in range(len(manifest["branches"]))]
     assert [(r[0], r[2], r[3]) for r in hub["routes"]] == [
         ("Look", "Not met.", "return"), ("Meet", "You meet.", "return"),
         ("Leave", "Leave", "continue")]
-    at = f"game/script.rpy:{line_of(script, 'if met')}"
-    (note,) = [n for n in detection(ledger) if n["source"] == at]
-    assert "its own join has no item of its own while the story goes on" \
-        in note["reason"]
+    assert [(r[1], r[3]) for r in chain_d["routes"]] == [
+        ("Met.", "continue"), ("Not met.", "continue")]
+    assert chain_d["continueAt"] == "Done."
+    assert all(n["result"] == "detected" for n in detection(ledger))
     check_folder(tmp_path, out, manifest)
 
 
@@ -727,8 +728,10 @@ def test_a_named_chain_whose_arm_calls_and_returns_keeps_the_walk_going(
     a scene with a menu and returns. As item 9p kept it, its blocks were
     skipped: the other arm's line was never shown and the scene's menu,
     its join past the skipped chain with no item, ended the story where
-    Ren'Py goes back to the hub. Read as a chain (item 9p2), the scene's
-    menu goes on at the other arm's line."""
+    Ren'Py goes back to the hub. Read as a chain (item 9p2), whose own
+    join shows nothing (the `jump hub`), both go on past it, at the next
+    line laid out (docs/plan.md Phase 69 item 6; before, the chain was
+    read in a row, so the ride went on into the other arm's line)."""
     script = (
         'default obj = ""\n'
         'default act = ""\n'
@@ -775,9 +778,13 @@ def test_a_named_chain_whose_arm_calls_and_returns_keeps_the_walk_going(
     (floors,) = [d for d in manifest["branches"]
                  if [r["label"] for r in d["routes"]]
                  == ["Floor one", "Floor two"]]
-    assert {r["result"] for r in floors["routes"]} == {"continue"}
+    (lift,) = [d for d in manifest["branches"]
+               if [r["label"] for r in d["routes"]]
+               == ["obj is Lift and act is ride", "obj is Lift", "Otherwise"]]
     text_of = {i["id"]: i.get("text") for i in manifest["items"]}
-    assert text_of[floors["continueAt"]] == "A lift."
+    for decision in (floors, lift):
+        assert {r["result"] for r in decision["routes"]} == {"continue"}
+        assert text_of[decision["continueAt"]] == "Home."
     check_folder(tmp_path, out, manifest)
 
 
@@ -973,13 +980,12 @@ def test_a_chain_nested_in_a_linear_menus_route_stays_a_decision(
     check_folder(tmp_path, out, manifest)
 
 
-def test_guard_a_chain_in_a_decisions_route_whose_join_shows_nothing_reads_on(
+def test_a_chain_in_a_decisions_route_whose_join_shows_nothing_goes_back(
         tmp_path: Path) -> None:
-    """Guard: the same chain in a route of a hub menu that is a decision,
-    its join the jump back to the hub: no menu kept linear holds it, so as
-    a decision it would be a pure choice ending the story inside the
-    "Look" route, where Ren'Py goes back to the hub. It stays read in a
-    row (item 9p2)."""
+    """The same chain in a route of a hub menu that is a decision, its
+    join the jump back to the hub: it goes on past the end of the "Look"
+    route, which goes back to the hub (docs/plan.md Phase 69 item 6;
+    before, read in a row)."""
     script = ('default met = False\n'
               'label start:\n    "Lead."\n'
               '    label hub:\n    "Hub."\n'
@@ -993,20 +999,23 @@ def test_guard_a_chain_in_a_decisions_route_whose_join_shows_nothing_reads_on(
               '        "Leave":\n            jump done\n'
               'label done:\n    "Done."\n    return\n')
     out, manifest, ledger, _err = extract(tmp_path, script)
-    assert [d["id"][:5] for d in manifest["branches"]] == ["menu-"]
+    assert [d["id"][:5] for d in manifest["branches"]] == ["if-hu", "menu-"]
+    chain_d = decision_shape(manifest, 0)
+    assert [(r[1], r[3]) for r in chain_d["routes"]] == [
+        ("Met.", "continue"), ("Not met.", "continue")]
+    assert chain_d["continueAt"] == "Done."
     at = f"game/script.rpy:{line_of(script, 'if met')}"
     (note,) = [n for n in detection(ledger) if n["source"] == at]
-    assert "its own join has no item of its own while the story goes on" \
-        in note["reason"]
+    assert note["result"] == "detected"
     check_folder(tmp_path, out, manifest)
 
 
-def test_guard_a_chain_held_by_a_quiet_chain_that_meets_nowhere_reads_on(
+def test_a_chain_held_by_a_quiet_chain_goes_back_with_its_route(
         tmp_path: Path) -> None:
-    """Guard: the chain's join is a chain kept linear that shows nothing
-    but meets no enclosing decision's join (its choices meet at the jump
-    back to the hub, a decision): nothing gives the first chain an item
-    to go on at, so it stays read in a row (item 9p2)."""
+    """The chain's join is a chain kept linear that shows nothing, its
+    choices meeting at the jump back to the hub: the first chain goes on
+    past the end of the "Walk" route, which goes back to the hub
+    (docs/plan.md Phase 69 item 6; before, read in a row)."""
     script = ('default calm = False\ndefault money = 0\n'
               'default spent = 0\n'
               'label start:\n    "Lead."\n'
@@ -1023,23 +1032,23 @@ def test_guard_a_chain_held_by_a_quiet_chain_that_meets_nowhere_reads_on(
               '        "Leave":\n            jump done\n'
               'label done:\n    "Done."\n    return\n')
     out, manifest, ledger, _err = extract(tmp_path, script)
-    assert [d["id"][:5] for d in manifest["branches"]] == ["menu-"]
+    assert [d["id"][:5] for d in manifest["branches"]] == ["if-hu", "menu-"]
+    chain_d = decision_shape(manifest, 0)
+    assert [(r[1], r[3]) for r in chain_d["routes"]] == [
+        ("A quiet street.", "continue"), ("A busy street.", "continue")]
+    assert chain_d["continueAt"] == "Done."
     at = f"game/script.rpy:{line_of(script, 'if calm')}"
     (note,) = [n for n in detection(ledger) if n["source"] == at]
-    assert "its own join has no item of its own while the story goes on" \
-        in note["reason"]
+    assert note["result"] == "detected"
     check_folder(tmp_path, out, manifest)
 
 
-def test_a_chain_holding_a_decision_whose_join_shows_nothing_reads_on(
+def test_a_chain_holding_a_decision_whose_join_shows_nothing_goes_on(
         tmp_path: Path) -> None:
     """The nested shape above, with a menu inside the chain's first arm
-    whose join (the arm's `jump` back) shows nothing either: read in a
-    row, the chain holds that menu's decision, which goes on at the next
-    arm's line; as a decision the chain would leave it to whatever holds
-    the chain, a pure choice where a hub game's deeper nesting leaves
-    nothing to hold it. The chain stays read in a row (item 9p3: what
-    holds a decision inside it is not known when it opens)."""
+    whose join (the arm's `jump` back) shows nothing either: both go on at
+    the next of the linear menu's lines read in a row (docs/plan.md Phase
+    69 item 6; before, the chain was read in a row too)."""
     script = ('default met = False\n'
               # Set here, or the test would read its default alone
               # (docs/plan.md Phase 69 item 5).
@@ -1064,13 +1073,11 @@ def test_a_chain_holding_a_decision_whose_join_shows_nothing_reads_on(
               '    "After."\n    return\n'
               'label tail:\n    "Tail."\n    return\n')
     out, manifest, ledger, _err = extract(tmp_path, script)
-    (wave,) = [decision_shape(manifest, k)
-               for k in range(len(manifest["branches"]))]
+    wave, chain_d = [decision_shape(manifest, k)
+                     for k in range(len(manifest["branches"]))]
     assert [(r[1], r[3]) for r in wave["routes"]] == [
         ("You wave.", "continue"), ("You nod.", "continue")]
-    assert wave["continueAt"] == "Not met."
-    at = f"game/script.rpy:{line_of(script, 'if met')}"
-    (note,) = [n for n in detection(ledger) if n["source"] == at]
-    assert "its own join has no item of its own while the story goes on" \
-        in note["reason"]
+    assert [(r[1], r[3]) for r in chain_d["routes"]] == [
+        ("Met.", "continue"), ("Not met.", "continue")]
+    assert wave["continueAt"] == chain_d["continueAt"] == "You meet."
     check_folder(tmp_path, out, manifest)

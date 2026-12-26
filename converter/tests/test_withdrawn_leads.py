@@ -166,24 +166,31 @@ THREE = ('label drinks:\n'
          '    return\n')
 
 
-def test_a_chain_withdrawn_with_no_join_to_pass_on_to(tmp_path: Path
-                                                      ) -> None:
-    """The chain takes no route for Water and ends the story, so it has
-    no join to pass Water on to: it is withdrawn, its arms read in a row,
-    and its line goes. The menu it followed continued at that line: it
-    continues at the chain's first line."""
+# No shorter than the German of the converter's own lines, which validate
+# would warn of.
+JUG = "water from the tall blue jug on the shelf."
+
+
+def test_a_chain_with_no_join_to_pass_on_to_keeps_the_case(tmp_path: Path
+                                                           ) -> None:
+    """The chain has no arm for Water and ends the story, so it has no
+    join to pass Water on to: Water is a route of its own, which ends the
+    story too (docs/plan.md Phase 69 item 6; before, the chain was
+    withdrawn and its arms read in a row)."""
     script = ('default drink = ""\n' + LEAD + '    call drinks\n' + NO_ELSE
-              + '    return\n' + THREE)
+              + '    return\n' + THREE.replace("water.", JUG))
     out, manifest, ledger = extract(tmp_path, script)
-    assert FOLLOWS not in texts(manifest)
     assert texts(manifest) == ["Lead.", "You drink tea.",
-                               "You drink coffee.", "You drink water.",
-                               "Tea was nice.", "Coffee was strong."]
-    assert shape(manifest)[0]["continueAt"] == "Tea was nice."
-    assert len(manifest["branches"]) == 1
-    assert any("takes no route, and it has no join to pass on to" in r
-               for r in withdrawals(ledger))
-    assert lead_entries(out, manifest) == []
+                               "You drink coffee.", "You drink " + JUG,
+                               FOLLOWS, "Tea was nice.",
+                               "Coffee was strong.",
+                               "(If you chose: Water)"]
+    menu, chain = shape(manifest)
+    assert menu["continueAt"] == FOLLOWS
+    assert [r[0] for r in chain["routes"]] == [
+        "If you chose: Tea", "If you chose: Coffee", "If you chose: Water"]
+    assert {r[3] for r in chain["routes"]} == {"ending"}
+    assert withdrawals(ledger) == []
     check(tmp_path, out, manifest)
 
 

@@ -450,19 +450,25 @@ def test_a_chain_whose_followed_menu_is_withdrawn_cues_once(
     check_folder(tmp_path, out, manifest)
 
 
-def test_a_chain_withdrawn_with_no_join_to_pass_on_to_cues_once(
+def test_a_chain_with_no_join_to_pass_on_to_cues_once(
         tmp_path: Path) -> None:
     """The enclosing decision has no join item, so the chain, a pure
-    choice too, cannot pass the choice no arm takes: it is withdrawn,
-    its arms read in a row, and the sound plays once."""
+    choice too, cannot pass the choice no arm takes: that one is a route
+    of its own, which ends the story as Ren'Py does (docs/plan.md Phase 69
+    item 6; before, the chain was withdrawn, its arms read in a row), and
+    the sound plays once on each route."""
     sounds(tmp_path, "door")
     out, manifest, ledger = extract(tmp_path, LEAD + PICK + '    return\n')
-    assert [d["routes"] for d in shape(manifest)][1] == [
-        ("Visit", "You visit.", "Green again.", "ending"),
-        ("Stay", "You stay.", "You stay.", "ending")]
-    assert any("takes no route, and it has no join to pass on to" in r
-               for r in withdrawals(ledger))
-    assert audio_of(manifest) == {"Green again.": DOOR}
+    blue = "(If you chose: Blue)"
+    assert [d["routes"] for d in shape(manifest)][1:] == [
+        [("If you chose: Red", "Red again.", "Red again.", "ending"),
+         ("If you chose: Green", "Green again.", "Green again.", "ending"),
+         (blue[1:-1], blue, blue, "ending")],
+        [("Visit", "You visit.", blue, "ending"),
+         ("Stay", "You stay.", "You stay.", "ending")]]
+    assert withdrawals(ledger) == []
+    assert audio_of(manifest) == {
+        text: DOOR for text in ("Red again.", "Green again.", blue)}
     check_folder(tmp_path, out, manifest)
 
 

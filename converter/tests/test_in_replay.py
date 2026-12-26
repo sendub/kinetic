@@ -201,7 +201,7 @@ def test_in_replay_joined_with_another_test_leaves_that_test(
         tmp_path: Path, head: str) -> None:
     """`pick` alone decides: the chain on it, as written, follows the
     menu."""
-    script = PICK + f'    {head}\n' + SAID
+    script = PICK + f'    "Middle."\n    {head}\n' + SAID
     _out, manifest, ledger, _err = extract(tmp_path, script)
     assert decision_shape(manifest) == {
         "prompt": PROMPT, "follows": 0,

@@ -8870,7 +8870,9 @@ The orchestrator's choices, told to the user or within those decisions:
    route. A chain of ranges on a value the converter cannot read keeps its
    `else` for a value that is no whole number, and a name passed as a
    keyword (`f(x=5)` into `globals()`) counts as set by name (leads of item
-   5e). Tests: extract tests of each kind and of arms that jump into
+   5e). A test tied to a menu nested in one choice asks, or takes the
+   default's arm, for the other choices that set nothing (a lead of item
+   6). Tests: extract tests of each kind and of arms that jump into
    later chapters; the corpus count of `if chain not converted`.
 8. Scenes reached from several depths. A scene holding decisions, reached
    from routes of one decision at any depth, is laid out once as a shared
@@ -8886,12 +8888,18 @@ The orchestrator's choices, told to the user or within those decisions:
 8b. Routes that leave early or cross. A nested choice may go on to an
    enclosing decision's join while its siblings meet at their own; and a
    choice may jump into a scene that another reaches by falling through.
-   Both are laid out as spans of the outer decision. Tests: extract tests
+   Both are laid out as spans of the outer decision. A middle menu with no
+   join of its own no more ends the story where a nested choice goes on
+   further out, and a menu nested in a route that goes back to a hub goes
+   back too when nothing is laid out after it (leads of item 6). Tests: extract tests
    of each and of both together.
 8c. An ending inside a route. Where one route of a nested decision ends
    the story, only that route ends: the others go on to the join, whether
    the scenes are inline or behind labels. A menu whose route is marked
-   an ending though its paths go on is reported, not only noted. Tests:
+   an ending though its paths go on is reported, not only noted. The
+   picture and sound at a join are those of the routes that come to it,
+   not of one that ended; and a menu whose choices show nothing, one of
+   them a `return`, keeps that ending (leads of item 6). Tests:
    extract tests of the inline and the label form giving one layout.
 9. Called scenes at each call. A label called from several places shows
    its content at each: a short run of lines (a cry, a message) at every
@@ -8972,7 +8980,9 @@ The orchestrator's choices, told to the user or within those decisions:
    changes its language's picture only once that has decoded (leads of
    item 4d). `skippictures` part `space` holds on a loaded Mac: a black
    frame counts only where the picture had not been waited for as long as
-   the player allows. Tests: an extract or unit test of each, and a time
+   the player allows. `kinetic check` counts a picture that moves on at
+   once as shown when another follows it (a lead of item 6). Tests: an
+   extract or unit test of each, and a time
    test.
 17. Measured on whole games. With items 1 to 16 done, the orchestrator
    walks the corpus's scripts and records questions, forks read in a

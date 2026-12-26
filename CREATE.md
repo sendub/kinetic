@@ -287,8 +287,9 @@ a game can run them all and read what they print.
    the next line's fade out, a room held by a timed `pause` that moves
    on by itself, a flip-book of three clock pictures, and a line in
    parts. Its small hours, the last scenes, show where 1.22.0 makes no
-   stop Ren'Py never makes: the street shown before an `if` on the
-   choice just made moves on into the arm's first line; the yard shown
+   stop Ren'Py never makes: each choice reads on through its arm of the
+   `if` on the choice just made, its first line said over the street
+   shown before that `if` (since 1.24.0); the yard shown
    and at once shown again with a transform is one item; the street
    shown just before `scene bg-room with Dissolve(0.3)` is the
    dissolve's first frame, shown for no time; the room dissolved out,
@@ -749,11 +750,13 @@ Ren'Py runs the story in and what Ren'Py draws:
   arms is a decision too, each route labelled by its test (`met is set
   and love 2 or more`, `love is more than trust`), and a conditional
   menu choice with such a test says it (`Kiss (met is set and love 2 or
-  more)`). A chain straight after another decision gets the line
-  `Another choice follows.` (or `Your earlier choice decides what
-  follows.`) before it, as a menu there does, so chains back to back are
-  each a decision. A `label` inside an arm is read as Ren'Py flows
-  through it, and an arm that jumps, calls or returns as a menu
+  more)`). A chain straight after the menu whose choices set its value,
+  with no line between, is no decision: each choice reads on through its
+  own arm (`branchDetection` says `no decision of its own`). Any other
+  chain straight after another decision gets the line `Another choice
+  follows.` (or `Your earlier choice decides what follows.`) before it, as
+  a menu there does, so chains back to back are each a decision. A `label`
+  inside an arm is read as Ren'Py flows through it, and an arm that jumps, calls or returns as a menu
   choice's is. A part of a collection by literal keys (`flags["met"]`,
   said `flags['met'] is set`) is read when every change to the
   collection sets a literal there. A chain on its own label's parameter

@@ -310,21 +310,21 @@ def test_a_three_way_switch(tmp_path: Path) -> None:
 def test_versions_that_order_a_scene_differently(tmp_path: Path) -> None:
     manifest, ledger = synthetic(tmp_path, ORDERED)
     lines = texts(manifest)
-    # The mill once; the well before it for the south road, after it
-    # for the north, each copy a route of a decision following the road.
+    # The mill once; the well before it for the south road, in that road's
+    # own route, as nothing is said between (docs/plan.md Phase 69 item 6);
+    # after it for the north, a route of a decision following the road.
     assert lines.count("The mill wheel creaks.") == 1
     assert lines.count("The well is deep and cold.") == 2
-    before = branch(manifest, "hub-village-25-v1")
+    road = branch(manifest, "menu-start-17")
     after = branch(manifest, "hub-village-25-v2")
-    assert labels(before) == ["If you chose: The south road",
-                              "If you chose: The north road"]
-    assert route_texts(manifest, before["routes"][0]) == [
-        "The well is deep and cold."]
+    assert [route_texts(manifest, r) for r in road["routes"]] == [
+        ["The north road"], ["The well is deep and cold."]]
+    assert len(manifest["branches"]) == 2
     assert labels(after) == ["If you chose: The north road",
                              "If you chose: The south road"]
     assert route_texts(manifest, after["routes"][0]) == [
         "The well is deep and cold."]
-    assert before["follows"] == after["follows"] == "menu-start-17"
+    assert after["follows"] == road["id"]
     assert lines[-1] == "On to the next village."
     assert ledger["coverage"]["placed"] == 4
     assert ledger["coverage"]["unreached"] == 0
@@ -333,13 +333,14 @@ def test_versions_that_order_a_scene_differently(tmp_path: Path) -> None:
 def test_a_world_entered_with_a_reader_picked_value(tmp_path: Path) -> None:
     manifest, ledger = synthetic(tmp_path, DISPATCHER_PICKED)
     # The way into each day jumps to the holiday the reader picked: the
-    # dispatcher is played once per holiday, each its own route.
+    # dispatcher is played once per holiday, each in that holiday's route,
+    # straight after the menu (docs/plan.md Phase 69 item 6).
     record = hub(ledger)
     assert record["dispatcher"] is True and record["layout"] == "days"
     assert record["versions"]["values"] == [
         {"route": "sea"}, {"route": "hills"}]
-    holiday = branch(manifest, "hub-next_day-14-v1")
-    assert holiday["follows"] == "menu-start-7"
+    (holiday,) = manifest["branches"]
+    assert holiday["id"] == "menu-start-7"
     assert [route_texts(manifest, r) for r in holiday["routes"]] == [
         ["Sand in everything.", "A storm over the water."],
         ["Sheep on every path.", "Fog on the top."]]

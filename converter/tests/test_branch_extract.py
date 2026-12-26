@@ -47,7 +47,7 @@ def test_golden_manifest_carries_the_decision(tmp_path: Path) -> None:
     assert mask_tracks(manifest, encoded) == mask_tracks(
         json.loads(GOLDEN.read_text("utf-8")), encoded)
     branches = manifest["branches"]
-    assert len(branches) == 29
+    assert len(branches) == 28
     decision = branches[0]
     ids = [i["id"] for i in manifest["items"]]
     assert decision["id"] == "menu-start-47"
@@ -231,7 +231,7 @@ def test_ledger_notes_every_menu(tmp_path: Path) -> None:
     notes = ledger["branchDetection"]
     detected = [n for n in notes if n["result"] == "detected"]
     skipped = [n for n in notes if n["result"] == "skipped"]
-    assert len(detected) == 29
+    assert len(detected) == 28
     assert [n["source"] for n in detected] == [
         "game/script.rpy:47", "game/script.rpy:63", "game/script.rpy:98",
         "game/script.rpy:113", "game/script.rpy:118", "game/script.rpy:160",
@@ -242,7 +242,7 @@ def test_ledger_notes_every_menu(tmp_path: Path) -> None:
         "game/script.rpy:424", "game/script.rpy:414", "game/script.rpy:493",
         "game/script.rpy:531", "game/script.rpy:555", "game/script.rpy:563",
         "game/script.rpy:565", "game/script.rpy:573", "game/script.rpy:768",
-        "game/script.rpy:776", "game/script.rpy:792"]
+        "game/script.rpy:792"]
     # The `if` chains that end the follow-first menus' storylines go
     # (Phase 61 item 10).
     assert [(n["source"], n["reason"].split(", a 'which")[0])
@@ -262,7 +262,12 @@ def test_ledger_notes_every_menu(tmp_path: Path) -> None:
         ("game/script.rpy:542",
          "ends a storyline of the menu at game/script.rpy:531"),
         ("game/script.rpy:549",
-         "ends a storyline of the menu at game/script.rpy:531")]
+         "ends a storyline of the menu at game/script.rpy:531"),
+        # The chain straight after a menu (Phase 69 item 6).
+        ("game/script.rpy:776",
+         "no decision of its own: nothing is said between it and the menu "
+         "at game/script.rpy:768, each of whose choices goes on through the "
+         "arm its value takes")]
     assert detected[0]["note"] == (
         "decision menu-start-47: 2 routes: 'Warm the room again' continue "
         "(reaches the join at game/script.rpy:59); 'Walk the garden path' "
@@ -360,7 +365,7 @@ def test_cli_summary_counts_branches(tmp_path: Path, capsys) -> None:
     cli_main([str(FIXTURE), str(tmp_path / "out"),
               "--statement-hook", DEMO_HOOK])
     out = capsys.readouterr().out
-    assert "branches: 29 detected, 8 menus skipped (ends a storyline" in out
+    assert "branches: 28 detected, 9 menus skipped (ends a storyline" in out
 
 
 def test_detected_output_validates(tmp_path: Path) -> None:

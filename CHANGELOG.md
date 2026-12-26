@@ -166,6 +166,19 @@ something more of an author.
   `while` block calls again.
   docs/extracting.md, "Conditions". **Upgrading:** convert the game again,
   with `--previous` to keep its ids.
+- **A choice reads straight on into what it decides.** Where a menu sets
+  a value and the script tests it at once, with only pictures or sounds
+  between, each choice now goes on through its own lines. Before, a line
+  or a picture on its own stood between the choice and a second
+  decision, or every answer's lines were read in a row. Several such
+  tests in a row read on the same way, an answer that ends the story or
+  jumps elsewhere does so in its own route, and lines two choices share
+  are laid out once. And no test is read with all its answers in a row
+  any more because nothing is shown where they meet: its routes go on
+  where the story does. A picture taken off, or a tune started, only for
+  the readers no answer covers is no longer lost. docs/extracting.md, "A
+  test straight after its menu". **Upgrading:** convert the game again,
+  with `--previous` to keep its ids.
 - **The hook engine adapter is told the game's functions.** The hints
   file's `"adapter": "hooks"` now needs `"hooks": {"register": NAME,
   "autorun": NAME}`, the game's function that registers a scene on an

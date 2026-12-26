@@ -279,13 +279,7 @@ game whose story order differs from its file order read out of order.
   of the enclosing menu stopping at that `return`, which the nested
   menu's join passed, meets the others there too, so the enclosing menu
   is a decision where before it stayed linear, that choice rejoining
-  content read elsewhere; but when its own join has no item of its own
-  while the walk lays out more of the story after it (the join's path
-  stops at content read before, the `jump` back to a hub label a
-  free-roam loop calls the scene from), it stays linear for that
-  rejoin, as before, its lines read in a row and a decision nested in it
-  going on as they do, below (item 9o2m: a pure choice, its routes
-  ending the story where the lines in a row read on). Any decision
+  content read elsewhere. Any decision
   whose join's path reaches an enclosing menu's join before an item of
   its own (past a `call` of a label that shows nothing and a `return`
   that goes on there, or by a `jump` there, in a called label or not)
@@ -325,19 +319,14 @@ game whose story order differs from its file order read out of order.
   the walk does not convert whose blocks show nothing, and an `if`
   chain straight after the menu that stays linear for a reason of its
   own (it shows nothing, say: the `continueAt` is then its first line).
-  An `if` chain straight after the menu that becomes a decision gets a
-  line before it, the converter's words, which is the menu's
+  An `if` chain straight after the menu whose choices decide it is no
+  decision of its own: each choice goes on through its arm ("Conditions",
+  "A test straight after its menu"). Any other that becomes a decision
+  gets a line before it, the converter's words, which is the menu's
   `continueAt`, as past a `return` (below; item 9p: before, it stayed
   linear, "follows the menu with no line between", its arms read in a
-  row, so chains back to back were decision and linear by turns),
-  unless its own join has no item of its own while the walk lays out
-  more of the story after it (or goes on only where an enclosing menu
-  does), or an arm of it leaves it by a `jump`, `call` or `return`
-  (which would read first, inside its routes, what later joins reach):
-  then it stays linear, with no line, and holds the menu as before, so
-  neither ends the story where Ren'Py goes on. A chain straight after a
-  chain kept linear so, whose own join has no item of its own, stays
-  linear too, as it would have straight after a decision. A
+  row; until docs/plan.md Phase 69 item 6 one with an arm that leaves it
+  by a `jump`, `call` or `return` still did). A
   menu or `if` chain the join's path meets past such a
   `return` or `if` before any item stays a decision itself and gets a
   line before it, which is the decision's `continueAt` (below; Phase 60
@@ -349,15 +338,7 @@ game whose story order differs from its file order read out of order.
   then `if _return == 1:`, `talk` a menu whose choices `return 1` and
   `return 2`, gives the chain that line and makes it a decision the
   called menu continues at; before, the chain stayed linear, as one
-  straight after the menu, its arms read in a row; it still does, with
-  no line, holding the called menu, which goes on into its arms, when
-  its own join has no item of its own while the walk lays out more of
-  the story after it, as when the chain is the last candidate of a
-  `call expression` whose `return` goes back to a hub label already
-  read: item 9o2m, where before a pure choice's routes ended the story
-  there; a menu there keeps its line unless a visual still waits to
-  show, and a chain at the story's end, or past a join item 9o2f
-  follows, stays a decision), and one past a join
+  straight after the menu, its arms read in a row), and one past a join
   at a block's end, reached past that block as past an `if` that shows
   nothing (item 9o2h: read as straight after the join, a chain there
   stayed linear until item 9p, where before it was a decision of its
@@ -429,8 +410,9 @@ game whose story order differs from its file order read out of order.
   line is its `continueAt`, so its routes go on into the decision as
   Ren'Py's do; else (its join has no item of its own, say the join's
   path ended before one and the walk went on elsewhere, to a computed
-  jump's next candidate) it stays a pure choice, the line after its
-  last route. A menu or chain that stays linear gets no line (past a
+  jump's next candidate) it goes on at the line too (docs/plan.md Phase
+  69 item 6: before, a pure choice, the line after its last route). A
+  menu or chain that stays linear gets no line (past a
   `return` it holds the decision waiting there, above), and one
   opening a route with nothing of its own yet hangs off the route's
   choice text, as above. When the CLI withdraws the decision after the
@@ -2452,6 +2434,63 @@ taking the route and its line out of the manifest; one it does reach is
 where the game ends. A project with no `label start` has none listed, as
 no walk shows where its story ends.
 
+A decision that follows an earlier one makes a route of that case too
+when only its readers see something there: a line past the chain, the
+story's end, or a picture taken off, a movie stopped, a tune or a sound
+started or stopped (a `hide moon` the arms jump past; docs/plan.md Phase
+69 items 5c and 6). Where that is all it holds, its line is `(If you
+chose: Rose)`, which shows or plays the change. Any other such case passes
+the decision.
+
+**A test straight after its menu** (docs/plan.md Phase 69 item 6;
+`kinetic_extract/straight_after.py`). A menu whose choices set a variable
+and an `if` chain on it with nothing said between are one choice, written
+in two places. Such a chain is no decision and gets no line of its own:
+each choice goes on through the arm its value takes, as if that arm were
+written at the end of the choice.
+
+```renpy
+menu:
+    "Mint":
+        $ tea = "mint"
+    "Rose":
+        $ tea = "rose"
+scene kitchen
+if tea == "mint":
+    "The steam smells fresh."
+else:
+    "The steam smells of summer."
+```
+
+is a decision of two routes, `Mint` with the kitchen and the first line,
+`Rose` with the kitchen and the second.
+
+- What stands between may be pictures, sounds, settings, labels and
+  jumps; each route shows them once, in order. A line or a video between
+  keeps the chain a decision that follows the menu.
+- A choice that sets the value in a menu nested in it takes its arm by
+  the nested pick. So does an answer to a chain the reader is asked at,
+  and a choice made on a screen.
+- Choices that take one arm share it, laid out once as a shared scene
+  ("Shared tails"), from the first picture between on. An arm that shows
+  nothing is no scene: each choice goes on past it by itself.
+- An arm that ends the story ends its route, and one that jumps goes where
+  it jumps. A choice no arm takes goes on to where the ways meet.
+- A chain straight after one read so is read the same way, on to the first
+  line all the choices read. One that would part choices sharing a scene
+  stays a decision, as a shared scene is one.
+- Only a chain whose every way comes from choices that settle its arm is
+  read so. It stays a decision that follows when some way comes past the
+  menu, when the tie could not be checked (`notChecked`), when the menu is
+  in a called label and the chain after the `call` (or the chain opens a
+  called label), or when reading it so would keep a menu before it from
+  being a decision.
+
+`branchDetection` lists the chain as `skipped`: `no decision of its own:
+nothing is said between it and the menu at game/script.rpy:12, each of
+whose choices goes on through the arm its value takes`. `--previous`
+keeps the ids of the arms' lines, though their decision is gone.
+
 A chain whose tests are not all on one variable as above is named whole
 (item 9p): each test is said in words and the chain is a words decision
 the reader picks, every arm written a route (none dropped as never
@@ -2518,38 +2557,24 @@ choice whose test is of these forms is labelled the same way (`Kiss
 `--condition-names` words each name a label says: a variable, or an
 attribute or expression as written (`p.love`). An arm that leaves the
 chain by a `jump`, `call` or `return` is read as a menu choice's is
-(item 9p2; item 9p kept such a chain unconverted). Such a chain whose
-join has no item of its own while the walk lays out more of the story
-after it is read in a row instead (`linear` in `branchDetection`, `its
-tests named whole, and its join has no item of its own`): a pure choice
-there would end the story where Ren'Py goes on, as item 9o2m keeps a
-chain past a crossed `return` linear (a chain there that stays linear
-and shows nothing, its arms only setting variables, is passed over in
-judging that). Any other chain whose own join has no item of its own
-while the story goes on stays linear too, wherever it is met, unless
-it meets where an enclosing decision's choices do, or its join's path
-reaches that decision's join, and goes on there (`its own join has no item of its own while the story goes on`; item
-9p2; the join's path reaching it past statements that show nothing,
-a value set and a `jump` to its label, read first by another of that
-decision's arms, counts too: docs/plan.md Phase 68 item 14d, for a
-chain at the end of an arm of a chain one of whose arms jumps on to
-the next place): item 9p kept it so only back to back after a chain
-kept linear,
-so whether a chain was a decision hung on how the chains the walk read
-before it were converted, and a chain elsewhere was a pure choice
-whose routes ended the story (a chain in a hub's called handler whose
-`return` goes back to the hub, say). It stays a decision where what
-holds it is known when it opens, as long as the menu or chain it is
-nested in lays out more lines after where its join's path ends (item
-9p3; item 9p2 read these in a row too): its join is a chain kept
-linear that shows nothing (its arms only set values) whose choices
-meet where an enclosing menu's do, and it goes on there; or the menu
-or chain it is nested in stays linear, and it goes on at the next of
-that one's lines read in a row, as a decision nested there does (its
-ledger note says which holds it and where it continues). Not one with
-a decision inside it whose own join shows nothing: read in a row, the
-chain holds that decision, which as a decision it would leave a pure
-choice.
+(item 9p2; item 9p kept such a chain unconverted). (It and any
+chain whose own join shows nothing were read in a row until docs/plan.md
+Phase 69 item 6; they go on as the next paragraph says.)
+
+A decision whose own join shows nothing before the walk goes on
+elsewhere (a menu's too) goes on where the story does (docs/plan.md
+Phase 69 item 6). Nested in a route of a decision, it goes on past the
+end of that route: at that decision's `continueAt`, or, where it has
+none, at the first item past the route, which ends the route by its own
+`result` (docs/content-format.md, "Branches": a route that goes back to a
+hub goes back to it). Nested in a menu or chain kept linear, it goes on at
+the next of that one's lines read in a row, and on the main line at the
+next item laid out. Where the story ends at the join with nothing shown,
+it is a pure choice, its routes `"ending"`, and the case a missing `else`
+leaves over is a route that ends it too. Before, such a chain was read in
+a row (`its own join has no item of its own while the story goes on`, or
+`its tests named whole, and its join has no item of its own`), and such a
+menu was a pure choice, which ended the story there.
 
 A `label` inside an arm is label flow, as Ren'Py falls through it (item
 9p; before, the chain was not converted): a jump to it from elsewhere
@@ -3718,16 +3743,21 @@ The versions' plays are merged into one order:
   them goes into each route when every version has one, else after the
   decision when nothing in it reads what the line sets, else the
   decision ends before it.
+  One straight after the menu that set the value, nothing said between,
+  is no decision: each choice reads on through its version's part (since
+  1.24.0; "Conditions", "A test straight after its menu").
 - **A scene the versions play in different orders** comes out in each
   version's place: the mill once, the well before it on the south road
-  and after it on the north, each copy a route of its own decision.
+  and after it on the north, each copy a route of its own decision (or
+  in its choice's own route, straight after the menu).
 
 A version that meets a new value it does not know asks again, up to
 four times. A world whose values the story cannot bring, or whose
 versions differ where the condition cannot be worded, is kept with that
 reason. The `hubs` record of a world played so has a `versions` record:
 the names, the values of each version in play order, and the number of
-decisions the merge made; its `simulation` record is the first
+decisions the merge made (one read in its menu's choices counted); its
+`simulation` record is the first
 version's run:
 
 ```json

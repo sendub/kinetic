@@ -1219,6 +1219,10 @@ class ChainCondition:
     # Whether it follows the answer to an earlier chain of the same value,
     # which decides it (docs/plan.md Phase 69 item 5e).
     answered: bool = False
+    # Whether it is kept a decision though nothing is said between it and
+    # the menu it follows (kinetic_extract.flow.settle_straight; docs/
+    # plan.md Phase 69 item 6).
+    apart: bool = False
     # The languages (base and language files) whose words for this
     # decision fell back to English for a phrase.
     english_for: set[str] = field(default_factory=set)
@@ -1236,9 +1240,6 @@ class ChainCondition:
     # test negated ("met is not set or love under 3").
     named_else: Any = None
     reads: list[str] = field(default_factory=list)
-    # Whether an arm leaves the chain by a `jump`, `call` or `return`
-    # (the parser sets it; item 9p).
-    leaves: bool = False
     # Each arm's test as Python, None for an `else`.
     texts: list[str | None] = field(default_factory=list)
     # Why the case a chain with no `else` leaves over may come (prepare;

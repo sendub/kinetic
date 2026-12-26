@@ -342,7 +342,8 @@ def test_guard_a_block_of_an_unconverted_if_laid_out_after(tmp_path: Path
     join, but the walk lays out what follows the `if` it does not
     convert (a line the "x" route reads after the `if`) in the same
     route next. Going on at the enclosing `continueAt` would leave that
-    line never shown, so the nested decision stays as before."""
+    line never shown, so the nested decision goes on at it (docs/plan.md
+    Phase 69 item 6; before, its routes ended the story)."""
     out, manifest, _ledger = extract(tmp_path, (
         'default x = 1\n' + LEAD
         + '    $ x = renpy.random.randint(1, 3)\n'
@@ -362,8 +363,8 @@ def test_guard_a_block_of_an_unconverted_if_laid_out_after(tmp_path: Path
                                "You drink coffee.", "You wait.", "After."]
     assert shape(manifest) == [
         {"after": not_two,
-         "routes": [(r[0], r[1], r[2], "ending") for r in DRINKS],
-         "continuing": None, "continueAt": None},
+         "routes": DRINKS, "continuing": "Coffee",
+         "continueAt": "You wait."},
         {"after": "Lead.",
          "routes": [("x exactly 2", two, two, "continue"),
                     ("x under 2 or x 3 or more", not_two, "You wait.",

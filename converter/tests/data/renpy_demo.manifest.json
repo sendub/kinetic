@@ -1534,31 +1534,28 @@
       "text": "I cross to the window in the dark."
     },
     {
-      "id": "line-165",
-      "type": "text",
-      "speaker": "Dmitri",
-      "text": "I go down to the door."
-    },
-    {
-      "id": "street-166",
+      "id": "street-165",
       "type": "image",
       "file": "media/29/29c597517ee85db0499f066dd8cca0f6b2adafb40befe7117abd4a50e781b2c2.jxl",
-      "moveOn": 0.0
-    },
-    {
-      "id": "line-167",
-      "type": "text",
       "speaker": "Ana",
       "text": "Only the wind, pressing at the glass."
     },
     {
-      "id": "line-168",
-      "type": "text",
+      "id": "bg-room-166",
+      "type": "image",
+      "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
+      "speaker": "Dmitri",
+      "text": "I go down to the door."
+    },
+    {
+      "id": "street-167",
+      "type": "image",
+      "file": "media/29/29c597517ee85db0499f066dd8cca0f6b2adafb40befe7117abd4a50e781b2c2.jxl",
       "speaker": "Dmitri",
       "text": "Locked tight. Nobody on the step."
     },
     {
-      "id": "yard-169",
+      "id": "yard-168",
       "type": "image",
       "file": "media/88/88a7d6a9c76e3c0276e774ee1ac8bccbb12d9eafd428c390fbafa52a3f0d959f.jxl",
       "speaker": "Гостья",
@@ -1581,13 +1578,13 @@
       }
     },
     {
-      "id": "street-170",
+      "id": "street-169",
       "type": "image",
       "file": "media/29/29c597517ee85db0499f066dd8cca0f6b2adafb40befe7117abd4a50e781b2c2.jxl",
       "moveOn": 0.0
     },
     {
-      "id": "bg-room-171",
+      "id": "bg-room-170",
       "type": "image",
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "speaker": "Ana",
@@ -1598,7 +1595,7 @@
       }
     },
     {
-      "id": "yard-172",
+      "id": "yard-171",
       "type": "image",
       "file": "media/88/88a7d6a9c76e3c0276e774ee1ac8bccbb12d9eafd428c390fbafa52a3f0d959f.jxl",
       "speaker": "Гостья",
@@ -1611,14 +1608,14 @@
       }
     },
     {
-      "id": "bg-room-173",
+      "id": "bg-room-172",
       "type": "image",
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "speaker": "Ana",
       "text": "Awake again. The note, or the yard?"
     },
     {
-      "id": "bg-room-174",
+      "id": "bg-room-173",
       "type": "image",
       "file": "media/4e/4e31ed53f4e9c99c989189f6b0bcda70e59e3f22b3b16151cc53db95142f882e.jxl",
       "layers": [
@@ -1633,21 +1630,21 @@
       "text": "Back at nine, it still says."
     },
     {
-      "id": "yard-175",
+      "id": "yard-174",
       "type": "image",
       "file": "media/88/88a7d6a9c76e3c0276e774ee1ac8bccbb12d9eafd428c390fbafa52a3f0d959f.jxl",
       "speaker": "Гостья",
       "text": "Still dark out there."
     },
     {
-      "id": "street-176",
+      "id": "street-175",
       "type": "image",
       "file": "media/29/29c597517ee85db0499f066dd8cca0f6b2adafb40befe7117abd4a50e781b2c2.jxl",
       "speaker": "Dmitri",
       "text": "Grey light comes up along the street."
     },
     {
-      "id": "yard-177",
+      "id": "yard-176",
       "type": "image",
       "file": "media/88/88a7d6a9c76e3c0276e774ee1ac8bccbb12d9eafd428c390fbafa52a3f0d959f.jxl",
       "speaker": "Гостья",
@@ -2375,72 +2372,42 @@
           "id": "Check-the-window-1",
           "label": "Check the window",
           "start": "line-164",
-          "end": "line-164",
+          "end": "street-165",
           "result": "continue"
         },
         {
           "id": "Check-the-door-2",
           "label": "Check the door",
-          "start": "line-165",
-          "end": "line-165",
+          "start": "bg-room-166",
+          "end": "street-167",
           "result": "continue"
         }
       ],
       "continuingRoute": "Check-the-door-2",
-      "continueAt": "street-166"
-    },
-    {
-      "id": "if-small_hours-776",
-      "after": "street-166",
-      "prompt": "Which fits your story so far?",
-      "routes": [
-        {
-          "id": "If-you-chose-Check-the-window-1",
-          "label": "If you chose: Check the window",
-          "start": "line-167",
-          "end": "line-167",
-          "result": "continue",
-          "when": [
-            "Check-the-window-1"
-          ]
-        },
-        {
-          "id": "If-you-chose-Check-the-door-2",
-          "label": "If you chose: Check the door",
-          "start": "line-168",
-          "end": "line-168",
-          "result": "continue",
-          "when": [
-            "Check-the-door-2"
-          ]
-        }
-      ],
-      "continuingRoute": "If-you-chose-Check-the-door-2",
-      "continueAt": "yard-169",
-      "follows": "menu-small_hours-768"
+      "continueAt": "yard-168"
     },
     {
       "id": "menu-small_hours-792",
-      "after": "bg-room-173",
+      "after": "bg-room-172",
       "prompt": "What happens next?",
       "routes": [
         {
           "id": "Read-the-note-again-1",
           "label": "Read the note again",
-          "start": "bg-room-174",
-          "end": "bg-room-174",
+          "start": "bg-room-173",
+          "end": "bg-room-173",
           "result": "continue"
         },
         {
           "id": "Look-out-at-the-yard-2",
           "label": "Look out at the yard",
-          "start": "yard-175",
-          "end": "yard-175",
+          "start": "yard-174",
+          "end": "yard-174",
           "result": "continue"
         }
       ],
       "continuingRoute": "Look-out-at-the-yard-2",
-      "continueAt": "street-176"
+      "continueAt": "street-175"
     }
   ]
 }

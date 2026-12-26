@@ -4444,8 +4444,6 @@ def _handle_chain(raw_lines: list[str], i: int, relname: str, lineno: int,
                 read = (f"the head of a loop: label {head} is jumped back "
                         "to after it, so Ren'Py reads the test again each "
                         "time round")
-        if not isinstance(read, str):
-            read.leaves = leaves
         if not isinstance(read, str) and read.named is not None \
                 and not any(says):
             read = ("a test named whole whose arms show no line: no "

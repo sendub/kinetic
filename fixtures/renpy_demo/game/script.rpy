@@ -740,9 +740,9 @@ label late_night:
 # The small hours (Phase 67). Everything below sits after the late
 # night's scenes, so the ids and line numbers above stay as they were.
 # Each shape is one where Ren'Py never stops on a screen with no line:
-# - The street shown before an `if` on the choice just made, with no
-#   choice screen of its own: the arm's first line is said over the
-#   street, which moves on at once (the `follows` decision's `after`).
+# - The street shown before an `if` on the choice just made: each
+#   choice reads on through its arm (Phase 69), whose first line is
+#   said over the street.
 # - The yard shown, then shown again at once with a transform before
 #   its line: one item, the yard as it ends up.
 # - The street shown just before a `scene` with a `with` clause: Ren'Py

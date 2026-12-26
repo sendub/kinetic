@@ -15440,7 +15440,47 @@ truthful: an unchecked box means nothing was accepted.
       passed as a keyword is not seen as set by name (item 7); a later
       test asks where the test it would follow is laid out after it, 883
       of them (item 8); one label argument misread (item 9).
-- [ ] A test straight after its menu (item 6).
+- [x] A test straight after its menu (item 6). A chain with only pictures,
+      sounds and settings between it and the menu that decides it is laid
+      out at the end of each choice (`straight_after.py`), a row of them
+      one after another; an arm two choices share is one shared scene. A
+      chain or menu whose join shows nothing is a decision that goes on
+      where the story does, so the rules that kept it read in a row are
+      gone. A missing `else` whose readers only see a picture taken off or
+      hear a sound change is a route again.
+      Counts over the 74 games, item 5e's build and now: `no item of its
+      own` 863 and 0, forks read in a row 23,439 and 21,417 (more in no
+      game), chains read in their menu 197 in 26 games, decisions 31,168
+      and 33,002, questions 17,909 and 19,712, items 1,252,550 and
+      1,254,124. The questions rise because a fork read in a row, every
+      answer's lines shown to everyone, is now asked about or followed.
+      Ten games ran over half as long again in the full pass on a loaded
+      Mac; five timed alone take 1 to 30% more processor time, the other
+      five were not timed alone (item 17 times them).
+      Decisions taken: a chain straight after a join is a decision also
+      where an arm leaves it; a tie not checked against every way is not
+      read in its menu; a video between counts as something said; a chain
+      after the call of the label holding the menu stays a decision; an
+      arm that shows nothing is copied for each choice, not shared; a
+      menu that would cease to be a decision is left as it was.
+      Tests: 21 new in `test_straight_after.py`, all fail on the old
+      source; expectations changed in 12 files and the demo's golden,
+      which goes from 29 to 28 decisions. Subagent: random invented
+      stories against an interpreter of its own, stories misread before
+      and now: about half and 40 of 400 with no jumps, 85 and 10 of 120
+      with a hub, 103 of 400 now with jumps between labels; those traced
+      come down to the leads below, not every one was traced. 24 readings
+      in the player as the interpreter's. `run_pytest.py --half rest`
+      4,262 passed; the converter's browser files 1,371 passed and four
+      failed on a test's own faults, mended and passing since, the whole
+      set not run again. Orchestrator: sixteen files 477 passed; the change read;
+      diff scanned, one flavour in a test that is also a name in games
+      renamed. Leads: a test tied to a nested menu passes over the outer
+      choice that sets nothing (item 7); a nested choice that goes on
+      further out ends the story or a way back to a hub (item 8b); the
+      picture at a join taken from a route that ended, and a `return` in a
+      menu whose choices show nothing lost (item 8c); `kinetic check`
+      calls a picture that moves on at once never shown (item 16).
 - [ ] No fork is read in a row for want of a reason (item 7).
 - [ ] Scenes reached from several depths (item 8).
 - [ ] Routes that leave early or cross (item 8b).

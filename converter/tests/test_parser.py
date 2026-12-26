@@ -444,8 +444,9 @@ def test_the_late_night_moves_on_by_itself(tmp_path: Path) -> None:
 def test_the_small_hours_stop_only_on_lines(tmp_path: Path) -> None:
     """The small hours (Phase 67 item 12), each shape one where Ren'Py
     never stops on a screen with no line: the street before an `if` on
-    the choice just made is the `follows` decision's `after`, moving on
-    at once (item 1); the yard shown and at once shown again `at push_in`
+    the choice just made is said over by each route's line from the arm,
+    as the chain is read in the menu's choices (Phase 69 item 6; Phase 67
+    item 1's `follows` decision, moving on at once, before); the yard shown and at once shown again `at push_in`
     is one item (item 5); the street just before `scene bg-room with
     Dissolve(0.3)` the dissolve's first frame, shown for no time (item
     2); the room dissolved out, the game's black picture and the yard
@@ -461,42 +462,41 @@ def test_the_small_hours_stop_only_on_lines(tmp_path: Path) -> None:
     assert [(i["id"], i.get("moveOn"), "text" in i) for i in small] == [
         ("bg-room-163", None, True),
         ("line-164", None, True),
-        ("line-165", None, True),
-        ("street-166", 0.0, False),
-        ("line-167", None, True),
-        ("line-168", None, True),
-        ("yard-169", None, True),
-        ("street-170", 0.0, False),
-        ("bg-room-171", None, True),
-        ("yard-172", None, True),
+        ("street-165", None, True),
+        ("bg-room-166", None, True),
+        ("street-167", None, True),
+        ("yard-168", None, True),
+        ("street-169", 0.0, False),
+        ("bg-room-170", None, True),
+        ("yard-171", None, True),
+        ("bg-room-172", None, True),
         ("bg-room-173", None, True),
-        ("bg-room-174", None, True),
-        ("yard-175", None, True),
-        ("street-176", None, True),
-        ("yard-177", None, True)]
+        ("yard-174", None, True),
+        ("street-175", None, True),
+        ("yard-176", None, True)]
     by_id = {i["id"]: i for i in small}
-    window, follows, note = manifest["branches"][-3:]
-    assert follows["follows"] == window["id"]
-    assert follows["after"] == "street-166"
-    assert by_id["yard-169"]["motion"]["tracks"]["zoom"] == {
+    window, note = manifest["branches"][-2:]
+    assert [(r["start"], r["end"]) for r in window["routes"]] == [
+        ("line-164", "street-165"), ("bg-room-166", "street-167")]
+    assert by_id["yard-168"]["motion"]["tracks"]["zoom"] == {
         "from": 1, "steps": [{"to": 1.25, "seconds": 6.0}]}
-    assert by_id["street-170"]["file"] == by_id["street-166"]["file"]
-    assert by_id["bg-room-171"]["transition"] == {
+    assert by_id["street-169"]["file"] == by_id["street-165"]["file"]
+    assert by_id["bg-room-170"]["transition"] == {
         "kind": "dissolve", "seconds": 0.3}
-    assert by_id["yard-172"]["transition"] == {
+    assert by_id["yard-171"]["transition"] == {
         "kind": "fade", "out": 0.5, "hold": 0.5, "in": 0.5}
     assert [(r["start"], r["end"]) for r in note["routes"]] == [
-        ("bg-room-174", "bg-room-174"), ("yard-175", "yard-175")]
-    assert note["continueAt"] == "street-176"
-    assert by_id["yard-177"]["transition"] == {
+        ("bg-room-173", "bg-room-173"), ("yard-174", "yard-174")]
+    assert note["continueAt"] == "street-175"
+    assert by_id["yard-176"]["transition"] == {
         "kind": "dissolve", "seconds": 0.5}
-    assert by_id["yard-177"]["shake"]["delay"] == 0.5
+    assert by_id["yard-176"]["shake"]["delay"] == 0.5
     stops = [i["id"] for i in manifest["items"]
              if not (i.get("text") or "").strip() and "moveOn" not in i]
     assert stops == ["black-088"]
     assert manifest["items"][ids.index("black-088")]["text"] == " "
     transitions = ledger["transitions"]
-    assert transitions["intoDecision"] == 2
+    assert transitions["intoDecision"] == 1
     assert transitions["withNoneStarts"] == 1
     assert transitions["coveredUnwaited"] == 2
     small_hours = [r for r in ledger["report"]

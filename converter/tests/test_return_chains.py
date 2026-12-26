@@ -241,22 +241,19 @@ INNER = ('label inner:\n'
          'label setflag:\n    $ flag = True\n    return\n')
 
 
-def test_a_decision_in_a_chain_kept_linear_past_the_return(tmp_path: Path
-                                                           ) -> None:
-    """The first chain on `_return` is now a decision, so the second,
-    straight after its join, stays linear, its arms read in a row (an arm
-    of it calls a label, so it keeps no line of its own and holds the
-    first: docs/plan.md Phase 60 item 9p). The chain in the label its
-    first arm calls meets where that linear chain does: it goes on as the
-    linear chain's lines do, at the next arm's line (before the fix its
-    routes ended, a pure choice, where Ren'Py goes on)."""
+def test_a_decision_in_a_chain_past_the_return(tmp_path: Path) -> None:
+    """The second chain on `_return`, straight after the first's join, is
+    a decision with the converter's line before it, though an arm of it
+    calls a label (docs/plan.md Phase 69 item 6; item 9p read its arms in
+    a row). The chain in the label its first arm calls meets where it
+    does, and goes on there."""
     out, manifest, ledger = extract(tmp_path, (
         'default flag = False\n' + LEAD + '    call ask\n'
         '    if _return == 1:\n        "One."\n        return\n'
         '    if _return == 2:\n        call inner\n'
         '    "Tail."\n    return\n' + ASK + INNER))
     assert texts(manifest) == [
-        "Lead.", "A", "B", "C", NEXT, "One.", "(_return is not 1)",
+        "Lead.", "A", "B", "C", NEXT, "One.", "(_return is not 1)", NEXT,
         "(_return is 2)", "(flag is set)", "Inner.", "(_return is not 2)",
         "Tail."]
     assert shape(manifest) == [
@@ -267,16 +264,18 @@ def test_a_decision_in_a_chain_kept_linear_past_the_return(tmp_path: Path
          "routes": [(ARMS[0], "One.", "One.", "ending"),
                     (ARMS[1], "(_return is not 1)", "(_return is not 1)",
                      "continue")],
-         "continuing": ARMS[1], "continueAt": "(_return is 2)"},
+         "continuing": ARMS[1], "continueAt": NEXT},
         {"after": "(_return is 2)",
          "routes": [("flag is set", "(flag is set)", "(flag is set)",
                      "continue"),
                     ("flag is not set", "Inner.", "Inner.", "continue")],
-         "continuing": "flag is not set",
-         "continueAt": "(_return is not 2)"}]
-    assert skipped(ledger) == {
-        "game/script.rpy:9": "the menu follows the menu at "
-                             "game/script.rpy:6 with no line between"}
+         "continuing": "flag is not set", "continueAt": "Tail."},
+        {"after": NEXT,
+         "routes": [("_return is 2", "(_return is 2)", "Inner.", "continue"),
+                    ("_return is not 2", "(_return is not 2)",
+                     "(_return is not 2)", "continue")],
+         "continuing": "_return is not 2", "continueAt": "Tail."}]
+    assert skipped(ledger) == {}
     check_folder(tmp_path, out, manifest)
 
 

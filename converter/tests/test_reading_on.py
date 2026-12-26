@@ -1,5 +1,5 @@
-"""A new decision with no join item reads on (docs/plan.md Phase 60 item
-9o2m).
+"""A decision with no join item reads on (docs/plan.md Phase 60 item
+9o2m, Phase 69 item 6).
 
 Items 9o2j and 9o2k made decisions of menus and chains the converter
 kept linear: a chain on `_return` past a called menu whose choices
@@ -11,13 +11,11 @@ Where such a decision's own join has no item (its path stops at content
 read elsewhere: the `jump` back to a hub label a free-roam loop calls
 from), its routes ended the story, a pure choice, while the walk lays
 out more after it, which the reader of the linear lines read on into.
-Such a menu or chain stays linear, as before those items: the chain with
-no line before it, holding the called menu, which goes on into its lines
-(item 9o2g); the menu with its lines in a row, the decision nested in it
-going on as they do (item 9o2j). A pure choice at the story's end stays
-one, and so does a chain past a `return` the old rule crossed (a join
-item 9o2f follows to the caller); a chain whose join has an item stays a
-decision. A decision nested in the last block of a menu or chain kept
+Such a menu or chain goes on where the story does (Phase 69 item 6; item
+9o2m read it in a row): past the end of the route it is nested in, which
+that route's result then says, or at the next item laid out. A pure
+choice at the story's end stays one; a chain whose join has an item goes
+on there. A decision nested in the last block of a menu or chain kept
 linear, whose lines meet where an enclosing decision's choices do with
 nothing laid out next, goes on at that decision's `continueAt`, as the
 lines do. A decision held so says in its ledger note where it continues,
@@ -79,33 +77,37 @@ def id_of(manifest: dict, text: str) -> str:
     return next(i["id"] for i in manifest["items"] if i.get("text") == text)
 
 
-def test_a_return_chain_under_a_computed_call_reads_on(tmp_path: Path
-                                                       ) -> None:
+def test_a_return_chain_under_a_computed_call_goes_on(tmp_path: Path
+                                                      ) -> None:
     """The last candidate's chain meets at the hub's `jump`, content read
     before: no item of its own, while the "Rest" route is laid out after.
-    The chain stays linear with no line before it, the called menu goes on
-    into its arms, read in a row, and on to "You rest." (at edee726 a
-    decision with item 9o2b's line whose routes ended the story)."""
+    It goes on there, at "You rest.", as the lines of the menu holding it
+    read in a row do (docs/plan.md Phase 69 item 6; item 9o2m read its
+    arms in a row; at edee726 a decision whose routes ended the story)."""
     out, manifest, ledger = extract(tmp_path, ROAM + HUB + WALK + TRIP
                                     + ASK)
     assert texts(manifest) == ["Lead.", "Hub.", "You walk.", "You go.",
-                               "You stay.", "Yes.", "No.", "You rest.",
-                               "After."]
-    assert shape(manifest) == [{"after": "You walk.", "routes": ASKED,
-                                "continuing": "Stay", "continueAt": "Yes."}]
-    assert skipped(ledger)["game/script.rpy:21"] == (
-        "the menu follows the menu at game/script.rpy:27 with no line "
-        "between, past a return, and its own join has no item of its own")
+                               "You stay.", NEXT, "Yes.", "No.",
+                               "You rest.", "After."]
+    assert shape(manifest) == [
+        {"after": "You walk.", "routes": ASKED, "continuing": "Stay",
+         "continueAt": NEXT},
+        {"after": NEXT, "routes": [(ARMS[0], "Yes.", "Yes.", "continue"),
+                                   (ARMS[1], "No.", "No.", "continue")],
+         "continuing": ARMS[1], "continueAt": "You rest."}]
+    assert "game/script.rpy:21" not in skipped(ledger)
     check_folder(tmp_path, out, manifest)
 
 
 def test_a_held_decision_says_where_it_continues(tmp_path: Path) -> None:
     """The called menu's routes reach the join at the chain's `if`; its
     note also names its `continueAt`, the chain's first line, and that the
-    chain kept linear holds it there."""
-    _out, manifest, ledger = extract(tmp_path, ROAM + HUB + WALK + TRIP
-                                     + ASK)
-    note = note_of(ledger, "game/script.rpy:27")
+    chain kept linear (an arm goes back into content read before) holds
+    it there."""
+    _out, manifest, ledger = extract(
+        tmp_path, ROAM + HUB + WALK + TRIP.replace(
+            '"Yes."\n', '"Yes."\n        jump walk\n') + ASK)
+    note = note_of(ledger, "game/script.rpy:28")
     yes = id_of(manifest, "Yes.")
     assert "'Go' continue (reaches the join at game/script.rpy:21 " \
         "through a return to its caller)" in note
@@ -131,15 +133,15 @@ SCENE = ('label scene_a:\n    menu:\n'
          'label other:\n    "You wander."\n    return\n')
 
 
-def test_a_lifted_menu_inside_a_continuing_route_reads_on(tmp_path: Path
-                                                          ) -> None:
+def test_a_lifted_menu_inside_a_continuing_route_goes_back(tmp_path: Path
+                                                           ) -> None:
     """Item 9o2k's shape in a route that goes on: the hub's "Explore"
     route calls the scene and jumps back to the hub, inside the start
     menu's "Visit" route, which continues. The scene's menu meets at the
     hub's `jump`, read before, so it was a pure choice whose routes ended
-    the story inside that route. It stays linear for its rejoin, as before
-    item 9o2k, its lines read on in a row, no "Leave" line of its own; the
-    nested menu goes on as those lines do, at "You wander."."""
+    the story inside that route. Both it and the menu nested in it go on
+    past the end of the "Explore" route, which goes back to the hub
+    (docs/plan.md Phase 69 item 6; item 9o2m read its lines in a row)."""
     out, manifest, ledger = extract(tmp_path, (
         LEAD + '    menu:\n'
         '        "Visit":\n            jump hub\n'
@@ -152,25 +154,21 @@ def test_a_lifted_menu_inside_a_continuing_route_reads_on(tmp_path: Path
         '            jump after_all\n' + SCENE))
     assert texts(manifest) == ["Lead.", "Hub.", "You explore.", "You go.",
                                "You drink tea.", "You drink coffee.",
-                               "You wander.", "You sleep.", "You skip.",
-                               "End."]
+                               "You wander.", "Leave", "You sleep.",
+                               "You skip.", "End."]
     decisions = shape(manifest)
     assert decisions[0] == {
         "after": "You go.",
         "routes": [("Tea", "You drink tea.", "You drink tea.", "continue"),
                    ("Coffee", "You drink coffee.", "You drink coffee.",
                     "continue")],
-        "continuing": "Coffee", "continueAt": "You wander."}
-    assert decisions[1]["routes"][0][-1] == "return"
-    assert decisions[2]["routes"][0][-1] == "continue"
-    assert skipped(ledger)["game/script.rpy:23"] == (
-        "choice 2 (Wander) rejoins content read at game/script.rpy:35, and "
-        "the choices' join has no item of its own")
-    wander = id_of(manifest, "You wander.")
-    assert (f"its choices meet where those of the menu at "
-            f"game/script.rpy:23 do, which stays linear, so it continues at "
-            f"{wander} (game/script.rpy:37) as that menu's lines read in a "
-            "row") in note_of(ledger, "game/script.rpy:26")
+        "continuing": "Coffee", "continueAt": "End."}
+    assert [r[0] for r in decisions[1]["routes"]] == ["Go", "Wander",
+                                                      "Leave"]
+    assert decisions[1]["continueAt"] == "End."
+    assert decisions[2]["routes"][0][-1] == "return"
+    assert decisions[3]["routes"][0][-1] == "continue"
+    assert skipped(ledger) == {}
     check_folder(tmp_path, out, manifest)
 
 

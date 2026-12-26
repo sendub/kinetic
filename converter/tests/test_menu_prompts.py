@@ -408,8 +408,8 @@ def test_a_following_chain_past_an_if_that_shows_nothing(tmp_path: Path
                                                          ) -> None:
     out, manifest, _ledger = extract(
         tmp_path, 'default drink = ""\ndefault calm = 0\n' + LEAD
-        + CHOOSE.split("\n", 1)[1].replace("    return\n", "")
-        + '    if calm:\n        $ calm = 2\n' + FOLLOWING + END)
+        + '    call drinks\n    if calm:\n        $ calm = 2\n'
+        + FOLLOWING + END + CHOOSE)
     assert texts(manifest)[3] == FOLLOWS
     first, chain = manifest["branches"]
     assert chain["follows"] == first["id"]
