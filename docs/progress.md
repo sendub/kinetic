@@ -15401,7 +15401,45 @@ truthful: an unchecked box means nothing was accepted.
       in a leftover (item 6), an arm that jumps to a scene laid out in an
       earlier route ending the story early (item 8), a label called from
       two places misread (item 9).
-- [ ] A question answered once (item 5e).
+- [x] A question answered once (item 5e). A test of a value the converter
+      cannot read goes by the answer to an earlier test of it where every
+      way to it passes that test and nothing after it may change the
+      value: it follows the earlier decision, is read in line where all
+      its answers settle it alike, or asks without the arms none of them
+      leaves possible (`answered_tests.py`; `value_places.py` finds where
+      a value may change). A plain flag every way leaves alike is read in
+      line. No tie is given on a value a line before `--label` may have
+      set, nor on one set by its name; `SetVariable (` with a space is
+      read; a play that checks ties holds a value a function sets for
+      unknown.
+      Counts over the 74 games, item 5c's build and now: questions about
+      the past 18,999 and 17,909, fewer in 27 games and more in four. One
+      game asks 814 more: its buttons are written `SetVariable (`, never
+      seen before, so ties it had were not proven; without it 15,796 and
+      13,892. No game over half as long again run alone; the condition
+      stage of the largest takes 89 s of its 459 s (15 s before).
+      Decisions taken: an answer that leaves several arms open keeps the
+      question and drops only the arms no answer allows, since only one
+      route may lack `when`; a flag is not read in line where a line on a
+      way the converter does not find would take another arm; a name used
+      there and then (`SetVariable("x", 5)`, `Jump("x")`) does not count
+      as handed on, which narrows item 5c's rule too; an attribute counts
+      as changed by any line that sets one of that name; Python in `.py`
+      files is not read; at the fixed step limits what is unsettled asks.
+      Mended on the way: a scene a `while` block calls again, a value set
+      on several lines of one Python block.
+      Tests: 97 new in `test_answered_tests.py`; against the old source
+      48 of them fail, and four updated expectations. Subagent: over 5,000
+      random invented stories played by an interpreter of its own, none
+      misread in the final code, planted faults caught; 18 fixture
+      projects byte for byte the same; `run_pytest.py --half rest` 4,262
+      passed; the converter's browser files 1,354 passed. Orchestrator:
+      ten files 373 passed;
+      the change read; diff scanned, only Ren'Py's own names met. Leads:
+      an unread value that is no whole number loses its `else`, and a name
+      passed as a keyword is not seen as set by name (item 7); a later
+      test asks where the test it would follow is laid out after it, 883
+      of them (item 8); one label argument misread (item 9).
 - [ ] A test straight after its menu (item 6).
 - [ ] No fork is read in a row for want of a reason (item 7).
 - [ ] Scenes reached from several depths (item 8).

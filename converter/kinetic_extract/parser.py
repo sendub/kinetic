@@ -256,8 +256,8 @@ _INIT_BLOCK_RE = re.compile(r"init(?:\s+[+-]?\d+)?\s*:")
 # x:`, whose names are not the store's).
 _PYTHON_BLOCK_RE = re.compile(r"python\s*:")
 _ACTION_SET_RE = re.compile(
-    r"""\b(?:(?:SetVariable|ToggleVariable|(VariableInputValue))\(|"""
-    r"""(?:SetField|ToggleField|(FieldInputValue))\(\s*store\s*,)"""
+    r"""\b(?:(?:SetVariable|ToggleVariable|(VariableInputValue))\s*\(|"""
+    r"""(?:SetField|ToggleField|(FieldInputValue))\s*\(\s*store\s*,)"""
     r"""\s*["']([A-Za-z_]\w*)["']""")
 # A dotted name set (docs/plan.md Phase 60 item 9q): a `$` line's or a
 # Python line's target, a screen's field action on an object, a dotted
@@ -266,10 +266,10 @@ _ATTR_SET_RE = re.compile(
     r"(?:\$\s*)?(?:(?:renpy\.)?store\.)?"
     r"([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+)\s*" + _SET_OPS)
 _ATTR_ACTION_RE = re.compile(
-    r"""\b(?:(?:SetField|ToggleField|(FieldInputValue))\(\s*"""
+    r"""\b(?:(?:SetField|ToggleField|(FieldInputValue))\s*\(\s*"""
     r"""((?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*)\s*,|"""
-    r"""(?:SetVariable|ToggleVariable|(VariableInputValue))\(|"""
-    r"""setattr\(\s*((?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*)\s*,)"""
+    r"""(?:SetVariable|ToggleVariable|(VariableInputValue))\s*\(|"""
+    r"""setattr\s*\(\s*((?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*)\s*,)"""
     r"""\s*["']([A-Za-z_][\w.]*)["']""")
 # A `$` line whose target may be a story value: a name, a dotted name or a
 # part of one (kinetic_extract.values reads it).
@@ -313,7 +313,7 @@ _ITEM_CHANGE_RE = re.compile(
 _ITEM_DEL_RE = re.compile(
     r"(?:\$\s*)?del\s+(?:(?:renpy\.)?store\.)?([A-Za-z_]\w*)\s*\[")
 _ITEM_ACTION_RE = re.compile(
-    r"\b(?:SetDict|ToggleDict)\(\s*(?:(?:renpy\.)?store\.)?"
+    r"\b(?:SetDict|ToggleDict)\s*\(\s*(?:(?:renpy\.)?store\.)?"
     r"([A-Za-z_]\w*)\s*,")
 _GLOBAL_RE = re.compile(r"global\s+(.+)")
 _CLASS_RE = re.compile(r"class\s+[A-Za-z_]\w*\s*(?:\(.*\))?\s*:")
@@ -322,7 +322,7 @@ _UNPACK_RE = re.compile(
     r"\$\s*\(?\s*((?:(?:renpy\.)?store\.)?[A-Za-z_]\w*\s*"
     r"(?:,\s*(?:(?:renpy\.)?store\.)?[A-Za-z_]\w*\s*)+),?\s*\)?\s*=(?!=)")
 _SETATTR_RE = re.compile(
-    r"""\bsetattr\(\s*(?:renpy\.)?store\s*,\s*["']([A-Za-z_]\w*)["']""")
+    r"""\bsetattr\s*\(\s*(?:renpy\.)?store\s*,\s*["']([A-Za-z_]\w*)["']""")
 # A variable set by its name (docs/plan.md Phase 69 item 5c), the name as
 # written: an action or a bar's value given it, `setattr(store, name,
 # ...)`, a part of `globals()`, `store.__dict__` or `vars(store)` set.
@@ -340,6 +340,16 @@ _GLOBALS_SET_RE = re.compile(
 # one set inside an expression, `(name := value)`.
 _ANY_SET_RE = re.compile(
     _GLOBALS + r"\.\s*update\s*\(|(?<![\w.])exec\s*\(")
+# A name in quotes that goes no further than the call or part it names, not
+# one some line hands on; nor the name of a label or screen.
+_NAME_USED_RE = re.compile(
+    r"(?:\b(?:Jump|Call|Start|Replay|Show|ShowTransient|ShowMenu|Hide|"
+    r"ToggleScreen|renpy\s*\.\s*(?:jump|call|(?:show|hide|call|get|has)_"
+    r"(?:screen|label)))\s*\(|"
+    r"\b(?:(?:Set|Toggle|Cycle|Increment)Variable|VariableInputValue|"
+    r"VariableValue)\s*\(|\b(?:(?:Set|Toggle|Cycle|Increment)Field|"
+    r"FieldInputValue|FieldValue|(?:set|get|has|del)attr)\s*\(\s*" + _STORE
+    + r"\s*,|" + _GLOBALS + r"\[)\s*([\"'])\w+\1")
 _WALRUS_RE = re.compile(r"(?<![\w.])([A-Za-z_]\w*)\s*:=")
 # A named menu, `menu name:`, which is also a label.
 _NAMED_MENU_RE = re.compile(r"menu\s+(" + _LABEL_NAME_RE.pattern + r")\s*:")
@@ -2429,6 +2439,9 @@ class FileParse:
 
     relname: str
     events: list[Event] = field(default_factory=list)
+    # The file's lines as they were parsed (kinetic_extract.value_places
+    # reads them again).
+    lines: list[str] = field(default_factory=list, repr=False)
     # Structural menu records, indexed by the number carried in this
     # file's menu marker events (docs/plan.md Phase 13).
     menus: list[MenuRecord] = field(default_factory=list)
@@ -5843,7 +5856,7 @@ _HELD_AFTER_RE = re.compile(
 _HELD_BEFORE_RE = re.compile(
     r"(?:\b(?:in|not|if|elif|while|global)"
     r"|\b(?:len|bool|str|repr|sorted|list|dict|set|tuple|any|all)\(|[=!]="
-    r"|\b(?:SetDict|ToggleDict)\(|^(?:if|elif|while)\b.*\b(?:and|or))\s*$")
+    r"|\b(?:SetDict|ToggleDict)\s*\(|^(?:if|elif|while)\b.*\b(?:and|or))\s*$")
 _SHOWN_RE = re.compile(
     r"(?:scene|hide|image|play|queue|stop|voice|with|show(?!\s+screen))\b")
 
@@ -5927,7 +5940,7 @@ _ATTR_WRITE_RE = re.compile(
     r"([A-Za-z_][\w.]*(?:\[[^\]\n]*\])*)\.([A-Za-z_]\w*)\s*"
     + _SET_OPS)
 _FIELD_WRITE_RE = re.compile(
-    r"\b(?:SetField|ToggleField|FieldInputValue|FieldValue|setattr)\(\s*"
+    r"\b(?:SetField|ToggleField|FieldInputValue|FieldValue|setattr)\s*\(\s*"
     r"([^,()]+?)\s*,\s*(?:([\"'])([A-Za-z_]\w*)\2)?")
 _DYNAMIC_ATTR_RE = re.compile(r"__dict__|\bvars\s*\(|__setattr__")
 
@@ -6016,7 +6029,8 @@ def _scan_name_sets(raw_lines: list[str], relname: str
                 and "[" not in raw:
             continue
         text = strip_comment(raw)
-        out.quoted.update(_QUOTED_NAME_RE.findall(text))
+        out.quoted.update(_QUOTED_NAME_RE.findall(
+            _NAME_USED_RE.sub("", text)))
         source = f"{relname}:{n + 1}"
         for m in _WALRUS_RE.finditer(text):
             out.written.setdefault(m.group(1), source)
@@ -6027,7 +6041,9 @@ def _scan_name_sets(raw_lines: list[str], relname: str
             name = m.group(1).strip().replace("\\", "")
             written = _QUOTED_NAME_RE.fullmatch(name)
             if written:
-                out.written.setdefault(written.group(1), source)
+                if not _ACTION_SET_RE.match(text, m.start()) \
+                        and not _SETATTR_RE.match(text, m.start()):
+                    out.written.setdefault(written.group(1), source)
             elif re.fullmatch(r"[\w.]+", name) \
                     and not m.group(0).endswith("("):
                 out.handed = out.handed or source
@@ -6095,6 +6111,7 @@ def parse_file(text: str, relname: str,
     folded: dict[int, str] = {}
     raw_lines = parser_lines(text, replay_notes, settled, folded, answers,
                              folds=folds)
+    result.lines = raw_lines
     result.assignment_scan = _scan_assignments(raw_lines, relname)
     result.name_sets = _scan_name_sets(raw_lines, relname)
     result.attribute_sets = _scan_attribute_sets(raw_lines, relname)
@@ -7232,7 +7249,7 @@ def alike_menus(lines_of: list[tuple[str, list[str]]]
 # an earlier build's value does not carry over to it.
 _WRITTEN_NAME_RE = re.compile(
     r"([A-Za-z_]\w*)\s*(?:[-+*/%|&]|//)?=(?!=)"
-    r"|(?:Set|Toggle)Variable\(\s*[\"']([A-Za-z_]\w*)")
+    r"|(?:Set|Toggle)Variable\s*\(\s*[\"']([A-Za-z_]\w*)")
 
 
 def choice_lines(lines: list[str], relname: str) -> set[str]:

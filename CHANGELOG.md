@@ -152,6 +152,20 @@ something more of an author.
   others. docs/extracting.md, "Conditions". **Upgrading:** convert the
   game again, with `--previous` to keep its ids, then look at the likely
   dead ends.
+- **A question is asked once.** A test of a value the converter cannot
+  read (a roll, what a function gives, several values tested together) asks
+  the reader. A later test of the same value now goes by that answer when
+  nothing between the two can have changed it: the same test, its opposite,
+  or one the answer settles. Before, each asked again. A question that
+  stays leaves out the answers the earlier one rules out, and a plain flag
+  that every way of the story leaves alike is read in line with no question,
+  as counters are. Three kinds of test now ask instead of following a choice
+  that may not have decided them: of a variable the game's code sets by its
+  name (`VariableValue("x", 5)`, a debug screen's list of names), of one a
+  line before the conversion's `--label` may have set, and in a scene a
+  `while` block calls again.
+  docs/extracting.md, "Conditions". **Upgrading:** convert the game again,
+  with `--previous` to keep its ids.
 - **The hook engine adapter is told the game's functions.** The hints
   file's `"adapter": "hooks"` now needs `"hooks": {"register": NAME,
   "autorun": NAME}`, the game's function that registers a scene on an

@@ -411,7 +411,8 @@ class NameSets:
     # (`setattr(store, who + "_met", True)`, `exec(line)`).
     handed: str | None = None
     built: str | None = None
-    # Every name the script has in quotes.
+    # Every name the script has in quotes, but where a line reads or sets
+    # the variable by it there and then (`SetVariable("x", 5)`).
     quoted: set[str] = field(default_factory=set)
 
     def add(self, other: "NameSets") -> None:
@@ -1215,6 +1216,9 @@ class ChainCondition:
     kept: list[int] | None = None
     no_value: dict[int, str] = field(default_factory=dict)
     else_kind: str | None = None
+    # Whether it follows the answer to an earlier chain of the same value,
+    # which decides it (docs/plan.md Phase 69 item 5e).
+    answered: bool = False
     # The languages (base and language files) whose words for this
     # decision fell back to English for a phrase.
     english_for: set[str] = field(default_factory=set)
@@ -1235,7 +1239,7 @@ class ChainCondition:
     # Whether an arm leaves the chain by a `jump`, `call` or `return`
     # (the parser sets it; item 9p).
     leaves: bool = False
-    # A chain named whole: each arm's test as Python, None for an `else`.
+    # Each arm's test as Python, None for an `else`.
     texts: list[str | None] = field(default_factory=list)
     # Why the case a chain with no `else` leaves over may come (prepare;
     # docs/plan.md Phase 69 item 5c), None when it may not.
@@ -1327,7 +1331,8 @@ def read_chain(conditions: list[str | None],
         if other is not UNKNOWN:
             return (f"compares {var} by size, but the script also sets it "
                     f"to {other!r}")
-    return ChainCondition(var, tests, [], [], False, unread=reason)
+    return ChainCondition(var, tests, [], [], False, unread=reason,
+                          texts=list(conditions))
 
 
 def named_chain(conditions: list[str | None],
@@ -2065,13 +2070,19 @@ def classify(cond: ChainCondition, sets: list[Assignment],
              choice_of: dict[str, tuple[Any, int]],
              before: Before | None = None,
              jumped: Parent | None = None,
-             ties: Callable[[], Any] | None = None) -> list[int]:
+             ties: Callable[[], Any] | None = None,
+             name_sets: NameSets | None = None) -> list[int]:
     """Set ``cond``'s kind and phrases (and for `follows` its record and
     `when`); the arms no value takes, which the caller drops. ``before``
     and ``jumped`` as for _followed; ``ties`` gives the story's ways
     (kinetic_extract.choice_values.Ties), read for a chain _followed does
-    not tie and for one the story comes to before the choice."""
+    not tie and for one the story comes to before the choice. A variable
+    code sets by its name (``name_sets``) is the reader's to say."""
     var = cond.variable
+    if name_sets is not None and not cond.unread:
+        cond.unread = name_sets.why(var, True)
+        if cond.unread is not None:
+            ties = None
     count = len(cond.tests)
     cond.drop_when_following = [False] * count
     cond.phrases = [("otherwise",)] * count
@@ -2085,6 +2096,12 @@ def classify(cond: ChainCondition, sets: list[Assignment],
             arm = cond.arm_of(default.literal())
             return [k for k in range(count) if k != arm]
         lost: set[int] = set()
+        if followed is not None and (
+                followed[1] is None or followed[1]["default"] is not None) \
+                and ties().set_before(var, sets) and not _every_way_sets(
+                    followed[0], [a for a in sets if a.source in choice_of],
+                    choice_of):
+            followed = None   # a choice keeps what is not known
         kept = followed
         if followed is not None:
             cond.tie_check, lost, cond.not_checked = ties().check(
@@ -2258,6 +2275,37 @@ def _follow_asked(cond: ChainCondition, sets: list[Assignment], ties: Any
     cond.else_kind, cond.kind, cond.traced = cond.kind, "follows", True
     cond.follow, cond.when = record, when
     cond.tree = ChoiceTree(record, values, [None] * len(values))
+
+
+def asks(cond: ChainCondition) -> bool:
+    """Whether the reader is asked at a chain."""
+    return cond.prepared and cond.kind in ("ranges", "words") \
+        and cond.record.skip_reason is None \
+        and cond.record.parse_reason is None \
+        and len(cond.kept or ()) > 1
+
+
+def _no_answer(first: ChainCondition) -> str:
+    """Why an arm is never taken that no answer to an earlier test leaves
+    possible."""
+    return (f"no answer to the test of {first.variable} at "
+            f"{first.record.source}, which every way to it passes, leaves it "
+            "a value that takes it")
+
+
+def _follow_answer(cond: ChainCondition, first: ChainCondition,
+                   arms: list[int | None]) -> None:
+    """Have ``cond`` follow the chain ``first`` asked before it, whose
+    routes leave it the arms ``arms`` (None: no way leads on from it):
+    its routes keep their words."""
+    when: list[list[tuple[int, ...]]] = [[] for _ in cond.tests]
+    for k, arm in enumerate(arms):
+        when[0 if arm is None else cond.kept.index(arm)].append((k,))
+    if not cond.answered:
+        cond.else_kind, cond.kind, cond.answered = cond.kind, "follows", True
+    cond.follow, cond.when = first.record, when
+    cond.tree = ChoiceTree(first.record, [
+        NEVER if arm is None else arm for arm in arms], [None] * len(arms))
 
 
 def call_picks(cond: ChainCondition, sets: list[Assignment],
@@ -2650,12 +2698,188 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
     def ties() -> Any:
         if not made:
             from .choice_values import Ties
-            made.append(Ties(parses, start_label))
+            made.append(Ties(parses, start_label, name_sets))
         return made[0]
 
     name_sets = NameSets()
     for _rel, parsed in parses:
         name_sets.add(getattr(parsed, "name_sets", None) or NameSets())
+
+    def leave_out(cond: ChainCondition, parsed: Any, dead: list[int],
+                  places: int) -> None:
+        """Take the arms ``dead`` (never_taken) out of the chain."""
+        over, record, bodies = cond.leftover(), cond.record, cond.step.bodies
+        if over in dead:
+            parsed.reports.append(Report(
+                cond.sources[over], cond.written[0],
+                f"{NO_LEFTOVER}: {never_taken(cond, places, over)}"
+                "; it is no route"))
+        for k in reversed(dead):
+            if cond.heads[k]:
+                parsed.reports.append(Report(
+                    cond.sources[k], cond.heads[k],
+                    "if arm never taken: " + never_taken(cond, places, k)
+                    + "; its lines left out"))
+            _dead_records(bodies[k], parsed, "inside an if arm never taken")
+            for column in (bodies, record.choices, record.choice_sources,
+                           cond.tests, cond.heads, cond.sources,
+                           cond.phrases, cond.drop_when_following):
+                del column[k]
+            if cond.when:
+                del cond.when[k]
+
+    def word(cond: ChainCondition) -> None:
+        cond.record.prompt, cond.record.choices, cond.asides, fell = \
+            cond.render(base)
+        if fell:
+            cond.english_for.add(base)
+
+    def answer() -> None:
+        """Have the chains still asked go by the chains asked before them
+        (docs/plan.md Phase 69 item 5e): leave out the arms no answer there
+        leaves possible, and follow the one whose answers decide the rest."""
+        asked = [c for c in chains(parses) if asks(c)]
+        terms = [{term for text in c.texts if text
+                  for term in re.findall(r"[A-Za-z_]\w*", text)}
+                 - {"and", "or", "not", "in", "is", "True", "False", "None",
+                    "store", "len"} for c in asked]
+        if len(set().union(*terms)) == sum(map(len, terms)):
+            return   # no two of the same value
+        from .answered_tests import Answers
+        answers = Answers(ties(), copies()[0], name_sets, asked)
+        parsed_of = {id(record): parsed for _rel, parsed in parses
+                     for record in parsed.menus}
+        in_line: set[int] = set()
+        gone: set[int] = set()       # the arms left out (Ties.arm_node)
+        reduced: set[int] = set()    # the chains they are of
+
+        def drop(cond: ChainCondition, why: dict[int, str]) -> None:
+            """Leave the arms ``why`` tells of (as written) out, and what
+            they alone decide in the chains that follow its answers."""
+            after = [(c, [arm for own, arm in zip(cond.kept, c.tree.values)
+                          if own not in why])
+                     for c in answers.chains if c.answered
+                     and c.follow is cond.record and not c.record.skip_reason]
+            gone.update(ties().arm_node(cond.record, arm) for arm in why)
+            reduced.add(id(cond.record))
+            cond.no_value = {cond.kept.index(arm): text
+                             for arm, text in why.items()}
+            leave_out(cond, parsed_of[id(cond.record)],
+                      sorted(cond.no_value),
+                      len(sets_of(cond.variable, copies()[0])))
+            cond.kept = [arm for arm in cond.kept if arm not in why]
+            word(cond)
+            for c, arms in after:
+                if c.record.skip_reason:
+                    continue   # it stood in one of them
+                unmet = set(c.kept).difference(arms)
+                if unmet:
+                    drop(c, dict.fromkeys(unmet, _no_answer(cond)))
+                if len(c.kept) == 1:
+                    settled_by(c, cond)
+                else:
+                    _follow_answer(c, cond, [None if arm is NEVER else arm
+                                             for arm in arms])
+
+        def settled_by(cond: ChainCondition, first: ChainCondition) -> None:
+            """Read in line the one arm an earlier chain's answers leave."""
+            head = cond.heads[0] or "the absent else"
+            cond.record.skip_reason = (
+                f"every answer to the test of {first.variable} at "
+                f"{first.record.source} that leads on to it takes one "
+                f"arm ({head}), read in line")
+            in_line.add(id(cond.step))
+
+        def broken(cond: ChainCondition) -> bool:
+            """Whether a chain follows one that lost arms, or a menu or
+            chain the story comes to only by one of them, or asks for a
+            value a line there sets."""
+            if asks(cond):
+                return cond.named is None and not cond.unread \
+                    and ties().cut_off(sets_of(cond.variable, copies()[0]),
+                                       (), frozenset(gone))
+            if cond.kind != "follows" or cond.answered \
+                    or cond.record.skip_reason is not None:
+                return False
+            followed = [cond.follow, *(
+                menu for _path, menu in cond.nested_menus())]
+            return any(id(record) in reduced for record in followed) \
+                or ties().cut_off([], followed, frozenset(gone))
+
+        def settle(cond: ChainCondition) -> None:
+            """Read a ``broken`` chain by the ways that are left."""
+            sets = sets_of(cond.variable, copies()[0])
+            left = ties().arms(
+                cond.record, cond.variable, sets,
+                lambda value: next((k for k, test in enumerate(cond.tests)
+                                    if test is None or test.holds(value)),
+                                   -1), frozenset(gone))
+            if left is not None and len(left) == 1 and -1 not in left:
+                drop(cond, {arm: f"no value {cond.variable} has on a way to "
+                            "the test takes it"
+                            for k, arm in enumerate(cond.kept)
+                            if k not in left})
+                cond.record.skip_reason = (
+                    f"every value {cond.variable} has on a way to it takes "
+                    f"one arm ({cond.heads[0] or 'the absent else'}), read "
+                    "in line")
+                in_line.add(id(cond.step))
+            elif cond.traced and cond.else_kind is not None:
+                cond.kind, cond.else_kind, cond.traced = \
+                    cond.else_kind, None, False
+                cond.follow, cond.when, cond.tree = None, [], None
+                got = ties().asked(cond.record, cond.variable, sets,
+                                   cond.arm_of)
+                if got is not None:
+                    given = {cond.arm_of(value) for value in got[1]
+                             if value is not NEVER}
+                    unmet = {arm: "no arm left of the test at "
+                             f"{got[0].source} that leads on to it gives "
+                             f"{cond.variable} a value it takes"
+                             for k, arm in enumerate(cond.kept)
+                             if k not in given}
+                    if unmet:
+                        drop(cond, unmet)
+                    _follow_asked(cond, sets, ties())
+
+        for cond in answers.chains:
+            if not asks(cond):
+                continue
+            got = answers.of(cond)
+            if got.dead:
+                drop(cond, {arm: _no_answer(first)
+                            for arm, first in got.dead.items()})
+            if len(cond.kept) == 1:
+                settled_by(cond, next(iter(got.dead.values())))
+            elif got.follow is not None:
+                _follow_answer(cond, got.follow, got.arms)
+        # Each again when more arms went after it was read.
+        settled: dict[int, int] = {}
+        while gone and (todo := [
+                c for c in chains(parses)
+                if settled.get(id(c)) != len(gone) and broken(c)]):
+            for cond in todo:
+                if broken(cond):
+                    settled[id(cond)] = len(gone)
+                    settle(cond)
+        if in_line:
+            for _rel, parsed in parses:
+                parsed.events[:] = opened(parsed.events, in_line)
+
+    def opened(events: list[Any], in_line: set[int]) -> list[Any]:
+        """``events`` with the one arm left of each fork ``in_line`` read
+        in its place."""
+        out: list[Any] = []
+        for event in events:
+            flow = getattr(event, "flow", None)
+            if event.kind == "fork" and flow is not None:
+                flow.bodies[:] = [opened(body, in_line)
+                                  for body in flow.bodies]
+                if id(flow) in in_line:
+                    out += flow.bodies[0]
+                    continue
+            out.append(event)
+        return out
 
     def process(events: list[Any], parsed: Any) -> list[Any]:
         out: list[Any] = []
@@ -2686,7 +2910,8 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
                 else:
                     dead = classify(
                         cond, sets, choice_of, before, jumped,
-                        None if cond.variable in copied else ties)
+                        None if cond.variable in copied else ties,
+                        name_sets)
                 over = cond.leftover()
                 if dead == [over] and _by_values(cond, over):
                     # Every value seen takes an arm, but not every value
@@ -2699,29 +2924,10 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
                         cond.phrases[over] = _arm_words(cond, over)
                 cond.kept = [k for k in range(len(cond.tests))
                              if k not in dead]
-                if over in dead:
-                    parsed.reports.append(Report(
-                        cond.sources[over], cond.written[0],
-                        f"{NO_LEFTOVER}: {never_taken(cond, len(sets), over)}"
-                        "; it is no route"))
-                elif over is not None and cond.left_over is None:
+                if over is not None and over not in dead \
+                        and cond.left_over is None:
                     cond.left_over = _why_left_over(cond, sets)
-                for k in reversed(dead):
-                    if cond.heads[k]:
-                        parsed.reports.append(Report(
-                            cond.sources[k], cond.heads[k],
-                            "if arm never taken: "
-                            + never_taken(cond, len(sets), k)
-                            + "; its lines left out"))
-                    _dead_records(flow.bodies[k], parsed,
-                                  "inside an if arm never taken")
-                    for column in (flow.bodies, record.choices,
-                                   record.choice_sources, cond.tests,
-                                   cond.heads, cond.sources, cond.phrases,
-                                   cond.drop_when_following):
-                        del column[k]
-                    if cond.when:
-                        del cond.when[k]
+                leave_out(cond, parsed, dead, len(sets))
                 if len(flow.bodies) == 1:
                     head = cond.heads[0] or "the absent else"
                     giver = (f"call of label {cond.label} gives"
@@ -2754,11 +2960,7 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
                                     for body in flow.bodies],
                             pick=cond)))
                     continue
-                prompt, labels, asides, fell = cond.render(base)
-                record.prompt, record.choices = prompt, labels
-                cond.asides = asides
-                if fell:
-                    cond.english_for.add(base)
+                word(cond)
             flow.bodies[:] = [process(body, parsed) for body in flow.bodies]
             out.append(event)
         return out
@@ -2768,6 +2970,7 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
     for tested in chains(parses) if made else []:
         _follow_asked(tested, sets_of(tested.variable, copies()[0]),
                       made[0])
+    answer()
     for _rel, parsed in parses:
         for record in parsed.menus:
             if getattr(record, "screen", None) is not None \

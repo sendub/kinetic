@@ -2151,9 +2151,9 @@ What the decision is depends on where the variable is set:
   5; `kinetic_extract/choice_values.py`): in the scene a choice jumps to
   or calls, at any depth, or at several menus in turn. The converter
   follows every way of the program from `label start` (or `--label`) to
-  the test, through jumps, calls and the `return` of each call, and notes
-  which `$ x = ...` line each way passes last. The chain follows a menu
-  when all of this holds:
+  the test, through jumps, calls and the `return` of each call, and round
+  a `while` block again, and notes which `$ x = ...` line each way passes
+  last. The chain follows a menu when all of this holds:
 
   - every way to the test passes the menu;
   - on the ways after each of its choices (the menu not passed again) the
@@ -2206,8 +2206,83 @@ What the decision is depends on where the variable is set:
   is read in line, `skipped (every value lamp has on a way to it takes one
   arm (if lamp:), read in line)`, with an `if arm never taken` entry for
   each other arm. So a test after a chain whose every arm sets `x` alike
-  asks nothing. None of this holds in a conversion begun at a `--label`
-  when lines before it set the value.
+  asks nothing. A plain variable is read so too (docs/plan.md Phase 69 item
+  5e): a flag every way sets to `True` before the test is lit there. But
+  where a line on no way the converter finds would take another arm, the
+  test keeps every arm and asks. In a conversion begun at a `--label`
+  nothing is known of a value that a line before it may have set: such a
+  test follows a menu only when every choice there sets the value.
+
+  A variable that code sets by its name is not tied to any choice, as no
+  line shows where its value came from: the name written (`globals()["x"] =
+  ...`, a bar's `VariableValue("x", 5)`), or a name handed on in a variable
+  (`setattr(store, name, ...)`, as a debug screen's list does) where some
+  script line has `"x"` in quotes for something else than using it there
+  and then (`SetVariable("x", 5)`, `getattr(store, "x")`, `Jump("x")`). The
+  test asks, and `readerPicks` says `x may be set by its name at` the
+  place. `SetVariable ("x", 1)`, with a space before the bracket, is read
+  as without one.
+
+  **A question answered once** (docs/plan.md Phase 69 item 5e;
+  `kinetic_extract/answered_tests.py`). A chain that asks, for whatever
+  reason (a value from a function, a roll, a test named whole), says
+  something of the values it tests. A later chain that reads the same value
+  goes by that answer when every way to it passes the first chain and
+  nothing after it on any of them may change the value. Each earlier arm is
+  weighed against the later tests with a value for every stretch the two
+  chains tell apart (each number, one below, between and above them, each
+  text, any other text, `None`, `True`, `False`, empty and not):
+
+  - each earlier arm gives one later arm, and they differ: the later
+    decision `follows` the earlier, its routes keep their words, and nobody
+    is asked. So with the same test, its negation (`x != 1` after `x ==
+    1`), a range made of the earlier ones (`x >= 3` after arms for 5 and
+    more, 3 and more, and the rest) or an `==` against other literals;
+  - all of them give the same one: the arm is read in line, as is a test
+    inside an arm that settles it;
+  - an earlier arm leaves several open: the chain asks, without the arms no
+    earlier answer leaves possible (`if arm never taken: no answer to the
+    test of x at game/script.rpy:10, which every way to it passes, leaves
+    it a value that takes it`).
+
+  A test that followed a chain which so loses arms follows those left; one
+  whose value only a line in a part left out sets is read in line. An
+  answer is followed only where the first chain became a decision before the
+  later one; else the later asks.
+
+  A chain named whole is read the same way, each of its values a value of
+  its own and two compared (`x > y`) as less, equal or more; tests with more
+  than 20,000 combinations ask. In a very large game the reading of the ways
+  stops at a fixed count of steps, and what it had not settled asks.
+  `kinetic_extract/value_places.py` finds
+  where a value may change. It reads every line of the scripts and counts
+  as a change:
+
+  - any line that sets the variable, in label flow, a `python:` block or a
+    `while`, as a loop's or `with ... as` name, by an action or by its
+    name;
+  - a call of a function that does so, by itself or through others. One
+    handed on (`Function(f)` in a `$` line, a callback), or that Ren'Py may
+    call itself, may run at any time;
+  - `call screen` of a screen with a button that does so, by itself or
+    through `use`. From a `show screen` on it may at any time, and so may a
+    screen Ren'Py shows itself (`quick_menu`, `preferences`);
+  - for a label's parameter, the label and each `return` of its call, and
+    for `_return` every call, `return` and `call screen`;
+  - for an attribute (`pal.oil`), every line that sets an attribute of that
+    name, whoever's it is; a property is never carried;
+  - for what a collection holds (`len(jars)`, `"oil" in jars`), each line
+    that changes it in place, and from a line that hands it on
+    (`$ shelf = jars`) everything after.
+
+  A scene that a shown screen's button jumps to may be come to from
+  anywhere, so its tests go only by questions inside it; the lines of one
+  that it or the game's Python calls, and that returns, may run at any
+  time. A value that may change at any time is asked for at every test. So
+  is one read through `persistent` or a call in the test itself, which may
+  give another value each time (but for `len`, `max` and the like, which
+  only read what they are given). Python in the game's `.py` files is not
+  read.
 
   The chain stays a decision that asks when any of it is not proven: a
   value that is no literal, a menu Ren'Py may pass by (each choice used up
@@ -2256,7 +2331,8 @@ What the decision is depends on where the variable is set:
   dictionaries too) as its lines do and taking only the arms and choices
   the values allow (a test it does not read gives one answer all through a
   play), and drops it only for an arm such a play reads. A play stops at a
-  computed jump, takes a screen's buttons only at a `call screen` that
+  computed jump, holds a variable for unknown past a call of a function (or
+  screen) that sets it, takes a screen's buttons only at a `call screen` that
   shows them all whatever the story (no `if`, `for`, `use` or `sensitive`
   in it), and goes past one only when it holds a `Return`; and there are at
   most 400 (`PLAYS_MAX`). So
@@ -2355,8 +2431,9 @@ does not read or work out: a Python block or function, a screen's button,
 its name (`sky may be set by its name at game/script.rpy:5`):
 `globals()["sky"] = ...` or `VariableValue("sky", 5)` names it; a game
 with `setattr(store, name, value)` may set any variable whose name some
-script line has in quotes. One that puts names together (`setattr(store,
-who + "_met", True)`) or runs code (`exec(line)`) may set any at all,
+script line has in quotes (but where it is used there and then, as above).
+One that puts names together (`setattr(store, who + "_met", True)`) or runs
+code (`exec(line)`) may set any at all,
 which keeps the case of a chain named whole; on one variable it is not
 taken to be that variable's name. The case is then an ordinary route, as
 any that may come.

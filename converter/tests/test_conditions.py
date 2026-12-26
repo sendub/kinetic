@@ -844,11 +844,14 @@ def test_a_flag_set_in_two_menus(tmp_path: Path) -> None:
              "Robin is here.", "continue", None),
             ("met_x is not set", "Alone.", "Alone.", "continue", None)],
         "continueAt": "Between."}
+    # The first test's answer is the second's (docs/plan.md Phase 69 item
+    # 5e).
+    assert decision_shape(manifest, 3)["follows"] == 2
     assert decision_shape(manifest, 3)["routes"] == [
         ("If you chose: Wake Robin or Call Robin", "Robin again.", "Robin again.",
-         "continue", None),
+         "continue", ["If you chose: Wake Robin or Call Robin"]),
         ("met_x is not set", "(met_x is not set)", "(met_x is not set)",
-         "continue", None)]
+         "continue", ["met_x is not set"])]
     check_folder(tmp_path, out, manifest)
 
 
@@ -864,7 +867,8 @@ def test_a_flag_set_in_label_flow_is_said_in_words(tmp_path: Path) -> None:
         '            "You stay."\n'
         '    jump go\n'
         'label go:\n'
-        '    $ met_x = True\n'
+        '    if out_late():\n'
+        '        $ met_x = True\n'
         '    "You go."\n'
         'label later:\n'
         '    "Later."\n'
@@ -1023,12 +1027,15 @@ def test_a_reset_in_an_earlier_label_reached_by_a_jump(
     check_folder(tmp_path, out, manifest)
 
 
-def test_a_second_reset_after_the_menu_is_words(tmp_path: Path) -> None:
+def test_a_second_reset_after_the_menu_is_read_in_line(tmp_path: Path
+                                                       ) -> None:
+    """Every way comes to the test with the reset's value (docs/plan.md
+    Phase 69 item 5e)."""
     script = (LEAD + '    $ pick = "none"\n    jump ask\n' + ASK
               + '    $ pick = "none"\n' + CHAIN)
     out, manifest, ledger, _err = extract(tmp_path, script)
-    assert decision_shape(manifest)["follows"] is None
-    assert condition_kinds(ledger) == [("words", None)]
+    assert len(manifest["branches"]) == 1
+    assert condition_kinds(ledger) == []
     check_folder(tmp_path, out, manifest)
 
 
@@ -1301,7 +1308,8 @@ def test_per_language_names(tmp_path: Path) -> None:
     script = COUNTER.replace("label start:", (
         'default met_x = False\nlabel start:')).replace(
         '    "The end."\n', (
-            '    $ met_x = True\n'
+            '    if out_late():\n'
+            '        $ met_x = True\n'
             '    "Then again."\n'
             '    if met_x:\n'
             '        "Met."\n'

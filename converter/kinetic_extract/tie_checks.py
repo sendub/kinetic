@@ -24,7 +24,9 @@ as its lines set it, only the arms and choices the values allow taken.
 A test the converter does not read gives one answer all through a play. A
 play ends where the converter only supposes how the story goes on (a
 computed jump, a screen's button that may not show), so it may miss a way,
-not make one up.
+not make one up. A variable a function or a screen sets is not known past
+each call of it (kinetic_extract.value_places), and one that may change at
+any time is never known (docs/plan.md Phase 69 item 5e).
 """
 
 from __future__ import annotations
@@ -81,6 +83,11 @@ class TieChecks:
         self._starts: dict[str, Any] = {}
         self._sets: dict[str, list[Assignment]] = {}
         self._lines: dict[int, list[tuple[Assignment, bool]]] = {}
+        # The variables a test reads that no line of the program sets:
+        # those not known past a node, and those never known.
+        self._read: set[str] = set()
+        self._shaken: dict[int, list[str]] = {}
+        self._never: set[str] = set()
 
     def check(self, record: Any, var: str, sets: list[Assignment],
               tree: ChoiceTree) -> Answer:
@@ -275,6 +282,7 @@ class TieChecks:
                 for n, source in loose:
                     if source == a.source:
                         self._lines.setdefault(n, []).append((a, True))
+        self._shake()
         chance = random.Random(69)
         taken: dict[int, int] = {}
         left = PLAY_STEPS_MAX
@@ -283,6 +291,30 @@ class TieChecks:
             left -= self._play(play, chance.choice(t._starts), taken, chance)
             if left <= 0:
                 break
+
+    def _shake(self) -> None:
+        """Where the variables the tests read are set by lines a play does
+        not run: a function's, a screen's, one that sets it by its name."""
+        t = self._t
+        for var in sorted(self._read):
+            if t._name_sets.why(var, True) is not None:
+                self._never.add(var)
+                continue
+            sources = {a.source for a in self._sets_of(var)
+                       if a.op not in ("default", "define")
+                       and a.source not in t._sources
+                       and not any(source == a.source for _n, source
+                                   in t._loose.get(var, ()))
+                       and (var, a.source) not in t._replayed}
+            if not sources:
+                continue
+            spots = t.places().of_lines(sorted(sources))
+            if spots is None or spots.lasting:
+                self._never.add(var)
+                continue
+            for n in spots.nodes:
+                if t._skip[n] >= 0:
+                    self._shaken.setdefault(t._skip[n], []).append(var)
 
     def _play(self, play: int, n: int, taken: dict[int, int],
               chance: random.Random) -> int:
@@ -296,6 +328,8 @@ class TieChecks:
             n = t._skip[n]
             if n < 0 or t._is_return[n] and not back:
                 return step
+            for var in self._shaken.get(n, ()):
+                values[var] = _FREE
             if t._is_return[n]:
                 n = back.pop()
                 continue
@@ -310,8 +344,8 @@ class TieChecks:
             for line, weak in self._lines.get(n, ()):
                 before = self._value(values, line.var)
                 after = _set_by(line, before)
-                values[line.var] = _FREE if weak and after != before \
-                    else after
+                values[line.var] = _FREE if line.var in self._never \
+                    or weak and after != before else after
             record = t._record_at.get(n)
             if record is not None and record.condition is not None:
                 value = self._value(values, record.condition.variable)
@@ -339,17 +373,20 @@ class TieChecks:
     # -- values and tests ----------------------------------------------------
 
     def _name_items(self, expr: ast.AST | None) -> None:
-        """Keep the dictionary parts a test reads (conditions.item_name)
-        among the variables a play sets, each one that some line the play
-        does not run may change as set nowhere: it may be anything."""
+        """Keep the variables a test reads (_shake), and the dictionary
+        parts (conditions.item_name) among those a play sets, each one that
+        some line the play does not run may change as set nowhere: it may
+        be anything."""
         if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, ast.Not):
             self._name_items(expr.operand)
         elif isinstance(expr, ast.BoolOp):
             for part in expr.values:
                 self._name_items(part)
-        elif expr is not None and (test := self._atom(expr)) is not None \
-                and conditions.is_item(test.var) \
-                and test.var not in self._sets:
+        elif expr is None or (test := self._atom(expr)) is None:
+            return
+        elif not conditions.is_item(test.var):
+            self._read.add(test.var)
+        elif test.var not in self._sets:
             sets = conditions.sets_of(test.var, self._t._assigned)
             self._sets[test.var] = sets if all(
                 a.unread() is None and (a.op in ("default", "define")
@@ -371,6 +408,7 @@ class TieChecks:
             starts = [a for a in sets if a.op in ("default", "define")]
             value = starts[0].literal() if len(starts) == 1 else UNKNOWN
             self._starts[name] = \
+                _FREE if name in self._never else \
                 None if not starts and name.startswith("persistent.") else \
                 _FREE if not sets else \
                 _UNSET if not starts else \

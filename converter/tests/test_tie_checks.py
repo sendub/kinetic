@@ -113,7 +113,11 @@ def test_a_menu_and_a_test_under_the_same_condition_stay_tied(
           '        elif tea == "black":\n'
           f'            "{BLACK}"\n'
           '    "Good night."\n    return\n'))
-    follows = [b for b in manifest["branches"] if "follows" in b]
+    # The tests of the roll go by the first's answer (docs/plan.md Phase 69
+    # item 5e), the tea by the menu.
+    first = manifest["branches"][0]["id"]
+    follows = [b for b in manifest["branches"]
+               if b.get("follows", first) != first]
     assert [len(b["routes"]) for b in follows] == [2]
     assert all("when" in route for route in follows[0]["routes"])
     assert "no play of the story was found" in str(not_checked(ledger))

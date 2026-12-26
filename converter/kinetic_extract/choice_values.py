@@ -49,7 +49,7 @@ import ast
 import heapq
 import re
 from collections import deque
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -94,8 +94,8 @@ class _TooLarge(Exception):
 
 @dataclass
 class _Sets:
-    """The lines that set one variable: ``at``, node -> (its bit, whether
-    the line may not run: one inside a block the walk does not read), and
+    """The lines that set one variable: ``at``, node -> (its bits, whether
+    the lines may not run: those in a block the walk does not read), and
     what each bit gives, (value, source). ``inside``: the nodes with
     such a line or a test of the variable on a way on from them in the
     same call or one it makes; ``leading``: those with a test of it on any
@@ -200,8 +200,14 @@ class Ties:
     its `$` lines in it) and the ties proven on them."""
 
     def __init__(self, parses: list[tuple[str, FileParse]],
-                 start_label: str | None = None) -> None:
+                 start_label: str | None = None,
+                 name_sets: conditions.NameSets | None = None) -> None:
+        """``name_sets``: where a variable may be set by its name, one of
+        which is not known on any way."""
         ops, labels = _program(parses, sets=True, assigns=True)
+        self._parses = parses
+        self._name_sets = name_sets or conditions.NameSets()
+        self._places: Any = None
         self._left = STEPS_MAX
         self._sliced = start_label is not None
         self._ops = ops
@@ -247,6 +253,10 @@ class Ties:
                  if op.kind == "fork" and op.screen
                  for lo, end in zip(op.alts, op.alt_ends)
                  if any(ops[m].kind == "call" for m in range(lo, end))}
+        # The end of a `while` block, which may be read again.
+        again.update((op.alt_ends[0], n) for n, op in enumerate(ops)
+                     if op.kind == "fork"
+                     and re.match(r"while\b", op.statement))
         hub = count + sum(len(op.alts) for op in ops if op.kind == "fork")
         for n, op in enumerate(ops):
             if op.kind in ("emit", "label", "set"):
@@ -338,9 +348,15 @@ class Ties:
             self._starts += [labels[name] for name, _source
                              in other_starts(parses, labels)]
         self._story = self._closure(self._starts)
+        # What a story begun at a `--label` may have run before it.
+        self._earlier = None if start_label is None else self._closure(
+            [labels[name] for name in ("start", *(
+                name for name, _source in other_starts(parses, labels)))
+             if name in labels], (start,))
         # What may run at any time: the scenes the game's code or an
         # unshown screen's button goes to, and the labels before the start.
         loose = [labels[name] for name in _BEFORE_START if name in labels]
+        self._sent: list[int] = []
         gallery: frozenset[str] = frozenset().union(
             *(p.gallery_labels for _r, p in parses))
         for _rel, parsed in parses:
@@ -349,11 +365,14 @@ class Ties:
                           if step.target in labels
                           and step.target.split(".")[0] not in gallery]
         if start_label is None and start is not None:
-            loose += [labels[one.label]
-                      for one in handed_starts(parses, labels)]
+            # The scenes the game's own code goes to.
+            self._sent = [labels[one.label]
+                          for one in handed_starts(parses, labels)]
+            loose += self._sent
             reached = bytearray(self._story)
             for name in called_after(ops, labels, reached):
                 loose.append(labels[name])
+                self._sent.append(labels[name])
                 reached[:] = self._closure([*self._starts, *loose])
         self._any_time = self._closure(
             [n for n in dict.fromkeys(loose) if not self._story[n]])
@@ -384,6 +403,22 @@ class Ties:
         self._label_at: list[int] | None = None
         self._to_label: dict[int, list[int]] = {}
         self._place: list[int] | None = None
+        self._still: dict[frozenset[int], bytearray] = {}
+
+    def places(self) -> Any:
+        """Where the values any test reads may change
+        (kinetic_extract.value_places)."""
+        if self._places is None:
+            from .value_places import Places
+            texts = [head for heads in self._heads.values()
+                     for head in heads if head]
+            texts += [head for _rel, parsed in self._parses
+                      for record in parsed.menus
+                      if record.condition is not None
+                      for head in record.condition.written]
+            self._places = Places(self, self._parses, self._assigned, set(
+                re.findall(r"[A-Za-z_]\w*", " ".join(texts))))
+        return self._places
 
     # -- the program -------------------------------------------------------
 
@@ -407,16 +442,18 @@ class Ties:
                 else:
                     self._loose.setdefault(var, []).append((n, source))
 
-    def _closure(self, roots: Iterable[int]) -> bytearray:
-        """Every node the roots lead to, into calls and past them."""
+    def _closure(self, roots: Iterable[int], stops: Collection[Any] = ()
+                 ) -> bytearray:
+        """Every node the roots lead to, into calls and past them, no way
+        going past one of ``stops``."""
         seen = bytearray(len(self._succ))
-        todo = list(roots)
+        todo = [n for n in roots if n not in stops]
         for n in todo:
             seen[n] = 1
         while todo:
             n = todo.pop()
             for m in (*self._succ[n], *self._callees.get(n, ())):
-                if not seen[m]:
+                if not seen[m] and m not in stops:
                     seen[m] = 1
                     todo.append(m)
         return seen
@@ -990,9 +1027,12 @@ class Ties:
         return self._vars[var]
 
     def _read_var(self, var: str, sets: list[Assignment]) -> _Sets | None:
+        if self._name_sets.why(var, True) is not None:
+            return None
         out = _Sets(gives=[(UNKNOWN, None), (UNKNOWN, None)])
         item = conditions.is_item(var)
         lost: list[int] = []
+        unsure: set[int] = set()
         starts = [a for a in sets if a.op in ("default", "define")]
         if len(starts) > 1:
             return None
@@ -1030,14 +1070,24 @@ class Ties:
                 lost += nodes
                 continue
             if by is not None:
-                out.adds.update((n, by) for n in nodes)
+                out.adds.update((n, by) for n in nodes if n in strong)
+                unsure.update(n for n in nodes if n not in strong)
                 continue
             if value is UNKNOWN:
                 return None
             bit = 1 << len(out.gives)
             out.gives.append((value, a.source))
             for n in nodes:
-                out.at[n] = (bit, n not in strong)
+                # A block of Python may set it on more lines than one.
+                had = 0 if n in strong else out.at.get(n, (0, True))[0]
+                out.at[n] = (had | bit, n not in strong)
+        if unsure:
+            # Raised in a block of Python, any of whose lines may not run.
+            out.at.update(dict.fromkeys(unsure, (1 << len(out.gives),
+                                                 False)))
+            out.gives.append((UNKNOWN, None))
+        if self.set_before(var, sets):
+            out.gives[1] = (UNKNOWN, None)
         if out.adds and out.at.keys() & out.adds.keys():
             return None   # two of its lines on one: their order is not read
         ends = [*out.at, *out.adds, *self._tests.get(var, ())]
@@ -1143,21 +1193,63 @@ class Ties:
         except _TooLarge:
             return False
 
+    def set_before(self, var: str, sets: list[Assignment]) -> bool:
+        """Whether a line that sets ``var`` may have run before the
+        `--label` the story begins at: one the game's own start comes to
+        first, or no way of the story comes to, a gallery's aside."""
+        if self._earlier is None:
+            return False
+        for a in sets:
+            if a.op in ("default", "define") or (a.scope or "") \
+                    in self._gallery or (var, a.source) in self._replayed:
+                continue
+            nodes = self._sources.get(a.source, []) + [
+                n for n, source in self._loose.get(var, ())
+                if source == a.source]
+            at = self._labels.get(a.scope or "")
+            if any(self._earlier[n] for n in nodes):
+                return True
+            if not any(self._story[n] for n in nodes) and (
+                    nodes or at is not None and not self._story[at]):
+                return True
+        return False
+
+    def arm_node(self, record: Any, arm: int) -> int:
+        """Where the arm ``arm`` (as written) of the chain ``record``
+        opens."""
+        fork = self._menu_at[id(record)]
+        return self._alts[fork][self._arm_ids[fork].index(arm)]
+
+    def cut_off(self, sets: list[Assignment], records: Iterable[Any],
+                without: frozenset[int]) -> bool:
+        """Whether the story comes to one of the lines ``sets``, or menus or
+        chains ``records``, only by the arms ``without`` (arm_node)."""
+        if without not in self._still:
+            self._still[without] = self._closure(self._starts, without)
+        still = self._still[without]
+        nodes = [n for a in sets for n in self._sources.get(a.source, ())]
+        nodes += [self._menu_at[id(record)] for record in records
+                  if id(record) in self._menu_at]
+        return any(self._story[n] and not still[n] for n in nodes)
+
     def arms(self, record: Any, var: str, sets: list[Assignment],
-             arm_of: Callable[[Any], int]) -> set[int] | None:
+             arm_of: Callable[[Any], int],
+             without: frozenset[int] = frozenset()) -> set[int] | None:
         """The arms of the chain ``record`` that a value ``var`` may have
         there takes, each `if` on the way taking only the arms the values
-        allow; None when they are not known."""
+        allow, none of them ``without`` (arm_node); None when they are not
+        known."""
         at = self._at(record)
         if at is None:
             return None
 
         def ask() -> set[int] | None:
             known = self._sets_of(var, sets)
-            if known is None or not self._by_values(var, sets, known):
+            if known is None or not self._whole(known):
                 return None
             values = [value for value, _s in _given(known, self._ways(
-                var, frozenset(), None, at, frm=self._start))]
+                var, without, None, at, frm=_From(None, without)
+                if without else self._start))]
             left_out = [v for v in known.left_out if v is not NEVER]
             if not values or any(v is UNKNOWN for v in values + left_out):
                 return None

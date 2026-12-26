@@ -1956,7 +1956,8 @@ def _condition_note(cond: Any, decision: dict[str, Any]) -> str:
         elif cond.kind == "follows":
             note += (", as the "
                      + ("menu whose choices set" if cond.else_kind is None
-                        else "if chain whose arms set")
+                        else "if chain whose answer decides"
+                        if cond.answered else "if chain whose arms set")
                      + " it is no decision before it")
     start = starting_value(cond, decision)
     if start is not None:
@@ -1972,7 +1973,7 @@ def _condition_note(cond: Any, decision: dict[str, Any]) -> str:
     if cond.not_checked and "follows" in decision:
         note += ("; not checked against every way of the story: "
                  + cond.not_checked)
-    if cond.unread:
+    if cond.unread and "follows" not in decision:
         note += f"; {cond.unread}: the reader picks"
     return note + ")"
 
@@ -2021,7 +2022,7 @@ def condition_ledger(candidates: list[dict[str, Any]], base: str,
                                  if tag == base or tag in written),
             "startingValue": starting_value(cond, branch),
         })
-        if cond.unread:
+        if cond.unread and "follows" not in branch:
             out[-1]["readerPicks"] = cond.unread
         if cond.not_checked and "follows" in branch:
             out[-1]["notChecked"] = cond.not_checked

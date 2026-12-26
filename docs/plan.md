@@ -8860,14 +8860,17 @@ The orchestrator's choices, told to the user or within those decisions:
    on through further such tests to where the ways meet. A join with no
    item of its own takes the next item, or the enclosing decision's join,
    so no such chain is read in a row. The pictures of a missing `else`'s
-   case that has no line are shown too (a lead of item 5c). Tests: extract tests of each, three
-   chained, a chain ending an arm; the corpus count of `no item of its
-   own`.
+   case that has no line are shown too (a lead of item 5c). Tests: extract
+   tests of each, three chained, a chain ending an arm; the corpus count
+   of `no item of its own`.
 7. No fork is read in a row for want of a reason. A chain the converter
    cannot tie to a choice (a value from an expression, a function's
    result, another variable) is a question with one route an arm, worded
    by `--condition-names` or its test, and each arm's jumps belong to its
-   route. Tests: extract tests of each kind and of arms that jump into
+   route. A chain of ranges on a value the converter cannot read keeps its
+   `else` for a value that is no whole number, and a name passed as a
+   keyword (`f(x=5)` into `globals()`) counts as set by name (leads of item
+   5e). Tests: extract tests of each kind and of arms that jump into
    later chapters; the corpus count of `if chain not converted`.
 8. Scenes reached from several depths. A scene holding decisions, reached
    from routes of one decision at any depth, is laid out once as a shared
@@ -8875,9 +8878,11 @@ The orchestrator's choices, told to the user or within those decisions:
    chain as well as a menu at its head. Where several places run the same
    fork, the fork is laid out once and each goes to it. An arm that jumps
    to a scene laid out in an earlier route goes there, and no more ends
-   the story (a lead of item 5c). Tests: extract
-   tests with two, three and four ways in at different depths, walked to
-   the end on each; no item laid out twice.
+   the story (a lead of item 5c). A test follows the answer to an earlier
+   one in the story's order wherever the two are laid out, or another
+   answer that decides it (a lead of item 5e: 883 tests ask for want of
+   it). Tests: extract tests with two, three and four ways in at different
+   depths, walked to the end on each; no item laid out twice.
 8b. Routes that leave early or cross. A nested choice may go on to an
    enclosing decision's join while its siblings meet at their own; and a
    choice may jump into a scene that another reaches by falling through.
@@ -8894,8 +8899,9 @@ The orchestrator's choices, told to the user or within those decisions:
    routes go through, and again only where the same route calls it again.
    A called label that never returns is read as a jump. Random invented
    stories with a label called from two places are played, as one is
-   misread (a lead of item 5c). Tests: extract
-   tests of each and of a recursive call; the corpus count of `calls not
+   misread (a lead of item 5c), and with arguments, as the rule for a
+   value every call of a label gives misread one (a lead of item 5e).
+   Tests: extract tests of each and of a recursive call; the corpus count of `calls not
    repeated` and of items added, which may not grow a game by more than a
    tenth without a note.
 10. Challenges and their outcomes. A `call screen` or minigame label

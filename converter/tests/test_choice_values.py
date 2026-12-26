@@ -144,13 +144,21 @@ def asks(manifest: dict) -> bool:
         1] == "The lamp is lit."
 
 
+def read_lit(manifest: dict) -> bool:
+    """Whether the test is read in line, the lamp lit on every way
+    (docs/plan.md Phase 69 item 5e)."""
+    return len(manifest["branches"]) == 1 \
+        and "The lamp is lit." in texts(manifest) \
+        and "You eat in the dark." not in texts(manifest)
+
+
 def test_a_value_set_after_the_ways_meet_is_not_the_choices(tmp_path: Path
                                                             ) -> None:
     script = ("default lamp = False\n" + LEAD
               + menu('"You pour."', '"You sit down."')
               + '    "Dusk."\n    $ lamp = True\n    jump supper\n' + TEST)
     out, manifest, _ledger, _err = extract(tmp_path, script)
-    assert asks(manifest)
+    assert read_lit(manifest)
     check_folder(tmp_path, out, manifest)
 
 
@@ -161,7 +169,7 @@ def test_a_set_the_ways_pass_after_a_choice_is_not_the_choices(
               + TEST.replace('    "Supper."\n',
                              '    "Supper."\n    $ lamp = True\n'))
     _out, manifest, _ledger, _err = extract(tmp_path, script)
-    assert asks(manifest)
+    assert read_lit(manifest)
 
 
 def test_two_ways_of_one_route_that_set_it_differently_ask(tmp_path: Path
