@@ -330,8 +330,10 @@ class Ties:
         self._blocks: dict[str, list[tuple[int, int, int]]] = {}
         self._read_sets(parses)
         self._labels = labels
-        self._assigned = conditions.by_variable(
-            [a for _rel, parsed in parses for a in parsed.assignment_scan])
+        self._assigned = conditions.with_fields(
+            conditions.by_variable([a for _rel, parsed in parses
+                                    for a in parsed.assignment_scan]),
+            [a for _rel, parsed in parses for a in parsed.attribute_sets])
         self._checks: Any = None
         self._preds: list[list[int]] = [[] for _ in self._succ]
         for n, nexts in enumerate(self._succ):
@@ -356,6 +358,9 @@ class Ties:
         # What may run at any time: the scenes the game's code or an
         # unshown screen's button goes to, and the labels before the start.
         loose = [labels[name] for name in _BEFORE_START if name in labels]
+        # The last again, those the story comes to as well among them: what
+        # they set a persistent field to is kept for the story.
+        self._at_launch = self._closure(loose)
         self._sent: list[int] = []
         gallery: frozenset[str] = frozenset().union(
             *(p.gallery_labels for _r, p in parses))
@@ -1057,7 +1062,8 @@ class Ties:
                 continue
             nodes = [n for n in strong + weak
                      if self._story[n] or self._any_time[n]]
-            if any(self._any_time[n] for n in nodes):
+            if any(self._any_time[n] for n in nodes) or var.startswith(
+                    "persistent.") and any(self._at_launch[n] for n in nodes):
                 return None
             if not nodes:
                 out.left_out.append(self._left_by(a))

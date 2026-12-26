@@ -8,10 +8,10 @@ a literal is no decision: at each call the walk takes the arm that value
 picks. A chain on other run-time state or state set where the converter
 cannot read it (a loop variable, a random roll or another call's value,
 `_return`, Python code, a screen action, `renpy.input`, a parameter some
-call gives a non-literal) is a words decision the reader picks, its
-reason in the ledger and `kinetic report`; `persistent`, `config`,
-`preferences`, `store.x.y` and `_in_replay` compared with a label's name
-stay unconverted. An arm is
+call gives a non-literal, `persistent`, `store.x.y`) is a words decision
+the reader picks, its reason in the ledger and `kinetic report`; one on
+`config`, `preferences` or `_in_replay` is no decision: the arm a reader
+of the folder gets is read (docs/plan.md Phase 69 item 7). An arm is
 dropped as never taken only when every place that sets the variable is
 read.
 """
@@ -54,19 +54,6 @@ def chain_of(script: str):
     parsed = parse_file(script, "game/script.rpy")
     (cond,) = [r.condition for r in parsed.menus if r.condition is not None]
     return cond
-
-
-def chain_reason(script: str, head: str) -> str:
-    """The `if chain not converted (...)` report on the chain whose head
-    holds ``head``."""
-    parsed = parse_file(script, "game/script.rpy")
-    assert not any(r.condition is not None for r in parsed.menus), \
-        "the chain became a decision"
-    at = f"game/script.rpy:{line_of(script, head)}"
-    (report,) = [r for r in parsed.reports if r.source == at]
-    assert report.reason.startswith("if chain not converted ("), \
-        report.reason
-    return report.reason
 
 
 @pytest.mark.parametrize(("extra", "why"), [
@@ -145,23 +132,38 @@ def test_return_is_a_choice_the_reader_picks() -> None:
 
 
 @pytest.mark.parametrize(("test", "why"), [
-    # Read for its truth, `_in_replay` is None in the story
-    # (test_in_replay.py); compared with a label's name it stays.
-    ('_in_replay == "scene"', "_in_replay is whether a replay is playing"),
     ("persistent.x", "persistent data"),
-    ("config.developer", "Ren'Py's settings"),
-    ("preferences.text_cps", "the reader's preferences"),
     ("store.x.y == 1", "store.x.y"),
 ])
-def test_a_chain_on_ren_py_state_stays(test: str, why: str) -> None:
+def test_a_chain_on_state_kept_elsewhere_is_the_readers(test: str, why: str
+                                                        ) -> None:
     script = LEAD + SETS_X + (
         f'    if {test}:\n'
         '        "Yes."\n'
         '    else:\n'
         '        "No."\n'
         '    return\n')
-    reason = chain_reason(script, f"if {test}")
-    assert why in reason, reason
+    assert why in chain_of(script).unread
+
+
+@pytest.mark.parametrize("test", [
+    # Read for its truth, `_in_replay` is None in the story too
+    # (test_in_replay.py).
+    '_in_replay == "scene"', "config.developer", "preferences.text_cps"])
+def test_a_chain_on_ren_pys_own_state_is_no_decision(tmp_path: Path,
+                                                     test: str) -> None:
+    script = LEAD + SETS_X + (
+        f'    if {test}:\n'
+        '        "Yes."\n'
+        '    else:\n'
+        '        "No."\n'
+        '    return\n')
+    _out, manifest, ledger, _err = extract(tmp_path, script)
+    assert len(manifest["branches"]) == 1   # the menu
+    assert texts(manifest)[-1] == "No."
+    at = f"game/script.rpy:{line_of(script, 'if ' + test)}"
+    assert any(r["source"] == at and "a setting" in r["reason"]
+               for r in ledger["report"])
 
 
 SCENE = ('label scene(n=1):\n'

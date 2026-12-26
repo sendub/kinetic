@@ -34,6 +34,12 @@ in the coverage report (kinetic_extract.coverage).
   only a gallery replays do not count.
 - **The platform**: `renpy.variant(...)` is true for the variants a
   desktop build has ("pc", "large"), false for any other.
+- **Ren'Py's own state, in an `if` chain** (ENGINE; docs/plan.md Phase 69
+  item 7): the developer's tools are off, the platform is a Windows
+  desktop's, the version the newest, what the reader keeps in Ren'Py's
+  preferences (language, text size, sound) as a new install has it. A part
+  of a test that names no value at all (`if False:`, `x == 1 or 2`) is
+  what Python makes of it.
 
 ``mentions`` tells whether a test names a settled value and ``fold``
 reads one with them (as conditions.fold_replay reads `_in_replay`).
@@ -44,6 +50,7 @@ from __future__ import annotations
 import ast
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, Callable, Iterable
 
 from . import conditions
@@ -73,6 +80,10 @@ _DYNAMIC_RE = re.compile(
     r"""\bsetattr\s*\(\s*(?:store\.)?persistent\s*,\s*[^\s"']|"""
     r"""\bpersistent\.__dict__|\bvars\s*\(\s*(?:store\.)?persistent\s*\)""")
 
+# The attributes of `renpy.version_tuple` a test reads: a Ren'Py newer than
+# any the game asks for.
+_VERSION = (8, 999, 0)
+
 TOGGLE = "toggle"
 CONSTANT = "constant"
 EDITION = "edition"
@@ -88,6 +99,56 @@ class Setting:
     value: Any
     kind: str
     why: str
+
+
+def _engine() -> dict[str, Setting]:
+    """Ren'Py's own state as a reader of the folder has it, by the name an
+    `if` chain reads it by (module docstring)."""
+    out: dict[str, Setting] = {}
+    for names, value, why in (
+            (("config.developer", "config.debug", "config.console"), False,
+             "the developer's tools, off in a game's release"),
+            (("main_menu", "config.skipping"), False,
+             "false while the story is read"),
+            (("_in_replay",), None,
+             "no replay is playing while the story is read"),
+            (("renpy.windows", "renpy.pc"), True,
+             "the platform a Windows desktop's"),
+            (("renpy.macintosh", "renpy.linux", "renpy.android",
+              "renpy.ios", "renpy.mobile", "renpy.emscripten"), False,
+             "the platform a Windows desktop's"),
+            (("renpy.version_tuple",), _VERSION,
+             "the newest Ren'Py's version"),
+            (("preferences.language",), None,
+             "the game's own language"),
+            (("preferences.text_cps",), 0,
+             "the reader's preferences as a new install has them"),
+            (("preferences.font_size",), 1.0,
+             "the reader's preferences as a new install has them"),
+            (("preferences.afm_enable", "preferences.self_voicing",
+              "preferences.fullscreen", "preferences.skip_unseen"), False,
+             "the reader's preferences as a new install has them")):
+        for name in names:
+            out[name] = Setting(name, value, CONSTANT, why)
+            if name.startswith("preferences."):
+                out["_" + name] = Setting("_" + name, value, CONSTANT, why)
+    return out
+
+
+ENGINE = _engine()
+_ENGINE_RE = re.compile(
+    r"(?<![\w.])(?:store\.)?(?:renpy\.(?=config\.))?("
+    + "|".join(map(re.escape, sorted(ENGINE, key=len, reverse=True)))
+    + r")(?![\w.(])")
+# What a call of the reader's preferences for sound answers.
+_SOUND = {"get_volume": 1.0, "get_mute": False}
+_SOUND_RE = re.compile(r"(?<![\w.])_?preferences\.(get_volume|get_mute)\s*\(")
+
+
+def for_chains(settled: dict[str, Setting]) -> dict[str, Setting]:
+    """``settled`` with Ren'Py's own state (ENGINE), as an `if` chain is
+    read by."""
+    return {**ENGINE, **settled}
 
 
 class _Unsettled:
@@ -147,14 +208,70 @@ def _persistent_name(node: ast.AST) -> str | None:
     return None
 
 
+def _setting_name(node: ast.AST) -> str | None:
+    """The dotted name ``node`` reads a setting by (a persistent field, or
+    one of ENGINE), else None."""
+    dotted = _dotted(node)
+    if dotted is None:
+        return None
+    m = _ENGINE_RE.fullmatch(dotted)
+    return m[1] if m else _persistent_name(node)
+
+
 def tested_names(text: str) -> set[str]:
     """The persistent fields a test names (`persistent.NAME`)."""
     return {f"persistent.{m.group(1)}" for m in _PERSISTENT_RE.finditer(text)}
 
 
+def engine_names(text: str) -> list[str]:
+    """What a test reads of Ren'Py's own state (ENGINE), in order."""
+    return list(dict.fromkeys(m[1] for m in _ENGINE_RE.finditer(text)))
+
+
+@lru_cache(maxsize=None)
+def _fixed(text: str) -> bool:
+    """Whether a part of a test an `and`, `or` or `not` weighs names no
+    value (`False`, `1 == 2`, the `2` of `x == 1 or 2`)."""
+    if not _MAY_BE_FIXED_RE.search(text):
+        return False
+    try:
+        node = ast.parse(text.strip(), mode="eval").body
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return False
+    todo = [node]
+    while todo:
+        node = todo.pop()
+        if isinstance(node, ast.BoolOp):
+            todo += node.values
+        elif isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+            todo.append(node.operand)
+        elif _constant(node):
+            return True
+    return False
+
+
+# A test that may hold a part naming no value: one with a literal.
+_MAY_BE_FIXED_RE = re.compile(r"\b(?:True|False|None|\d)|[\"']")
+
+
+_FIXED_NODES = (ast.Constant, ast.Compare, ast.BoolOp, ast.UnaryOp, ast.Tuple,
+                ast.List, ast.cmpop, ast.boolop, ast.unaryop, ast.Load)
+
+
+def _constant(node: ast.AST) -> bool:
+    """Whether ``node`` is made of literals and tests of them alone."""
+    return all(isinstance(n, _FIXED_NODES) for n in ast.walk(node))
+
+
 def mentions(text: str, settled: dict[str, Setting]) -> bool:
-    """Whether a test names a settled value or the platform."""
+    """Whether a test names a settled value or the platform; with
+    Ren'Py's own state among them (for_chains), any of it, or a part that
+    names no value."""
     if _VARIANT_RE.search(text):
+        return True
+    if "config.developer" in settled and (
+            _ENGINE_RE.search(text) or _SOUND_RE.search(text)
+            or _fixed(text)):
         return True
     return any(name in settled for name in tested_names(text))
 
@@ -185,10 +302,21 @@ def _value(node: ast.AST, settled: dict[str, Setting]) -> Any:
     """``node``'s value when the settled values give it (a settled field,
     a literal, `renpy.variant(...)`, a translated text), else
     UNSETTLED."""
-    name = _persistent_name(node)
+    name = _setting_name(node)
     if name is not None:
         one = settled.get(name)
         return one.value if one is not None else UNSETTLED
+    if isinstance(node, ast.Subscript) \
+            and _setting_name(node.value) == "renpy.version_tuple":
+        at = _literal(node.slice)
+        return _VERSION[at] if at in (0, 1, 2) else UNSETTLED
+    if isinstance(node, ast.Tuple):
+        parts = tuple(map(_literal, node.elts))
+        return UNSETTLED if UNSETTLED in parts else parts
+    if isinstance(node, ast.Call) and (
+            called := (_dotted(node.func) or "").lstrip("_")
+            .partition("."))[0] == "preferences" and called[2] in _SOUND:
+        return _SOUND[called[2]]
     if isinstance(node, ast.Call) and _dotted(node.func) == "renpy.variant" \
             and len(node.args) == 1 and not node.keywords:
         arg = node.args[0]
@@ -203,11 +331,16 @@ def _value(node: ast.AST, settled: dict[str, Setting]) -> Any:
 
 def _names_settled(node: ast.AST, settled: dict[str, Setting]) -> bool:
     for n in ast.walk(node):
-        if _persistent_name(n) in settled:
+        if _setting_name(n) in settled:
             return True
-        if isinstance(n, ast.Call) and _dotted(n.func) == "renpy.variant":
+        if isinstance(n, ast.Call) and _dotted(n.func) in _SETTING_CALLS:
             return True
     return False
+
+
+_SETTING_CALLS = frozenset(
+    {"renpy.variant"} | {f"{held}.{name}" for name in _SOUND
+                         for held in ("preferences", "_preferences")})
 
 
 _COMPARE: dict[type, Callable[[Any, Any], bool]] = {
@@ -225,7 +358,19 @@ def _truth(node: ast.AST, settled: dict[str, Setting]
     it names none), None when one stands where its value alone does not
     decide (conditions._fold_truth's rule)."""
     if not _names_settled(node, settled):
-        return node
+        if "config.developer" not in settled:
+            return node
+        if _constant(node):
+            try:
+                return bool(eval(compile(  # literals alone
+                    ast.Expression(node), "<test>", "eval"),
+                    {"__builtins__": {}}))
+            except Exception:  # noqa: BLE001 - `1 < "a"` and the like
+                return node
+        if not isinstance(node, ast.BoolOp) and not (
+                isinstance(node, ast.UnaryOp)
+                and isinstance(node.op, ast.Not)):
+            return node
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
         inner = _truth(node.operand, settled)
         if inner is None or isinstance(inner, bool):

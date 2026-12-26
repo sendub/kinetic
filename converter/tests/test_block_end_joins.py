@@ -37,6 +37,7 @@ from kinetic_extract import conditions
 
 from test_jump_menus import (LEAD, check_folder, detection, extract,
                              shape, texts)
+from test_straight_after import readings
 
 pytestmark = pytest.mark.browser
 
@@ -174,10 +175,18 @@ def test_a_nested_menu_meeting_the_enclosing_join_is_unchanged(
     check_folder(tmp_path, out, manifest)
 
 
-def unconverted(block: str, rest: str = '    "After."\n    return\n',
+SEEN = "renpy.seen_label('intro')"
+
+
+def paths(manifest: dict) -> dict[tuple[str, ...], list[str]]:
+    """Each reading past the opening picture and line."""
+    return {picks: said[2:] for picks, said in readings(manifest).items()}
+
+
+def untied(block: str, rest: str = '    "After."\n    return\n',
                 other: str = TALK) -> str:
-    """`start` calls `talk` from an `if` the converter does not convert
-    (a test on run-time state), then ``rest``."""
+    """`start` calls `talk` from an `if` tied to nothing (a test on
+    run-time state), then ``rest``."""
     return LEAD + '    if renpy.seen_label("intro"):\n' + block + rest + other
 
 
@@ -186,13 +195,12 @@ def test_a_called_menu_in_an_if_with_no_else_goes_on(tmp_path: Path
     """The join the menu follows to the caller is the `if` block's end,
     which goes on to the line after the `if`: the routes continue
     there."""
-    out, manifest, ledger = extract(tmp_path, unconverted(
+    out, manifest, ledger = extract(tmp_path, untied(
         '        call talk\n'))
-    assert texts(manifest) == ["Lead.", "You drink tea.",
-                               "You drink coffee.", "After."]
-    assert shape(manifest) == [{"after": "Lead.", "routes": DRINKS,
-                                "continuing": "Coffee",
-                                "continueAt": "After."}]
+    assert paths(manifest) == {
+        (SEEN, "Tea"): ["(" + SEEN + ")", "You drink tea.", "After."],
+        (SEEN, "Coffee"): ["(" + SEEN + ")", "You drink coffee.", "After."],
+        ("not " + SEEN,): ["(not " + SEEN + ")", "After."]}
     assert "'Tea' continue (reaches the join at game/script.rpy:6 " \
         "through a return to its caller)" in note_at(ledger,
                                                      "game/script.rpy:9")
@@ -200,16 +208,16 @@ def test_a_called_menu_in_an_if_with_no_else_goes_on(tmp_path: Path
     check_folder(tmp_path, out, manifest)
 
 
-def test_a_called_menu_in_an_if_whose_else_shows_nothing(tmp_path: Path
+def test_a_called_menu_in_an_if_whose_else_says_a_line(tmp_path: Path
                                                          ) -> None:
-    """An `else` the walk reads nothing in (its line is not laid out, as
-    in any block of an `if` it does not convert) is as no `else`: the
-    routes continue at the line after the `if`."""
-    out, manifest, ledger = extract(tmp_path, unconverted(
+    """The `else`'s line is its own route, the menu's routes go on at the
+    line after the `if`."""
+    out, manifest, ledger = extract(tmp_path, untied(
         '        call talk\n    else:\n        "Evening."\n'))
-    assert shape(manifest) == [{"after": "Lead.", "routes": DRINKS,
-                                "continuing": "Coffee",
-                                "continueAt": "After."}]
+    assert paths(manifest) == {
+        (SEEN, "Tea"): ["(" + SEEN + ")", "You drink tea.", "After."],
+        (SEEN, "Coffee"): ["(" + SEEN + ")", "You drink coffee.", "After."],
+        ("not " + SEEN,): ["Evening.", "After."]}
     no_empty_place(ledger)
     check_folder(tmp_path, out, manifest)
 
@@ -217,23 +225,19 @@ def test_a_called_menu_in_an_if_whose_else_shows_nothing(tmp_path: Path
 def test_a_called_menu_in_an_if_before_a_menu(tmp_path: Path) -> None:
     """A menu follows the `if`: the called decision goes on into it, the
     menu getting the line item 9o2b gives one past a `return`."""
-    out, manifest, ledger = extract(tmp_path, unconverted(
+    out, manifest, ledger = extract(tmp_path, untied(
         '        call talk\n',
         '    menu:\n'
         '        "Sit":\n            "You sit."\n'
         '        "Stand":\n            "You stand."\n'
         '    "After."\n    return\n'))
-    assert texts(manifest) == ["Lead.", "You drink tea.",
-                               "You drink coffee.", NEXT, "You sit.",
-                               "You stand.", "After."]
-    decisions = shape(manifest)
-    assert decisions[0] == {"after": "Lead.", "routes": DRINKS,
-                            "continuing": "Coffee", "continueAt": NEXT}
-    assert decisions[1] == {
-        "after": NEXT,
-        "routes": [("Sit", "You sit.", "You sit.", "continue"),
-                   ("Stand", "You stand.", "You stand.", "continue")],
-        "continuing": "Stand", "continueAt": "After."}
+    assert paths(manifest) == {
+        (*picks, stance): [*said, NEXT, f"You {stance.lower()}.", "After."]
+        for picks, said in {
+            (SEEN, "Tea"): ["(" + SEEN + ")", "You drink tea."],
+            (SEEN, "Coffee"): ["(" + SEEN + ")", "You drink coffee."],
+            ("not " + SEEN,): ["(not " + SEEN + ")"]}.items()
+        for stance in ("Sit", "Stand")}
     no_empty_place(ledger)
     check_folder(tmp_path, out, manifest)
 
@@ -249,13 +253,14 @@ def test_a_called_menu_in_an_if_inside_a_route_goes_on(tmp_path: Path
         '            "Back."\n'
         '        "Stay":\n            "You stay."\n'
         '    "After."\n    return\n' + TALK))
-    assert shape(manifest) == [
-        {"after": "Visit", "routes": DRINKS, "continuing": "Coffee",
-         "continueAt": "Back."},
-        {"after": "Lead.",
-         "routes": [("Visit", "Visit", "Back.", "continue"),
-                    ("Stay", "You stay.", "You stay.", "continue")],
-         "continuing": "Stay", "continueAt": "After."}]
+    assert paths(manifest) == {
+        ("Visit", SEEN, "Tea"): [
+            "Visit", "(" + SEEN + ")", "You drink tea.", "Back.", "After."],
+        ("Visit", SEEN, "Coffee"): [
+            "Visit", "(" + SEEN + ")", "You drink coffee.", "Back.", "After."],
+        ("Visit", "not " + SEEN): [
+            "Visit", "(not " + SEEN + ")", "Back.", "After."],
+        ("Stay",): ["You stay.", "After."]}
     no_empty_place(ledger)
     check_folder(tmp_path, out, manifest)
 
@@ -264,7 +269,7 @@ def test_a_called_menu_in_an_if_at_the_story_end_ends(tmp_path: Path
                                                       ) -> None:
     """Guard: the `if` is followed by the story's `return`: the routes
     end with the story, and the note names that `return`."""
-    out, manifest, ledger = extract(tmp_path, unconverted(
+    out, manifest, ledger = extract(tmp_path, untied(
         '        call talk\n', '    return\n'))
     assert [r[-1] for r in shape(manifest)[0]["routes"]] == ["ending"] * 2
     assert "reaches the join at game/script.rpy:6 through a return" \
@@ -276,14 +281,15 @@ def test_a_called_menu_in_an_if_at_the_story_end_ends(tmp_path: Path
 def test_a_called_menu_in_an_if_whose_else_calls_keeps_its_join(
         tmp_path: Path) -> None:
     """Guard: the `else` calls another label, which the walk lays out
-    after the menu: the menu's join stays at its `return` (item 9o2f),
-    so the other label's line is not taken into the decision's routes,
-    and the folder validates with every item shown."""
-    out, manifest, ledger = extract(tmp_path, unconverted(
+    after the menu: the other label's line is in its own route, not in
+    the menu's."""
+    out, manifest, ledger = extract(tmp_path, untied(
         '        call talk\n    else:\n        call other\n',
         other=TALK + 'label other:\n    "Other."\n    return\n'))
-    assert texts(manifest) == ["Lead.", "You drink tea.",
-                               "You drink coffee.", "Other.", "After."]
+    assert paths(manifest) == {
+        (SEEN, "Tea"): ["(" + SEEN + ")", "You drink tea.", "After."],
+        (SEEN, "Coffee"): ["(" + SEEN + ")", "You drink coffee.", "After."],
+        ("not " + SEEN,): ["Other.", "After."]}
     no_empty_place(ledger)
     check_folder(tmp_path, out, manifest)
 

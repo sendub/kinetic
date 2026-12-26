@@ -53,6 +53,12 @@ def _case(kind: str) -> str:
         return _swap(TWO, '$ first = "hill"',
                      '$ first = renpy.random.choice(["hill", "x"])')
     if kind == "set-elsewhere":
+        # The `else` has no colon, so the parser does not convert the `if`.
+        return _swap(TWO, '    "Lead."\n',
+                     '    "Lead."\n    if met:\n'
+                     '        $ first = "hill"\n'
+                     '    else\n        "Met before."\n')
+    if kind == "set-in-a-chain":
         return _swap(TWO, '    "Lead."\n',
                      '    "Lead."\n    if renpy.seen_label("intro"):\n'
                      '        $ first = "hill"\n'
@@ -98,15 +104,15 @@ def _case(kind: str) -> str:
             '        jump joined\n',
             '        "Time passes."\n        jump joined\n'))
     if kind == "arm-unread":
-        # The hill's chain tests a value nothing sets, so the parser does
-        # not convert it: its scene is not read.
+        # A head of the hill's chain has no colon, so the parser does not
+        # convert it: its scene is not read.
         return _swap(_swap(TWO, RIVER_CHAIN, RIVER_CHAIN.replace(
             '        jump hill\n',
             '        "Time passes."\n        jump hill\n')),
             HILL_CHAIN, HILL_CHAIN.replace(
                 '        jump river\n',
                 '        "Time passes."\n        jump river\n').replace(
-                'if first == "hill":', 'if first == "hill" or mood:'))
+                "    else:\n", "    else\n"))
     if kind == "arm-python":
         return _swap(TWO, RIVER_CHAIN, RIVER_CHAIN.replace(
             '        jump hill\n',
@@ -166,7 +172,8 @@ def _case(kind: str) -> str:
 CASES = {
     "arm-elsewhere": (ff.ARM_ELSEWHERE, 25, 4),
     "not-literal": (ff.NOT_LITERAL, 10, 4),
-    "set-elsewhere": (ff.SET_ELSEWHERE, 5, 7),
+    "set-elsewhere": (ff.SET_ELSEWHERE, 5, 8),
+    "set-in-a-chain": (ff.MANY_BEFORE, 7, 7),
     "augmented": (ff.NOT_LITERAL, 4, 5),
     "entered": (ff.ENTERED, 5, 6),
     "nested-menu-leaves": (ff.NESTED_MENU_LEAVES, 21, 4),

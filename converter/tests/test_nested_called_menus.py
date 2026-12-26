@@ -39,6 +39,7 @@ from kinetic_extract import conditions
 
 from test_jump_menus import (LEAD, check_folder, detection, extract, ogg,
                              shape, texts)
+from test_straight_after import readings
 
 pytestmark = pytest.mark.browser
 
@@ -336,14 +337,12 @@ def test_guard_a_nested_menu_before_a_line_in_the_label(tmp_path: Path
     check_folder(tmp_path, out, manifest)
 
 
-def test_guard_a_block_of_an_unconverted_if_laid_out_after(tmp_path: Path
+def test_guard_a_block_of_an_untied_if_laid_out_after(tmp_path: Path
                                                            ) -> None:
     """Guard: the called menu's join path reaches the enclosing chain's
-    join, but the walk lays out what follows the `if` it does not
-    convert (a line the "x" route reads after the `if`) in the same
-    route next. Going on at the enclosing `continueAt` would leave that
-    line never shown, so the nested decision goes on at it (docs/plan.md
-    Phase 69 item 6; before, its routes ended the story)."""
+    join, but the walk lays out what follows the `if` it stands in (a line
+    the "x" route reads after the `if`) in the same route next: that line
+    is read by the ways that miss the menu alone."""
     out, manifest, _ledger = extract(tmp_path, (
         'default x = 1\n' + LEAD
         + '    $ x = renpy.random.randint(1, 3)\n'
@@ -359,17 +358,15 @@ def test_guard_a_block_of_an_unconverted_if_laid_out_after(tmp_path: Path
         '            return\n'
         'label waiting:\n    "You wait."\n    return\n' + NOTHING))
     two, not_two = "(x exactly 2)", "(x under 2 or x 3 or more)"
-    assert texts(manifest) == ["Lead.", two, not_two, "You drink tea.",
-                               "You drink coffee.", "You wait.", "After."]
-    assert shape(manifest) == [
-        {"after": not_two,
-         "routes": DRINKS, "continuing": "Coffee",
-         "continueAt": "You wait."},
-        {"after": "Lead.",
-         "routes": [("x exactly 2", two, two, "continue"),
-                    ("x under 2 or x 3 or more", not_two, "You wait.",
-                     "continue")],
-         "continuing": "x under 2 or x 3 or more", "continueAt": "After."}]
+    seen = "renpy.seen_label('intro')"
+    assert {picks: said[2:] for picks, said in readings(manifest).items()} == {
+        ("x exactly 2",): [two, "After."],
+        ("x under 2 or x 3 or more", seen, "Tea"): [
+            not_two, f"({seen})", "You drink tea.", "After."],
+        ("x under 2 or x 3 or more", seen, "Coffee"): [
+            not_two, f"({seen})", "You drink coffee.", "After."],
+        ("x under 2 or x 3 or more", f"not {seen}"): [
+            not_two, "You wait.", "After."]}
     check_folder(tmp_path, out, manifest)
 
 

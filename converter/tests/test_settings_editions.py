@@ -580,7 +580,10 @@ def test_a_build_alone_without_hints_asks_its_questionnaire(
     manifest, _ledger, _out = convert(
         tmp_path, project(tmp_path, "two", SECOND))
     assert len(manifest["branches"]) >= 2
-    assert "Good to see you again." not in texts(manifest)
+    # What the build before it left is the reader's to say.
+    met = next(b for b in manifest["branches"]
+               if b["routes"][0]["label"] == "met_guide is set")
+    assert "follows" not in met
 
 
 def test_an_unknown_hints_key_is_a_usage_error(tmp_path: Path) -> None:

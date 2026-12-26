@@ -31,6 +31,7 @@ from kinetic_extract import conditions
 
 from test_jump_menus import (LEAD, check_folder, extract, menu_reports, ogg,
                              shape, texts)
+from test_straight_after import readings
 
 pytestmark = pytest.mark.browser
 
@@ -313,13 +314,19 @@ def test_a_called_menu_inside_a_called_menus_choice(tmp_path: Path
     check_folder(tmp_path, out, manifest)
 
 
+SEEN = "renpy.seen_label('intro')"
+
+
+def paths(manifest: dict) -> dict[tuple[str, ...], list[str]]:
+    """Each reading past the opening picture and line."""
+    return {picks: said[2:] for picks, said in readings(manifest).items()}
+
+
 def test_a_return_other_paths_still_reach_keeps_its_join(tmp_path: Path
                                                          ) -> None:
-    """The called menu sits in a block of an `if` the converter does not
-    convert, whose other way also returns: the walk reads that way after
-    the menu, so the menu's join stays at its `return`, as before, and
-    the caller's next statement comes after both ways, in Ren'Py's
-    order."""
+    """The called menu sits in an arm of an `if` whose other way also
+    returns: the caller's next statement comes after both ways, in
+    Ren'Py's order."""
     out, manifest, ledger = extract(tmp_path, (
         'default flag = False\ndefault other = False\n' + LEAD +
         '    menu:\n'
@@ -335,42 +342,43 @@ def test_a_return_other_paths_still_reach_keeps_its_join(tmp_path: Path
         '        "Leave":\n            pass\n'
         '    return\n'
         'label pose:\n    "Pose."\n    return\n'))
-    assert texts(manifest) == ["Lead.", "Visit", "Stare", "Leave", "Plain.",
-                               "Pose.", "You stay.", "After."]
-    assert shape(manifest)[1] == outer(
-        [("Visit", "Visit", "Pose.", "continue"),
-         ("Stay", "You stay.", "You stay.", "continue")])
+    assert paths(manifest) == {
+        ("Visit", SEEN, "Stare"): [
+            "Visit", "(" + SEEN + ")", "Stare", "Pose.", "After."],
+        ("Visit", SEEN, "Leave"): [
+            "Visit", "(" + SEEN + ")", "Leave", "Pose.", "After."],
+        ("Visit", "not " + SEEN): ["Visit", "Plain.", "Pose.", "After."],
+        ("Stay",): ["You stay.", "After."]}
     assert menu_reports(ledger) == []
     check_folder(tmp_path, out, manifest)
 
 
 def test_a_join_at_the_end_of_a_block_is_still_a_join(tmp_path: Path
                                                       ) -> None:
-    """The `call` ends the last block of an `if` the converter does not
-    convert, whose first block ends the story: the join the menu follows
-    to the caller is that block's end, which has no line of its own, and
-    goes on to the line after the `if`. It is still a join: the routes
-    continue there, and the note names that line."""
+    """The `call` ends the last arm of an `if` whose first arm ends the
+    story: the join the menu follows to the caller is that arm's end, which
+    has no line of its own, and goes on to the line after the `if`. It is
+    still a join: the routes continue there, and the note names that
+    line."""
     out, manifest, ledger = extract(tmp_path, (
         'default a = False\ndefault b = False\n' + LEAD +
         '    if renpy.seen_label("intro"):\n        return\n    else:\n        call talk\n'
         '    "After."\n    return\n' + PASSES))
-    assert shape(manifest) == [{"after": "Lead.", "routes": TALK,
-                                "continuing": "Wait",
-                                "continueAt": "After."}]
+    assert paths(manifest) == {
+        (SEEN,): ["(" + SEEN + ")", "<ending>"],
+        ("not " + SEEN, "Rest"): ["(not " + SEEN + ")", "Rest", "After."],
+        ("not " + SEEN, "Wait"): ["(not " + SEEN + ")", "Wait", "After."]}
     note = next(n["note"] for n in ledger["branchDetection"]
-                if n["result"] == "detected")
+                if n["source"] == "game/script.rpy:13")
     assert "reaches the join at game/script.rpy:10 through a return" in note
     check_folder(tmp_path, out, manifest)
 
 
 def test_a_block_end_before_another_block_keeps_its_join(tmp_path: Path
                                                          ) -> None:
-    """The `call` ends a block of an `if` the converter does not convert,
-    inside a route, and the `if`'s other block calls another label: the
-    walk lays that block out next, in the same route, so the menu's join
-    does not go past it to where the enclosing decision continues, which
-    would leave the other block's lines in no route."""
+    """The `call` ends an arm of an `if` inside a route, and the `if`'s
+    other arm calls another label: the walk lays that arm out next, in the
+    same route, and its line is in its own route."""
     out, manifest, ledger = extract(tmp_path, (
         'default a = False\ndefault b = False\n' + LEAD +
         '    menu:\n'
@@ -380,10 +388,10 @@ def test_a_block_end_before_another_block_keeps_its_join(tmp_path: Path
         '        "Stay":\n            "You stay."\n'
         '    "After."\n    return\n' + PASSES +
         'label other:\n    "Other."\n    return\n'))
-    assert texts(manifest) == ["Lead.", "Visit", "Rest", "Wait", "Other.",
-                               "You stay.", "After."]
-    assert shape(manifest)[1] == outer(
-        [("Visit", "Visit", "Other.", "continue"),
-         ("Stay", "You stay.", "You stay.", "continue")])
+    assert paths(manifest) == {
+        ("Visit", SEEN, "Rest"): ["Visit", "(" + SEEN + ")", "Rest", "After."],
+        ("Visit", SEEN, "Wait"): ["Visit", "(" + SEEN + ")", "Wait", "After."],
+        ("Visit", "not " + SEEN): ["Visit", "Other.", "After."],
+        ("Stay",): ["You stay.", "After."]}
     assert menu_reports(ledger) == []
     check_folder(tmp_path, out, manifest)

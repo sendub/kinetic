@@ -134,7 +134,8 @@ def test_a_linear_menu_keeps_its_caption(tmp_path: Path, kind: str) -> None:
     assert texts(manifest) == ["Lead.", "Will you come with me?",
                                "You rest first.", "Well?", "Good.",
                                "I can't.", "We go."]
-    assert manifest.get("branches", []) == []
+    (tired,) = manifest["branches"]   # the chain, not the menu
+    assert tired["prompt"] == "Which fits your story so far?"
     (reason,) = menu_reports(ledger)
     assert "choice 2 (No) rejoins content read at" in reason
     assert any(NOTE in n for n in item_notes(ledger, manifest, "Well?"))
@@ -517,10 +518,11 @@ def test_a_route_looping_back_into_what_it_read(tmp_path: Path) -> None:
     check_folder(tmp_path, out, manifest)
 
 
-def test_a_route_that_only_loops_stays_a_rejoin(tmp_path: Path) -> None:
-    """Guard: route A's every path loops back to `loop` (Ren'Py reads
-    it again and again): no ending is known for it, so the menu stays
-    linear, its lines read in a row, as before."""
+def test_a_route_that_only_loops_reads_once(tmp_path: Path) -> None:
+    """Route A's every path loops back to `loop` (Ren'Py reads it again and
+    again): the route reads it once and ends, whatever the chain on the way
+    round tests (docs/plan.md Phase 69 item 7; before, a chain the
+    converter could not read kept the menu linear)."""
     out, manifest, ledger = extract(tmp_path, LEAD + (
         '    menu:\n'
         '        "A":\n'
@@ -530,9 +532,12 @@ def test_a_route_that_only_loops_stays_a_rejoin(tmp_path: Path) -> None:
         '                jump loop\n'
         '        "B":\n            "B1."\n'
         '    "After."\n    return\n'))
-    assert manifest.get("branches", []) == []
-    assert any("choice 1 (A) rejoins content read at" in r
-               for r in menu_reports(ledger))
+    assert shape(manifest) == [{
+        "after": "Lead.",
+        "routes": [("A", "A1.", "Tired.", "ending"),
+                   ("B", "B1.", "B1.", "continue")],
+        "continuing": "B", "continueAt": "After."}]
+    assert menu_reports(ledger) == []
     check_folder(tmp_path, out, manifest)
 
 

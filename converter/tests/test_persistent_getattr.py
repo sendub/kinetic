@@ -190,7 +190,8 @@ def test_a_condition_on_an_unknown_copy_is_the_readers_pick(
         tmp_path: Path) -> None:
     """The field differs on the ways there: the line reads as `met =
     persistent.met`, which the reader picks, and a test of the getattr
-    itself reads as a test of the field."""
+    itself reads as a test of the field, which the menu before it answers
+    (docs/plan.md Phase 69 item 7)."""
     script = (
         START +
         '    menu:\n'
@@ -219,11 +220,10 @@ def test_a_condition_on_an_unknown_copy_is_the_readers_pick(
     assert entry["readerPicks"] == (
         "met is set from another variable (persistent.met) at "
         "game/script.rpy:10")
-    (report,) = [r for r in ledger["report"]
-                 if r["statement"].startswith("if getattr")]
-    assert report["reason"].startswith(
-        "if chain not converted (reads persistent.met: persistent data, "
-        "kept across playthroughs)")
+    said = {item["id"]: item.get("text") for item in manifest["items"]}
+    meet, skip = manifest["branches"][0]["routes"]
+    assert said[meet["end"]] == "Remembered."
+    assert said[skip["end"]] == "Skip"
     check_folder(tmp_path, out, manifest)
 
 

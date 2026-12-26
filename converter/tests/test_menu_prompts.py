@@ -448,12 +448,13 @@ LINEAR = {
                     '        show bg\n'
                     '        "Down":\n            "You go down."\n'
                     '    "After."\n    return\n', "You go up."),
-    # A choice rejoining content another choice reads (`lost` is set
-    # nowhere, so its `if` is read as either way).
+    # A choice rejoining content another choice reads (the `else` has no
+    # colon, so the converter reads its `if` as either way).
     "rejoin": ('', '    menu:\n'
                '        "Hall":\n            jump hall\n'
                '        "Stairs":\n            "Up the stairs."\n'
                '            if lost:\n                jump hall_end\n'
+               '            else\n                pass\n'
                '            jump end\n'
                'label hall:\n    "The hall."\n'
                'label hall_end:\n    "The end of the hall."\n'

@@ -43,17 +43,16 @@ Design notes:
   (Phase 60 item 3): its caption, if any, and its choice text become
   narration lines where the menu stood, and the choice block is read in
   place as label flow.
-- An ``if``/``elif``/``else`` chain whose tests all read one variable
-  the script sets (docs/plan.md Phase 60 item 6; kinetic_extract.
-  conditions.read_chain, judged by every assignment of the project:
-  _scan_assignments) is read as a menu is: a MenuRecord with its
-  ``condition`` and a ``fork`` event whose ``bodies`` hold each arm read
-  as label flow, an absent ``else`` an empty arm. Any other chain is
-  reported, ``if chain not converted (why)``. Before any of that, a
-  label's chain on Ren'Py's `_in_replay` is rewritten as the story runs
-  it, `_in_replay` None (Phase 68 item 2), and so is one on a settled
-  setting, with its value (item 12; kinetic_extract.settings): _fold_runtime
-  in parser_lines.
+- An ``if``/``elif``/``else`` chain (docs/plan.md Phase 60 item 6, Phase
+  69 item 7; kinetic_extract.conditions.read_chain, judged by every
+  assignment of the project: _scan_assignments, else written_chain) is
+  read as a menu is: a MenuRecord with its ``condition`` and a ``fork``
+  event whose ``bodies`` hold each arm read as label flow, an absent
+  ``else`` an empty arm. One of arms nobody could notice is passed over
+  (_noticed). Before any of that, a label's chain on Ren'Py's
+  `_in_replay` is rewritten as the story runs it, `_in_replay` None
+  (Phase 68 item 2), and so is one on a settled setting, with its value
+  (item 12; kinetic_extract.settings): _fold_runtime in parser_lines.
 - A `call screen` whose screen's buttons each return a literal, with an
   `if` chain on `_return` directly after it (only `$` lines between,
   read at the start of each route, item 9), is read as a menu (docs/
@@ -1301,7 +1300,10 @@ def _fold_test(test: str, settled: dict[str, settings.Setting]
     got: bool | str | None = test
     if conditions.mentions_replay(test):
         got, kind = conditions.fold_replay(test), REPLAY_KIND
-        if got is None or isinstance(got, bool):
+        if got is None and "_in_replay" in (settled or {}):
+            # Compared with a label's name (Phase 69 item 7).
+            got = test
+        elif got is None or isinstance(got, bool):
             return got, kind
     if settled is not None and settings.mentions(got, settled):
         folded = settings.fold(got, settled)
@@ -1311,15 +1313,45 @@ def _fold_test(test: str, settled: dict[str, settings.Setting]
     return got, kind
 
 
+# What decides a test such as `False`.
+NO_VALUE = "a test that names no value"
+
+
 def _setting_words(test: str, settled: dict[str, settings.Setting]) -> str:
     """The settings a test reads, in words for a report."""
     names = sorted(settings.tested_names(test) & set(settled))
+    names += [name for name in settings.engine_names(test) if name in settled]
     parts = [f"{name} is {settled[name].value!r} ({settled[name].why})"
              for name in names]
     if "renpy.variant" in test:
         parts.append("renpy.variant is a desktop build's ("
                      + ", ".join(sorted(settings.DESKTOP_VARIANTS)) + ")")
+    if not parts:
+        return ("a setting: the reader's preferences as a new install has "
+                "them" if "preferences." in test else NO_VALUE)
     return "a setting: " + "; ".join(parts)
+
+
+def _fold_tests(tests: list[str | None],
+                settled: dict[str, settings.Setting] | None
+                ) -> tuple[list[bool | str], list[str | None],
+                           dict[str, settings.Setting] | None] | None:
+    """A chain's tests (an `else` None) as the story runs them: each one's
+    fold, the kind that decided it (_fold_test) and the settings they were
+    read by; None where they name none, or one the fold does not decide.
+    Read first with Ren'Py's own state too (docs/plan.md Phase 69 item
+    7)."""
+    for held in ([] if settled is None else [settings.for_chains(settled)]) \
+            + [settled]:
+        if not any(t is not None and (conditions.mentions_replay(t) or (
+                held is not None and settings.mentions(t, held)))
+                for t in tests):
+            return None
+        read = [(True, None) if test is None else _fold_test(test, held)
+                for test in tests]
+        if all(got is not None for got, _kind in read):
+            return [got for got, _k in read], [kind for _g, kind in read], held
+    return None
 
 
 def _fold_chain(lines: list[str], k: int, line: str, indent: int,
@@ -1332,21 +1364,10 @@ def _fold_chain(lines: list[str], k: int, line: str, indent: int,
     words = [statement_word(h) for _n, h in heads]
     tests = [None if w == "else" else h[len(w):].rstrip()[:-1].strip()
              for w, (_n, h) in zip(words, heads)]
-    if not any(t is not None and (conditions.mentions_replay(t) or (
-            settled is not None and settings.mentions(t, settled)))
-            for t in tests):
+    got = _fold_tests(tests, settled)
+    if got is None:
         return False
-    folded: list[bool | str] = []
-    by: list[str | None] = []
-    for test in tests:
-        if test is None:
-            got, kind = True, None
-        else:
-            got, kind = _fold_test(test, settled)
-        if got is None:
-            return False
-        folded.append(got)
-        by.append(kind)
+    folded, by, settled = got
     # Each arm's lines: from its head to the next head (index, stop).
     spans = [(n - 1, heads[a + 1][0] - 1 if a + 1 < len(heads) else j)
              for a, (n, _h) in enumerate(heads)]
@@ -1381,7 +1402,8 @@ def _fold_chain(lines: list[str], k: int, line: str, indent: int,
            for a in range(len(heads))):
         # An arm never taken that holds a label the story may jump to
         # (a quick-time menu's scene written under the chain's `else`):
-        # the chain is read as written, its labels' lines not left out.
+        # the chain is read as written, its labels' lines not left out
+        # (_labels_aside).
         return False
     for a, (n, h) in enumerate(heads):
         if a not in kept:
@@ -1424,8 +1446,10 @@ def _fold_chain(lines: list[str], k: int, line: str, indent: int,
                                    + f"{got}:")
         n, h = heads[kept[0]]
         if any(b == SETTING_KIND for b in by):
-            notes.append((n, h, "if chain read without its settings: "
-                                + kind_words[0]))
+            notes.append((n, h, (
+                "if chain read without its constant tests: "
+                if kind_words[0] == NO_VALUE else
+                "if chain read without its settings: ") + kind_words[0]))
         else:
             notes.append((n, h, f"if chain read without _in_replay: "
                                 f"{REPLAY_FALSE}"))
@@ -2558,6 +2582,10 @@ class FileParse:
         default_factory=list)
     known_variables: dict[str, list[conditions.Assignment]] = field(
         default_factory=dict)
+    # The same with the persistent fields the story sets, for the chains
+    # (conditions.with_fields).
+    chain_variables: dict[str, list[conditions.Assignment]] = field(
+        default_factory=dict)
     # Where this file sets variables by their names (_scan_name_sets).
     name_sets: conditions.NameSets = field(
         default_factory=conditions.NameSets)
@@ -2664,6 +2692,10 @@ class FileParse:
     # labels only a gallery replays (gallery_labels), shared by every
     # file (parse_project; docs/plan.md Phase 68 item 12).
     settled: dict[str, Any] = field(default_factory=dict)
+    # The arms never taken that hold a label: each's lines (from, to), the
+    # label it stands in and the global one (_labels_aside).
+    asides: list[tuple[int, int, str | None, str | None]] = field(
+        default_factory=list)
     gallery_labels: frozenset[str] = frozenset()
     # What gallery_facts found, for coverage to keep only the copies whose
     # originals the walk reaches (docs/plan.md Phase 68 item 16c).
@@ -4369,6 +4401,83 @@ def _hides(block: list[tuple[int, str]], says: bool, others: bool
         or re.match(r"\$\s*renpy\.jump\b", text) is not None
 
 
+# Events a reader sees and hears nothing of.
+_UNSEEN = frozenset({"set", "assign", "pause", "interact", "wait"})
+
+
+def _noticed(events: list[Event], menus: list[Any]) -> bool:
+    """Whether a reader may notice that ``events`` ran: anything shown,
+    heard or said, or the story led elsewhere, an `if` chain among them by
+    its arms (``menus``: the file's)."""
+    return any(
+        any(_noticed(body, menus) for body in event.flow.bodies)
+        if event.flow is not None and event.flow.menu is not None
+        and menus[event.flow.menu].condition is not None
+        else event.kind not in _UNSEEN for event in events)
+
+
+def _labels_aside(raw_lines: list[str], heads: list[tuple[int, str]],
+                  tests: list[str | None], spans: list[tuple[int, int]],
+                  result: FileParse, relname: str,
+                  where: tuple[str | None, str | None]
+                  ) -> list[tuple[int, str | None]] | str | None:
+    """A chain with an arm that is never taken and holds a label (`if
+    False:` over a label only a `call` comes to; docs/plan.md Phase 69 item
+    7), which _fold_chain leaves as written: the arms left, as _drawn_chain
+    gives them. The arm's lines are read after the file's last
+    (FileParse.asides), where only a jump or call to its label comes. Why
+    not, when the label's lines run on past the arm; None for any other
+    chain."""
+    dead = [k for k, (start, stop) in enumerate(spans)
+            if _holds_label(raw_lines, start, stop)]
+    got = _fold_tests(tests, result.settled) if dead else None
+    if got is None:
+        return None
+    folded, _by, held = got
+    kept: list[int] = []
+    for k, test in enumerate(folded):
+        if test is not False and (not kept or folded[kept[-1]] is not True):
+            kept.append(k)
+    dead = [k for k in dead if k not in kept]
+    if not dead:
+        return None
+    for k in dead:
+        if not _leaves_at_end(raw_lines, *spans[k]):
+            return ("an arm never taken holds a label whose lines run on past "
+                    "the arm")
+    settled_by = next((words for test in tests if test is not None
+                       and settings.mentions(test, held or {})
+                       and (words := _setting_words(test, held or {}))),
+                      REPLAY_FALSE)
+    for k, (n, head) in enumerate(heads):
+        if k not in kept:
+            result.reports.append(Report(
+                f"{relname}:{n}", head, f"if arm never taken: {settled_by}; "
+                + ("its label's lines are read where the story jumps or "
+                   "calls to it" if k in dead else "its lines left out")))
+    result.asides += [(*spans[k], *where) for k in dead]
+    return [(k, None if folded[k] is True else str(folded[k])) for k in kept]
+
+
+def _leaves_at_end(raw_lines: list[str], start: int, stop: int) -> bool:
+    """Whether lines[start:stop], an arm's, end in a `jump` or `return`
+    under nothing but labels: nothing runs on past them."""
+    indent = None
+    for m in range(stop - 1, start - 1, -1):
+        content = strip_comment(raw_lines[m])
+        word = statement_word(content.strip())
+        if not word:
+            continue
+        depth = len(content) - len(content.lstrip(" \t"))
+        if indent is None:
+            if word not in ("jump", "return"):
+                return False
+        elif depth < indent and word != "label":
+            return False
+        indent = depth if indent is None else min(indent, depth)
+    return indent is not None
+
+
 def _handle_chain(raw_lines: list[str], i: int, relname: str, lineno: int,
                   line: str, indent: int, result: FileParse,
                   events: list[Event], cur_label: str | None,
@@ -4376,18 +4485,19 @@ def _handle_chain(raw_lines: list[str], i: int, relname: str, lineno: int,
     """Read the `if` chain whose head was just read; the index the scan
     resumes at, after its last block.
 
-    A chain every test of which reads one variable the script sets
-    (kinetic_extract.conditions.read_chain, by the project's assignments)
-    becomes a MenuRecord with its ``condition`` and a ``fork`` event whose
-    ``bodies`` hold each arm read as label flow, an absent `else` an empty
-    arm (docs/plan.md Phase 60 item 6), a `label` in an arm read as label
-    flow (item 9p). One whose tests are named whole (conditions.
-    named_chain), or that has a `label` in an arm, stays as before at the
-    head of a loop (_loop_head); whether an arm leaves it (_leaves) is
-    kept for the timeline (item 9p2: before, a chain named whole with
-    such an arm stayed as before too). Another is reported, `if chain
-    not converted (why)`, its blocks skipped as before, their audio
-    reported, their jumps and calls a fork the walk follows."""
+    It becomes a MenuRecord with its ``condition`` (kinetic_extract.
+    conditions.read_chain, by the project's assignments, or written_chain)
+    and a ``fork`` event whose ``bodies`` hold each arm read as label flow,
+    an absent `else` an empty arm (docs/plan.md Phase 60 item 6), a `label`
+    in an arm read as label flow (item 9p). One whose tests are named
+    whole, or that has a `label` in an arm, is no question at the head of a
+    loop (_loop_head; prepare reads it, by ``loop``); one not converted
+    before docs/plan.md Phase 69 item 7 (``as_written``) whose arms a
+    reader would notice nothing of (_noticed) is passed over, what they set
+    read as Python. One an arm's head of which does not end in a colon,
+    which Ren'Py does not run, is reported, `if chain not converted`, its
+    blocks skipped, their audio reported, their jumps and calls a fork the
+    walk follows."""
     heads, j = _chain_heads(raw_lines, i, lineno, line, indent)
     source = f"{relname}:{lineno}"
     keywords = [statement_word(head)
@@ -4402,7 +4512,10 @@ def _handle_chain(raw_lines: list[str], i: int, relname: str, lineno: int,
              for kw, (_n, head) in zip(keywords, heads)]
     says = [any(map(_says, _flow_lines(raw_lines, start, stop)))
             for start, stop in spans]
-    drawn = _drawn_chain(heads, tests, blocks, says, result, source, line)
+    aside = _labels_aside(raw_lines, heads, tests, spans, result, relname,
+                          (cur_label, cur_global))
+    drawn = _drawn_chain(heads, tests, blocks, says, result, source, line) \
+        if aside is None else aside if isinstance(aside, list) else None
     if drawn is not None:
         # Each draw decided (docs/plan.md Phase 68 item 11): no arm left,
         # nothing read; the first left always holding, read in line.
@@ -4425,29 +4538,29 @@ def _handle_chain(raw_lines: list[str], i: int, relname: str, lineno: int,
     read: conditions.ChainCondition | str
     if not all(head.endswith(":") for _n, head in heads):
         read = "an arm's head does not end in a colon"
+    elif isinstance(aside, str):
+        read = aside
     else:
         # A `label` inside an arm is label flow: Ren'Py falls through it,
         # and a jump to it runs the rest of the arm (docs/plan.md Phase
         # 60 item 9p; before, the chain was not converted).
-        read = conditions.read_chain(tests, result.known_variables)
+        known = result.chain_variables
+        read = conditions.read_chain(tests, known, True)
+        if isinstance(read, str):
+            read = conditions.written_chain(tests, known, read)
         label_in_arm = any(statement_word(text) == "label"
                            for block in blocks for _m, text in block)
         leaves = _leaves(blocks)
-        if not isinstance(read, str) and (read.named is not None
-                                          or label_in_arm):
+        if read.named is not None or label_in_arm:
             # Named whole with an arm that leaves (unconverted before item
             # 9p2), its loop is also found past a quiet `if` and by a jump
             # back from its own arms; any other keeps item 9p's reading.
             head = _loop_head(raw_lines, lineno, indent, j, cur_global,
                               wide=read.named is not None and leaves)
-            if head is not None:
-                read = (f"the head of a loop: label {head} is jumped back "
-                        "to after it, so Ren'Py reads the test again each "
-                        "time round")
-        if not isinstance(read, str) and read.named is not None \
-                and not any(says):
-            read = ("a test named whole whose arms show no line: no "
-                    "choice a reader would see")
+            read.loop = head
+        if read.named is not None and not any(says) or read.loop is not None \
+                or read.variable.startswith("persistent."):
+            read.as_written = True
     if isinstance(read, str):
         result.reports.append(Report(
             source, line, f"if chain not converted ({read}): its blocks "
@@ -4469,12 +4582,27 @@ def _handle_chain(raw_lines: list[str], i: int, relname: str, lineno: int,
         if fork is not None:
             events.append(Event("fork", source, text=line, flow=fork))
         return j
+    menus = len(result.menus)
     bodies: list[list[Event]] = []
     for start, stop in spans:
         body: list[Event] = []
         _scan_lines(raw_lines, start, stop, relname, result, body,
                     cur_label, cur_global)
         bodies.append(body)
+    if read.as_written and not any(
+            _noticed(body, result.menus) for body in bodies):
+        # Nothing to choose (docs/plan.md Phase 69 item 7): what the arms
+        # set is read for the values as before.
+        del result.menus[menus:]
+        result.reports.append(Report(
+            source, line, "if chain passed over: its arms only set values "
+            "or call the game's own code, which show a reader nothing and "
+            "lead nowhere, so there is nothing to choose"))
+        code = _chain_code(raw_lines, lineno - 1, j)
+        if code is not None:
+            events.append(Event("assign", source, text=code,
+                                code_line=lineno))
+        return j
     read.heads = [head for _n, head in heads]
     read.label = cur_global
     read.written = list(read.heads)
@@ -6017,6 +6145,16 @@ def function_references(raw_lines: list[str], names: set[str]
     return out
 
 
+# A function that takes any keyword, and a call with one or more.
+_ANY_KEYWORD_RE = re.compile(r"\bdef\s+(\w+)\s*\([^#]*\*\*\s*\w+")
+_KEYWORD_RE = re.compile(r"[(,]\s*([A-Za-z_]\w*)\s*=(?!=)")
+# A persistent field set by a name that is not written there.
+_FIELD_BY_NAME_RE = re.compile(
+    r"\bsetattr\s*\(\s*(?:store\s*\.\s*)?persistent\s*,\s*[^\"'\s]"
+    r"|\bpersistent\s*\.\s*__dict__|\bvars\s*\(\s*persistent\b")
+_CALLED_RE = re.compile(r"\b([A-Za-z_]\w*)\s*\(")
+
+
 def _scan_name_sets(raw_lines: list[str], relname: str
                     ) -> conditions.NameSets:
     """Where Python or a screen sets variables by their names
@@ -6030,6 +6168,16 @@ def _scan_name_sets(raw_lines: list[str], relname: str
         out.quoted.update(_QUOTED_NAME_RE.findall(
             _NAME_USED_RE.sub("", text)))
         source = f"{relname}:{n + 1}"
+        if "(" in text and ("=" in text or "**" in text
+                            or text.rstrip().endswith("(")):
+            whole = text if text.count("(") <= text.count(")") else \
+                _continued(raw_lines, n, text.strip(), 5000)[0]
+            out.any_keyword.update(_ANY_KEYWORD_RE.findall(whole))
+            if names := _KEYWORD_RE.findall(whole):
+                for function in _CALLED_RE.findall(whole):
+                    out.keywords.setdefault(function, set()).update(names)
+        if "persistent" in text and _FIELD_BY_NAME_RE.search(text):
+            out.fields = out.fields or source
         for m in _WALRUS_RE.finditer(text):
             out.written.setdefault(m.group(1), source)
         if _ANY_SET_RE.search(text):
@@ -6083,7 +6231,9 @@ def parse_file(text: str, relname: str,
                settled: dict[str, settings.Setting] | None = None,
                answers: dict[int, str] | None = None,
                folds: FileFolds | None = None,
-               statement_readings: Any = None
+               statement_readings: Any = None,
+               chain_variables: dict[str, list[conditions.Assignment]]
+               | None = None
                ) -> FileParse:
     """Parse one .rpy source; never raises on unknown statements.
     ``creator_statements`` are statement names other files register;
@@ -6100,11 +6250,14 @@ def parse_file(text: str, relname: str,
     ``folds`` the hints file's other folds (FileFolds), and
     ``statement_readings`` the project's creator-defined statements read
     from their definitions (statement_reading.Readings), for those the
-    hook does not convert."""
+    hook does not convert; ``chain_variables`` is ``variables`` with the
+    persistent fields the story sets (conditions.with_fields; default:
+    this file's own)."""
     result = FileParse(relname=relname,
                        creator_statements=set(creator_statements),
                        statement_hook=statement_hook,
-                       statement_readings=statement_readings)
+                       statement_readings=statement_readings,
+                       settled=settled or {})
     replay_notes: list[tuple[int, str, str]] = []
     folded: dict[int, str] = {}
     raw_lines = parser_lines(text, replay_notes, settled, folded, answers,
@@ -6130,6 +6283,9 @@ def parse_file(text: str, relname: str,
     result.assignment_scan += held
     if variables is None:
         result.known_variables.update(conditions.by_variable(held))
+    result.chain_variables = (
+        chain_variables if chain_variables is not None else
+        conditions.with_fields(result.known_variables, result.attribute_sets))
     _scan_settings(raw_lines, relname, result)
     result.story_reports_from = len(result.reports)
     # What _fold_runtime did, among the walk's reports: dropped with the
@@ -6144,6 +6300,15 @@ def parse_file(text: str, relname: str,
 
     _scan_lines(raw_lines, 0, len(raw_lines), relname, result,
                 result.events, None, None)
+    # The arms never taken whose labels the story may jump to, each after
+    # what ends the lines before it (_labels_aside).
+    for start, stop, label, holder in result.asides:
+        source = f"{relname}:{start}"
+        result.events.append(Event(
+            "return", source, text="return",
+            flow=FlowStep("return", source, "return")))
+        _scan_lines(raw_lines, start, stop, relname, result, result.events,
+                    label, holder)
     return result
 
 
@@ -7043,6 +7208,9 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
     variables.update(conditions.by_variable(
         [a for rel, lines in lines_of
          for a in _scan_held(lines, rel, dicts)]))
+    chain_variables = conditions.with_fields(
+        variables, [a for rel, lines in lines_of
+                    for a in _scan_attribute_sets(lines, rel)])
     # How often the project names each store function (item 9q2).
     names = {d.name for rel, lines in lines_of
              for d in _scan_py_defs(lines, rel) if d.kind == "def"}
@@ -7066,7 +7234,8 @@ def parse_project(game_dir: Path, files_glob: str | None = None,
         parsed = parse_file(text, rel, creator, variables, function_refs,
                             screens, statement_hook, settled,
                             answered.get(rel), folds_of(rel),
-                            statement_readings=readings)
+                            statement_readings=readings,
+                            chain_variables=chain_variables)
         parsed.settled = settled
         parsed.gallery_labels = gallery
         parsed.gallery = found_gallery

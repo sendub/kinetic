@@ -51,7 +51,10 @@ by its test, no arm dropped; a value it reads itself must be one every
 place that sets it the converter reads (Python setting a literal, or a
 copy of such a value, counts: item 9p2), and a part of a collection by
 literal keys one whose every change the converter reads
-(_items_unread).
+(_items_unread). Any other chain (a function called, run-time state, a
+part by a computed key) is asked too (written_chain, written_test;
+docs/plan.md Phase 69 item 7): each part of its tests in words where it
+has them, else as the script writes it, the reader picking.
 
 A chain on its own label's parameter that every call of the label gives
 a literal is a ``pick`` (item 9k: call_picks): no decision, the walk
@@ -95,7 +98,7 @@ from functools import lru_cache
 from itertools import product
 from math import gcd, prod
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterable, Iterator
 
 from . import paths, text_tags
 
@@ -267,11 +270,34 @@ def call_values(args: str | None, params: list[Param]) -> dict[str, Any]:
     return out
 
 
+# Where a persistent field with no `default` has its value from.
+FIRST_PLAYTHROUGH = "a first playthrough"
+
+
 def by_variable(assignments: list[Assignment]
                 ) -> dict[str, list[Assignment]]:
     out: dict[str, list[Assignment]] = {}
     for a in assignments:
         out.setdefault(a.var, []).append(a)
+    return out
+
+
+def with_fields(variables: dict[str, list[Assignment]],
+                dotted: Iterable[Assignment]
+                ) -> dict[str, list[Assignment]]:
+    """``variables`` with the persistent fields the story sets among the
+    ``dotted`` names' sets, each None at first as a first playthrough has
+    it unless a `default` gives it a value. What a screen (an options
+    screen, a gallery) sets one to is no part of the story (docs/plan.md
+    Phase 69 item 7)."""
+    out = dict(variables)
+    fields: dict[str, list[Assignment]] = {}
+    for a in dotted:
+        if a.var.startswith("persistent.") and a.op != "screen":
+            fields.setdefault(a.var, []).append(a)
+    for var, sets in fields.items():
+        out[var] = (variables.get(var) or [Assignment(
+            var, "default", "None", FIRST_PLAYTHROUGH)]) + sets
     return out
 
 
@@ -393,9 +419,17 @@ def item_name(node: ast.AST, variables: dict[str, list[Assignment]]
     return f"{base}[{key!r}]"
 
 
+@lru_cache(maxsize=None)
 def is_item(var: str) -> bool:
-    """Whether ``var`` names a dictionary's part (item_name)."""
-    return var.endswith(("]", ")")) and not var.endswith(ITEMS)
+    """Whether ``var`` names a dictionary's part (item_name), and is not a
+    test that names no variable (written_chain)."""
+    if not var.endswith(("]", ")")) or var.endswith(ITEMS):
+        return False
+    try:
+        node = ast.parse(var, mode="eval").body
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return False
+    return _item_parts(node) is not None
 
 
 @dataclass
@@ -414,19 +448,40 @@ class NameSets:
     # Every name the script has in quotes, but where a line reads or sets
     # the variable by it there and then (`SetVariable("x", 5)`).
     quoted: set[str] = field(default_factory=set)
+    # The first place that sets a persistent field by a name in a variable
+    # (`setattr(persistent, name, value)`).
+    fields: str | None = None
+    # The functions that take any keyword (`def put(**values):`), and each
+    # function called with keywords -> their names (`put(x=5)`).
+    any_keyword: set[str] = field(default_factory=set)
+    keywords: dict[str, set[str]] = field(default_factory=dict)
 
     def add(self, other: "NameSets") -> None:
         self.written = {**other.written, **self.written}
         self.handed = self.handed or other.handed
         self.built = self.built or other.built
         self.quoted |= other.quoted
+        self.fields = self.fields or other.fields
+        self.any_keyword |= other.any_keyword
+        for function, names in other.keywords.items():
+            self.keywords.setdefault(function, set()).update(names)
+
+    def is_handed(self, name: str) -> bool:
+        """Whether the script gives ``name`` to code that may set the
+        variable of that name: in quotes, or as a keyword of a function
+        that takes any."""
+        return name in self.quoted or any(
+            name in self.keywords.get(function, ())
+            for function in self.any_keyword)
 
     def why(self, var: str, named: bool = False) -> str | None:
         """Why ``var`` may hold a value no Assignment gives it, else
         None; with ``named``, only where a line has its name."""
         name = re.split(r"[.\[]", var)[0]
-        at = self.written.get(name) or (
-            self.handed if name in self.quoted else None) or (
+        written, handed = self.written.get(name), self.handed
+        if var.startswith("persistent."):
+            name, handed = var.split(".")[1], self.fields
+        at = written or (handed if self.is_handed(name) else None) or (
             None if named else self.built)
         return f"{var} may be set by its name at {at}" if at else None
 
@@ -570,8 +625,8 @@ _NOT_STORY = {
     "achievement": "Ren'Py's achievements",
 }
 # Ren'Py's own run-time names a chain reads (item 9k): `_return` is a
-# variable the reader picks the value of (RETURNED), the rest stay
-# unconverted.
+# variable the reader picks the value of (RETURNED), the rest are tied to
+# nothing (written_chain).
 RETURNED = "is the value a call or `call screen` returned"
 _RUN_TIME = {
     "_in_replay": "is whether a replay is playing (the label a gallery "
@@ -678,6 +733,14 @@ def persistent_field(node: ast.AST | None) -> str | None:
     return f"persistent.{name.value}"
 
 
+def _field(node: ast.AST) -> str | None:
+    """The persistent field ``node`` reads (`persistent.x`, or as
+    persistent_field reads it), else None."""
+    dotted = (_dotted(node) or "").removeprefix("store.")
+    return dotted if re.fullmatch(r"persistent\.[A-Za-z_]\w*", dotted) \
+        else persistent_field(node)
+
+
 def _variable(node: ast.AST) -> tuple[str | None, str | None]:
     """(the variable ``node`` reads, None) or (None, why it is none)."""
     if isinstance(node, ast.Name):
@@ -728,11 +791,16 @@ def _literals(node: ast.AST, many: bool) -> tuple[Any, ...] | None:
 
 def read_test(text: str,
               variables: dict[str, list[Assignment]] | None = None,
-              ) -> tuple[Test | None, str | None]:
+              fields: bool = False) -> tuple[Test | None, str | None]:
     """(the test, None) for an arm's condition text, or (None, why the
     converter does not read it). With ``variables`` a part of a dictionary
-    among them is a variable of its own (item_name)."""
+    among them is a variable of its own (item_name), and with ``fields`` a
+    persistent field the story sets."""
     def subject(node: ast.AST) -> tuple[str | None, str | None]:
+        if fields and variables is not None:
+            held = _field(node)
+            if held in variables:
+                return held, None
         item = None if variables is None else item_name(node, variables)
         return (item, None) if item is not None else _variable(node)
 
@@ -1122,7 +1190,7 @@ def phrase_names(phrase: Any) -> set[str]:
         return {phrase[2], phrase[3]}
     if kind in ("has", "hasNot"):
         return {phrase[1]} | phrase_names(phrase[2])
-    if kind == "term":
+    if kind in ("term", "code"):
         return {phrase[1]}
     if kind in ("atLeast", "under", "exactly", "between", "either", "set",
                 "notSet", "is", "isNot"):
@@ -1245,6 +1313,15 @@ class ChainCondition:
     # Why the case a chain with no `else` leaves over may come (prepare;
     # docs/plan.md Phase 69 item 5c), None when it may not.
     left_over: str | None = None
+    # Whether it was not converted before docs/plan.md Phase 69 item 7: a
+    # question then only where its arms' pictures and sounds stay (prepare),
+    # its labels told apart (render).
+    as_written: bool = False
+    # Whether its arms differ only by the sound heard under the lines after
+    # it: a decision though no arm shows anything (kinetic_extract.flow).
+    heard: bool = False
+    # The label it is the head of the loop of: no question.
+    loop: str | None = None
 
     def leftover(self) -> int | None:
         """The arm that is the case no arm written tests, None for a chain
@@ -1287,6 +1364,12 @@ class ChainCondition:
             return name_for(self.names, var, tag, self.base)
         labels = [fit(render(p, words, name, choice or (lambda t: t)),
                       LABEL_MAX) for p in self.phrases]
+        if self.as_written:
+            for k, label in enumerate(labels):
+                # No route worded as another (Phase 69 item 7).
+                if label in labels[:k]:
+                    mark = f" ({k + 1})"
+                    labels[k] = fit(label, LABEL_MAX - len(mark)) + mark
         asides = [words.say("aside", label=label) for label in labels]
         prompt = fit(words.say("prompt"), PROMPT_MAX)
         return prompt, labels, asides, words.fell_back
@@ -1294,19 +1377,19 @@ class ChainCondition:
 
 def read_chain(conditions: list[str | None],
                variables: dict[str, list[Assignment]],
-               ) -> ChainCondition | str:
+               fields: bool = False) -> ChainCondition | str:
     """The chain whose arms' conditions are ``conditions`` (None for an
     `else`), or why it stays as before: a test the converter does not
     read, more than one variable, a variable the script does not set, a
     test by size on what is not a whole number. A chain on a variable
     some place the converter does not read sets, or on `_return`, has
-    ``unread`` (unread_reason; item 9k)."""
+    ``unread`` (unread_reason; item 9k). ``fields``: as for read_test."""
     tests: list[Test | None] = []
     for text in conditions:
         if text is None:
             tests.append(None)
             continue
-        test, why = read_test(text, variables)
+        test, why = read_test(text, variables, fields)
         if test is None:
             return named_chain(conditions, variables) or why \
                 or "not a test the converter reads"
@@ -1387,6 +1470,123 @@ def named_chain(conditions: list[str | None],
                           [], False, unread=unread, named=phrases,
                           named_else=otherwise, reads=list(reads),
                           texts=list(conditions))
+
+
+def written_chain(conditions: list[str | None],
+                  variables: dict[str, list[Assignment]], why: str
+                  ) -> ChainCondition:
+    """A chain neither reader reads, for the reason ``why``: the reader
+    picks, each arm's test said as far as the converter names it and else
+    as the script writes it (docs/plan.md Phase 69 item 7)."""
+    reads: list[str] = []
+    for text in conditions:
+        reads += _reads(text) if text is not None else []
+    tested = [text for text in conditions if text is not None]
+    return ChainCondition(
+        ", ".join(dict.fromkeys(reads)) or tested[0],
+        [None] * len(conditions), [], [], False, unread=why,
+        named=[None if text is None else written_test(text, variables)
+               for text in conditions],
+        named_else=written_test(tested[0], variables, negate=True)
+        if len(tested) == 1 else None,
+        reads=list(dict.fromkeys(reads)), texts=list(conditions),
+        as_written=True)
+
+
+def _reads(text: str) -> list[str]:
+    """The names a test reads, not the functions it calls."""
+    try:
+        tree = ast.parse(text.strip(), mode="eval")
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return []
+    called = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    held = {id(n.value) for n in ast.walk(tree)
+            if isinstance(n, ast.Attribute)}
+    return [dotted for n in ast.walk(tree) if id(n) not in called | held
+            and (dotted := _dotted(n)) is not None]
+
+
+def written_test(text: str, variables: dict[str, list[Assignment]],
+                 negate: bool = False) -> tuple[Any, ...]:
+    """A test's phrase, its parts the converter does not name said as the
+    script writes them (written_chain)."""
+    try:
+        node = ast.parse(text.strip(), mode="eval").body
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        code = " ".join(text.split())
+        return ("code", f"not ({code})" if negate else code)
+    try:
+        return _said(node, negate, variables)
+    except RecursionError:
+        return ("code", " ".join(text.split()))
+
+
+def _said(node: ast.AST, negate: bool,
+          variables: dict[str, list[Assignment]]) -> tuple[Any, ...]:
+    while isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        negate, node = not negate, node.operand
+    try:
+        return _tree_phrase(_logic(node, negate, variables, {}))
+    except _Unnamed:
+        pass
+    parts: list[ast.AST] = []
+    every = not negate
+    if isinstance(node, ast.BoolOp):
+        parts, every = node.values, isinstance(node.op, ast.And) != negate
+    elif isinstance(node, ast.Compare) and len(node.ops) > 1:
+        sides = [node.left, *node.comparators]
+        parts = [ast.Compare(sides[k], [op], [sides[k + 1]])
+                 for k, op in enumerate(node.ops)]
+    if parts:
+        out = _said(parts[0], negate, variables)
+        for part in parts[1:]:
+            out = ("and" if every else "or", out,
+                   _said(part, negate, variables))
+        return out
+    pair = _said_pair(node, negate) if isinstance(node, ast.Compare) \
+        else None
+    if pair is not None:
+        return pair
+    code = _code(node)
+    if isinstance(node, (ast.Name, ast.Attribute, ast.Subscript)) \
+            or persistent_field(node) is not None:
+        return ("notSet" if negate else "set", code)
+    if negate:
+        code = f"not {code}" if isinstance(node, ast.Call) \
+            else f"not ({code})"
+    return ("code", code)
+
+
+def _code(node: ast.AST) -> str:
+    """A value as the script writes it, a persistent field by its name."""
+    return persistent_field(node) or ast.unparse(node)
+
+
+def _said_pair(node: ast.Compare, negate: bool
+               ) -> tuple[Any, ...] | None:
+    """Two values compared, None for a comparison the converter has no
+    words for."""
+    op = _OPS.get(type(node.ops[0]))
+    left, right = node.left, node.comparators[0]
+    if op is None:
+        return None
+    if op in _FLIPPED and _literals(left, False) is not None:
+        left, right, op = right, left, _FLIPPED[op]
+    values = _literals(right, op in ("in", "not in"))
+    a = _code(left)
+    if values is not None and _literals(left, False) is None and not (
+            op in ORDERING and not _whole(values[0])):
+        test = Test(a, op, values)
+        said = _test_phrase(test.negated() if negate else test)
+        return None if said == SOMETIMES else said
+    if op in ("in", "not in"):
+        value = _literals(left, False)
+        return ("has" if (op == "in") != negate else "hasNot", _code(right),
+                ("value", value[0]) if value is not None else ("term", a))
+    if op in ("is", "is not"):
+        return ("is" if (op == "is") != negate else "isNot", a,
+                ("term", _code(right)))
+    return ("than", _THAN[_NEGATED[op] if negate else op], a, _code(right))
 
 
 def _held_unread(var: str, sets: list[Assignment]) -> str | None:
@@ -1662,6 +1862,11 @@ def render(phrase: tuple[Any, ...], words: "Words",
         return _as_text(value_text(phrase[1]))
     if kind == "term":
         return _as_text(name(phrase[1]))
+    if kind == "code":
+        # A test the converter has no words for (Phase 69 item 7).
+        said = name(phrase[1])
+        return _as_text(said if said != phrase[1]
+                        else said.replace("{", "{{"))
     if kind == "or":
         return words.say("or", first=render(phrase[1], words, name, choice),
                          second=render(phrase[2], words, name, choice))
@@ -2105,9 +2310,10 @@ def classify(cond: ChainCondition, sets: list[Assignment],
             followed = None   # a choice keeps what is not known
         kept = followed
         if followed is not None:
-            cond.tie_check, lost, cond.not_checked = ties().check(
+            cond.tie_check, missed, cond.not_checked = ties().check(
                 cond.record, var, sets, followed[0])
-            if lost or cond.tie_check == "disproved":
+            lost = missed - {arm for _p, arm in followed[0].ways(cond.arm_of)}
+            if missed or cond.tie_check == "disproved":
                 followed = None
         if followed is None:
             followed = ties().tie(cond.record, var, sets, cond.arm_of)
@@ -2117,6 +2323,9 @@ def classify(cond: ChainCondition, sets: list[Assignment],
                 # Right after every choice; the ways that miss the menu
                 # are asked, their arm among the routes.
                 followed, (cond.open_arm,) = kept, lost
+            elif kept is not None and not lost \
+                    and cond.tie_check != "disproved":
+                followed = kept   # a reader who made no pick is asked
         if followed is None and cond.tie_check != "disproved":
             taken_there = ties().arms(cond.record, var, sets, cond.arm_of)
             if taken_there is not None:
@@ -2177,8 +2386,12 @@ def classify(cond: ChainCondition, sets: list[Assignment],
             if own and given is not None and k not in cond.no_value \
                     and not given(own):
                 cond.no_value[k] = f"no value the game gives {var} takes it"
-            if not own or k in cond.no_value:
+            if k in cond.no_value or not own and not (
+                    test is None and cond.unread and any(cond.heads[k:])):
                 dead.append(k)
+            elif not own:
+                # Its `else` takes a value that is no whole number.
+                cond.phrases[k] = ("otherwise",)
             else:
                 cond.phrases[k] = range_phrase(var, own, test is None)
         return dead
@@ -2415,8 +2628,11 @@ def _uncovered(texts: list[str | None],
     (docs/plan.md Phase 69 item 5c). A counter counts as one value for each
     stretch of whole numbers no test tells apart, where it is only compared
     with whole numbers."""
-    tests = [ast.parse(text.strip(), mode="eval").body
-             for text in texts if text is not None]
+    try:
+        tests = [ast.parse(text.strip(), mode="eval").body
+                 for text in texts if text is not None]
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return "a test there is not Python 3's", 0
     names: dict[str, str] = {}   # a variable -> the name it is tried as
     against: dict[str, set[int] | None] = {}   # the numbers it is tested by
 
@@ -2637,6 +2853,91 @@ def _persistent_copies(parses: list[tuple[str, Any]],
     return out, copied
 
 
+# A place in the story's events: a block's, the index there and the place
+# the block goes on to.
+After = Any
+
+# Events of an arm that only shows or plays something (_one_arm).
+_SILENT = frozenset({"set", "assign", "pause", "interact", "wait", "with"})
+_SHOWN = _SILENT | {"visual", "hide", "stop-movie", "video", "audio"}
+
+
+def _one_arm(bodies: list[list[Any]], rest: Iterator[Any], parsed: Any
+             ) -> int | str | None:
+    """Whether a chain's arms, which only show pictures or play sounds,
+    leave no difference while a line is said (docs/plan.md Phase 69 item 7):
+    the first arm that shows or plays something, to read alone; None for a
+    question, "heard" for one whose arms differ only by a sound that goes
+    on. ``rest``: the events after the chain (prepare's following)."""
+    left: list[dict[str, list[str]]] = []
+    for body in bodies:
+        marks: dict[str, list[str]] = {}
+        todo = list(body)
+        while todo:
+            event = todo.pop(0)
+            flow = event.flow
+            if event.kind == "fork" and flow.menu is not None \
+                    and parsed.menus[flow.menu].condition is not None:
+                # A chain in the arm: every arm of it may be the reader's.
+                todo[:0] = [one for inner in flow.bodies for one in inner]
+                continue
+            if event.kind not in _SHOWN:
+                return None
+            if event.kind == "audio":
+                marks.setdefault(event.cue.channel, []).append(
+                    event.cue.statement)
+            elif event.kind not in _SILENT:
+                if event.scene:
+                    marks[""] = []
+                marks.setdefault("", []).append(
+                    f"{event.kind} {event.text or event.name} {event.at}")
+        left.append(marks)
+    # A sound effect is over by the time the next line is read.
+    differ = {key for marks in left for key in marks
+              if key not in ("sound", "audio")
+              and any(marks.get(key) != other.get(key) for other in left)}
+    for event in rest:
+        if not differ or event.kind in ("return", "back"):
+            break
+        if event.scene:
+            differ.discard("")
+        elif event.kind == "audio" and event.cue.action != "queue":
+            differ.discard(event.cue.channel)
+        elif event.kind not in _SHOWN and event.kind != "label" \
+                and not (event.kind == "screen"
+                         and event.text.startswith("show")):
+            # A screen shown over the story does not wait for the reader.
+            return None if "" in differ else "heard"
+    return next((k for k, marks in enumerate(left) if marks), 0)
+
+
+def _leads_off(body: list[Any]) -> bool:
+    """Whether an arm never runs on past the chain: it ends in a jump or
+    return, or in a menu or chain each arm of which does."""
+    last = body[-1] if body else None
+    if last is None or last.kind != "fork" or last.flow.menu is None:
+        return last is not None and last.kind in ("jump", "return")
+    return bool(last.flow.bodies) and all(
+        _leads_off(arm) for arm in last.flow.bodies)
+
+
+def _first_time(cond: ChainCondition, variables: dict[str, list[Assignment]]
+                ) -> int:
+    """The arm a chain's tests take with the values the game starts with,
+    those not known taken as unset."""
+    from .values import evaluate, parse_expr
+
+    def get(name: str) -> Any:
+        return next((a.literal() for a in variables.get(name, ())
+                     if a.op in ("default", "define")
+                     and a.literal() is not UNKNOWN), False)
+
+    for k, text in enumerate(cond.texts):
+        if text is None or evaluate(parse_expr(text), get) is True:
+            return k
+    return len(cond.texts) - 1
+
+
 def prepare(parses: list[tuple[str, Any]], base: str | None = None,
             names: dict[str, Any] | None = None,
             start_label: str | None = None) -> None:
@@ -2652,8 +2953,11 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
 
     base = base or ENGLISH
     names = names or {}
-    scanned = by_variable([a for _rel, parsed in parses
-                           for a in getattr(parsed, "assignment_scan", [])])
+    scanned = with_fields(
+        by_variable([a for _rel, parsed in parses
+                     for a in getattr(parsed, "assignment_scan", [])]),
+        [a for _rel, parsed in parses
+         for a in getattr(parsed, "attribute_sets", [])])
     # A persistent field's copy read as its value (Phase 68 item 3),
     # worked out once, when a chain or menu still to prepare needs it.
     read_copies: list[tuple[dict[str, list[Assignment]], set[str]]] = []
@@ -2663,6 +2967,12 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
             read_copies.append(_persistent_copies(parses, scanned,
                                                   start_label))
         return read_copies[0]
+
+    def sets_for(cond: ChainCondition) -> list[Assignment]:
+        """What sets the variable a chain is on, none for one named whole."""
+        return [] if cond.named is not None else sets_of(
+            cond.variable, copies()[0])
+
     choice_of: dict[str, tuple[Any, int]] = {}
     for _rel, parsed in parses:
         for record in parsed.menus:
@@ -2767,7 +3077,7 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
                              for arm, text in why.items()}
             leave_out(cond, parsed_of[id(cond.record)],
                       sorted(cond.no_value),
-                      len(sets_of(cond.variable, copies()[0])))
+                      len(sets_for(cond)))
             cond.kept = [arm for arm in cond.kept if arm not in why]
             word(cond)
             for c, arms in after:
@@ -2797,7 +3107,7 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
             value a line there sets."""
             if asks(cond):
                 return cond.named is None and not cond.unread \
-                    and ties().cut_off(sets_of(cond.variable, copies()[0]),
+                    and ties().cut_off(sets_for(cond),
                                        (), frozenset(gone))
             if cond.kind != "follows" or cond.answered \
                     or cond.record.skip_reason is not None:
@@ -2809,7 +3119,7 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
 
         def settle(cond: ChainCondition) -> None:
             """Read a ``broken`` chain by the ways that are left."""
-            sets = sets_of(cond.variable, copies()[0])
+            sets = sets_for(cond)
             left = ties().arms(
                 cond.record, cond.variable, sets,
                 lambda value: next((k for k, test in enumerate(cond.tests)
@@ -2867,6 +3177,77 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
             for _rel, parsed in parses:
                 parsed.events[:] = opened(parsed.events, in_line)
 
+    # Where each label's lines are, built when a chain needs them.
+    label_at: dict[str, After] = {}
+
+    def following(events: list[Any], k: int, after: After
+                  ) -> Iterator[tuple[Any, Any]]:
+        """The events the story goes on to from ``events[k]``, out of the
+        blocks they are in and by literal jumps, up to one that parts."""
+        at: After = (events, k, after)
+        been: set[str] = set()
+        while at is not None:
+            events, k, after = at
+            if k == len(events):
+                at = after
+                continue
+            at = (events, k + 1, after)
+            event = events[k]
+            if event.kind == "jump":
+                if not label_at:
+                    label_at.update(
+                        (one.name, (parsed.events, n + 1, None))
+                        for _rel, parsed in reversed(parses)
+                        for n, one in enumerate(parsed.events)
+                        if one.kind == "label")
+                target = event.flow.target or ""
+                if target in been or target not in label_at:
+                    return
+                been.add(target)
+                at = label_at[target]
+                continue
+            yield event
+
+    def loop_head(cond: ChainCondition, event: Any, parsed: Any,
+                  after: After) -> Any:
+        """A chain at the head of a loop as the walk reads it (docs/plan.md
+        Phase 69 item 7): the arm a reader comes to the first time round,
+        then those that leave the loop, and where none so far runs on to
+        what follows the chain, one that does; no decision."""
+        flow, record = event.flow, cond.record
+        leaving = [k for k, body in enumerate(flow.bodies) if _leads_off(body)]
+        stays = [k for k in range(len(flow.bodies)) if k not in leaving]
+        first = _first_time(cond, copies()[0])
+        order = [first, *(k for k in leaving if k != first)]
+        if first in leaving:
+            order += stays[-1:]
+        cond.kind = "loop"
+        cond.kept = order
+        heads = [cond.heads[k] or "the absent else" for k in order]
+        said = (f"the head of a loop: label {cond.loop} is come back to "
+                "after it, so Ren'Py reads the test again each time round. "
+                f"The arm taken the first time ({heads[0]}) is read"
+                + ("" if len(heads) < 2 else
+                   f", then, as the loop ends, {', '.join(heads[1:])}")
+                + "; no question")
+        record.skip_reason = said
+        parsed.reports.append(Report(event.source, cond.written[0],
+                                     "if chain at " + said))
+        for k, body in enumerate(flow.bodies):
+            if k not in order:
+                parsed.reports.append(Report(
+                    cond.sources[k], cond.heads[k] or cond.written[0],
+                    "if arm not read: not the one taken the first time "
+                    "round the loop; its lines left out"))
+                _dead_records(body, parsed, "inside an if arm not read")
+        bodies = [process(flow.bodies[k], parsed, after) for k in order]
+        for column in (record.choices, record.choice_sources, cond.tests,
+                       cond.heads, cond.sources):
+            column[:] = [column[k] for k in order]
+        return type(event)("fork", event.source, text=event.text, flow=type(
+            flow)("fork", flow.source, flow.statement, bodies=bodies,
+                  pick=cond))
+
     def opened(events: list[Any], in_line: set[int]) -> list[Any]:
         """``events`` with the one arm left of each fork ``in_line`` read
         in its place."""
@@ -2882,9 +3263,13 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
             out.append(event)
         return out
 
-    def process(events: list[Any], parsed: Any) -> list[Any]:
+    def process(events: list[Any], parsed: Any, after: After = None
+                ) -> list[Any]:
+        """``events`` with their chains prepared; ``after``: the events the
+        block they are goes on to."""
         out: list[Any] = []
-        for event in events:
+        for k, event in enumerate(events):
+            rest: After = (events, k + 1, after)
             flow = getattr(event, "flow", None)
             if event.kind != "fork" or flow is None or flow.menu is None:
                 out.append(event)
@@ -2894,8 +3279,11 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
             if cond is not None and not cond.prepared:
                 cond.prepared = True
                 cond.base, cond.names = base, names
+                if cond.loop is not None:
+                    out.append(loop_head(cond, event, parsed, after))
+                    continue
                 every, copied = copies()
-                sets = sets_of(cond.variable, every)
+                sets = sets_for(cond)
                 if cond.variable in copied and cond.named is None:
                     # A persistent field's copy read as its value (Phase
                     # 68 item 3): what the reader picks is read again.
@@ -2947,7 +3335,7 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
                         record.skip_reason = (
                             f"every value {cond.variable} has on a way to it "
                             f"takes one arm ({head}), read in line")
-                    out += process(flow.bodies[0], parsed)
+                    out += process(flow.bodies[0], parsed, rest)
                     continue
                 if cond.kind == "pick":
                     record.skip_reason = (
@@ -2957,19 +3345,40 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
                         "fork", event.source, text=event.text,
                         flow=type(flow)(
                             "fork", flow.source, flow.statement,
-                            bodies=[process(body, parsed)
+                            bodies=[process(body, parsed, rest)
                                     for body in flow.bodies],
                             pick=cond)))
                     continue
+                if cond.as_written and cond.kind in ("ranges", "words"):
+                    one = _one_arm(flow.bodies, following(
+                        events, k + 1, after), parsed)
+                    if isinstance(one, int):
+                        head = cond.heads[one] or "the absent else"
+                        said = ("no line is said while what its arms show "
+                                "or play differs, so there is nothing to "
+                                f"choose: its first arm that shows or plays "
+                                f"something ({head}) is read in line")
+                        record.skip_reason = said
+                        parsed.reports.append(Report(
+                            event.source, cond.written[0],
+                            "if chain read in line: " + said))
+                        for j, body in enumerate(flow.bodies):
+                            if j != one:
+                                _dead_records(body, parsed,
+                                              "inside an if arm not read")
+                        out += process(flow.bodies[one], parsed, rest)
+                        continue
+                    cond.heard = one == "heard"
                 word(cond)
-            flow.bodies[:] = [process(body, parsed) for body in flow.bodies]
+            flow.bodies[:] = [process(body, parsed, rest)
+                              for body in flow.bodies]
             out.append(event)
         return out
 
     for _rel, parsed in parses:
         parsed.events[:] = process(parsed.events, parsed)
     for tested in chains(parses) if made else []:
-        _follow_asked(tested, sets_of(tested.variable, copies()[0]),
+        _follow_asked(tested, sets_for(tested),
                       made[0])
     answer()
     for _rel, parsed in parses:

@@ -97,7 +97,7 @@ label door_three:
     return
 '''
 
-# A chain not converted, in a route of one that is: a call in each arm.
+# Loops, whose blocks are read in a row, in a route: a call in each.
 DAYS = '''\
 define a = Character("Ada")
 default days = ["Fri", "Sat"]
@@ -120,10 +120,10 @@ label start:
 label peek:
     call hush
     if key:
-        if days[today] == "Fri":
+        while days[today] == "Fri":
             if hour == 2:
                 call friday
-        elif days[today] == "Sat":
+        while days[today] == "Sat":
             if hour == 1:
                 call saturday
     else:

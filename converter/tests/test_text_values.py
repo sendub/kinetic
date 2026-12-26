@@ -683,9 +683,10 @@ def test_a_function_branching_on_run_time_state_stays(
 
 def test_a_copy_in_a_block_the_walk_skips_is_followed(
         tmp_path: Path) -> None:
-    """An `if` chain the walk does not convert (a test of Ren'Py's own
-    state): what its blocks set is worked out as Ren'Py runs them for a
-    reader of a new game, `if _in_replay:` never, another both ways."""
+    """An `if` chain on Ren'Py's own state: what its blocks set is worked
+    out as Ren'Py runs them for a reader of a new game, `if _in_replay:`
+    never, another both ways, and an arm that jumps off leaves the way past
+    the chain as it was."""
     script = (
         'default persistent.hero = None\n'
         'default hero = "Ann"\n'
@@ -718,9 +719,8 @@ def test_a_copy_in_a_block_the_walk_skips_is_followed(
         '    return\n')
     _out, manifest, ledger, _err = extract(tmp_path, script)
     assert sorted(t for _s, t in lines(manifest)) == [
-        "And Bo.", "Hi Ann.", "Still [pal]?", "Sulking."]
-    # An arm that may run and jumps: what it sets is unknown after it.
-    assert set(kept(ledger)) == {"pal"}
+        "And Bo.", "Hi Ann.", "Still Bo?", "Sulking."]
+    assert set(kept(ledger)) == set()
 
 
 def test_an_after_load_copy_does_not_fill_a_new_game(

@@ -344,12 +344,11 @@ def test_nested_menus_with_jumps_rejoin(tmp_path: Path) -> None:
 
 
 def test_if_chain_jumps_are_followed(tmp_path: Path) -> None:
-    """An `if` chain's blocks stay skipped, but their jumps are followed,
-    each in turn, then the label both reach; an `if` with no `else` also
-    goes on past it."""
+    """An `if` chain's jumps are followed, each in its arm, then the label
+    both reach; an `if` with no `else` also goes on past it."""
     game = project(tmp_path, {"script.rpy": (
         'label start:\n    "One."\n'
-        '    if flag:\n        "Skipped as before."\n        jump yes\n'
+        '    if flag:\n        "In the arm."\n        jump yes\n'
         '    elif other:\n        call side\n'
         '    else:\n        jump no\n'
         '    "After the if."\n    jump done\n'
@@ -361,8 +360,9 @@ def test_if_chain_jumps_are_followed(tmp_path: Path) -> None:
         '    "Last."\n    return\n'
         'label bonus:\n    "Bonus."\n    return\n')})
     result, _parses = walk(game)
-    assert texts(result) == ["One.", "Yes.", "Side.", "After the if.", "No.",
-                             "Done.", "Bonus.", "Last."]
+    assert texts(result) == ["One.", "In the arm.", "Yes.", "Side.",
+                             "After the if.", "No.", "Done.", "Bonus.",
+                             "Last."]
     assert result.walk["labelsUnreached"] == []
 
 
@@ -398,7 +398,7 @@ def test_label_inside_a_menu_block_and_named_menu(tmp_path: Path) -> None:
         'label start:\n    "One."\n'
         '    if quick:\n        jump inner\n'
         '    menu:\n        "Stay":\n            label inner:\n'
-        '                $ x = 1\n            "Skipped as before."\n'
+        '                $ x = 1\n            "Inside."\n'
         '            jump two\n'
         '        "Go":\n            jump two\n'
         'label two:\n    "Two."\n    jump ask\n'
@@ -410,9 +410,10 @@ def test_label_inside_a_menu_block_and_named_menu(tmp_path: Path) -> None:
     result, parses = walk(game)
     # The named menu is a decision (Phase 60 item 4): Done's line is its
     # route. The first menu's choice block is read as Ren'Py flows
-    # through its label (item 9o): the `if`'s jump reads it first, so the
-    # menu, whose Stay choice rejoins it, stays linear.
-    assert texts(result) == ["One.", "Skipped as before.", "Two.", "Side.",
+    # through its label (item 9o): the `if`'s jump and the Stay choice
+    # share its line.
+    assert texts(result) == ["One.", "(quick is set)", "(quick is not set)",
+                             "Stay", "Go", "Inside.", "Two.", "Side.",
                              "Done.", "End."]
     assert not any("not a label" in r for r in reasons(parses))
     assert [u["label"] for u in result.walk["labelsUnreached"]] == ["tail"]
@@ -484,18 +485,18 @@ def test_parser_flow_events() -> None:
         '    if x:\n        jump c\n'
         '    menu:\n        "p":\n            jump d\n'
         '        "q":\n            "Q."\n', "game/x.rpy")
-    # An `assign` event is what the values shown in text read, no flow
-    # (an unconverted chain's blocks as Python, item 9q2).
+    # An `assign` event is what the values shown in text read, no flow.
     flow = [(e.kind, e.flow.target if e.flow else e.name)
             for e in parsed.events if e.kind not in ("dialogue", "assign")]
     assert flow == [("label", "start"), ("jump", "start.a"),
                     ("label", "start.a"), ("call", "b"), ("return", None),
                     ("fork", None), ("fork", None)]
     if_fork, menu_fork = [e.flow for e in parsed.events if e.kind == "fork"]
-    assert [[s.target for s in alt] for alt in if_fork.alternatives] == [
+    # A chain or menu that becomes a decision carries each block's events.
+    assert if_fork.menu == 0 and if_fork.alternatives == []
+    assert [[e.flow.target for e in body] for body in if_fork.bodies] == [
         ["c"], []]
-    # A menu that becomes a decision carries each choice block's events.
-    assert menu_fork.menu == 0 and menu_fork.alternatives == []
+    assert menu_fork.menu == 1 and menu_fork.alternatives == []
     assert [[(e.kind, e.flow.target if e.flow else e.text) for e in body]
             for body in menu_fork.bodies] == [[("jump", "d")],
                                               [("dialogue", "Q.")]]

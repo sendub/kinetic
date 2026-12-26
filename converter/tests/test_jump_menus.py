@@ -328,7 +328,7 @@ def test_refusal_whose_way_back_branches_stays_a_rejoin(
         tmp_path: Path, between: str) -> None:
     """A jump back to a label whose way to the menu passes a fork or
     another jump is no straight-line lead-in: the menu stays linear,
-    reported as a rejoin."""
+    reported as a rejoin, inside the fork's route when there is one."""
     out, manifest, ledger = extract(tmp_path, LEAD + (
         'label ask:\n'
         '    "Will you come with me?"\n' + between +
@@ -340,11 +340,13 @@ def test_refusal_whose_way_back_branches_stays_a_rejoin(
         '            jump ask\n'
         'label rest:\n    "You rest first."\n    jump go\n'
         'label go:\n    "We go."\n    return\n'))
-    assert manifest.get("branches", []) == []
+    assert [r["label"] for b in manifest.get("branches", [])
+            for r in b["routes"]] == (
+        ["tired is set", "tired is not set"] if "if" in between else [])
     (reason,) = menu_reports(ledger)
     assert "choice 2 (No) rejoins content read at game/script.rpy:" \
         in reason
-    assert detection(ledger)[0]["result"] == "skipped"
+    assert detection(ledger)[-1]["result"] == "skipped"
 
 
 def test_nested_menu_refusal_through_its_lead_in(tmp_path: Path) -> None:
@@ -559,8 +561,12 @@ def test_an_empty_choice_gets_its_text(tmp_path: Path) -> None:
     check_folder(tmp_path, out, manifest)
 
 
-def test_a_rejoin_into_another_choices_content_stays_linear(
+def test_a_rejoin_into_another_choices_content_is_shared(
         tmp_path: Path) -> None:
+    """One arm of a chain inside a choice jumps into the other choice's
+    content: the lines from there on are a span both reach (docs/plan.md
+    Phase 69 item 7; before, the chain was no decision and the menu
+    stayed linear)."""
     out, manifest, ledger = extract(tmp_path, LEAD + (
         '    menu:\n'
         '        "Hall":\n'
@@ -573,13 +579,18 @@ def test_a_rejoin_into_another_choices_content_stays_linear(
         'label hall:\n    "The hall."\n'
         'label hall_end:\n    "The end of the hall."\n    jump end\n'
         'label end:\n    "The end."\n    return\n'))
-    assert texts(manifest) == ["Lead.", "The hall.", "The end of the hall.",
-                               "Up the stairs.", "The end."]
-    assert manifest.get("branches", []) == []
-    (reason,) = menu_reports(ledger)
-    assert "choice 2 (Stairs) rejoins content read at" in reason
-    assert "game/script.rpy:" in reason
-    assert detection(ledger)[0]["result"] == "skipped"
+    hall = manifest["branches"][1]["routes"][0]
+    lost = manifest["branches"][0]["routes"][0]
+    assert texts(manifest) == ["Lead.", "The hall.", "Up the stairs.",
+                               "(lost is set)", "(lost is not set)",
+                               "The end of the hall.", "The end."]
+    shared = manifest["items"][-2]["id"]
+    assert [r["result"] for r in (hall, lost)] == ["continue"] * 2
+    assert shared in json.dumps(manifest["branches"])
+    assert menu_reports(ledger) == []
+    for note in detection(ledger):
+        assert "goes on to the shared span at game/script.rpy:14" \
+            in note["note"]
     check_folder(tmp_path, out, manifest)
 
 

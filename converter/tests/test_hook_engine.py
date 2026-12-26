@@ -233,7 +233,7 @@ def test_fixture_plays_by_story_day(tmp_path: Path) -> None:
     # Laid out, it places (or drops) more lines than the scripts read as
     # written, so it is kept.
     assert (record["linesPlacedOrDropped"],
-            record["linesPlacedAsWritten"]) == (28, 25)
+            record["linesPlacedAsWritten"]) == (28, 28)
     assert (record["scenes"], record["autoruns"], record["buttons"],
             record["firedByClock"]) == (12, 1, 11, 2)
     world = _world(ledger)
@@ -476,7 +476,7 @@ def test_a_world_placing_fewer_lines_is_read_as_written(
         tmp_path, project(tmp_path, "stranded", STRANDED))
     assert _record(ledger)["hookEngine"] == (
         "found, not used: its world places or drops 28 lines, the scripts "
-        "as written place 41; the scripts are read as written")
+        "as written place 44; the scripts are read as written")
     assert "The tide pool holds shell number 15." in texts(manifest)
 
 

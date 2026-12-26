@@ -15481,7 +15481,50 @@ truthful: an unchecked box means nothing was accepted.
       picture at a join taken from a route that ended, and a `return` in a
       menu whose choices show nothing lost (item 8c); `kinetic check`
       calls a picture that moves on at once never shown (item 16).
-- [ ] No fork is read in a row for want of a reason (item 7).
+- [x] No fork is read in a row for want of a reason (item 7). An `if`
+      chain the converter ties to nothing is a decision with one route an
+      arm: it goes by an earlier answer or follows a choice where it can,
+      else asks. Each arm's jumps, calls and returns are its route's, into
+      later chapters and other files. Words come from `--condition-names`,
+      then the converter, then the test as the script writes it, no two
+      routes alike.
+      Counts over 69 games, item 6's build and now: `if chain not
+      converted` 7,165 and 1, decisions 29,467 and 35,255, questions
+      17,428 and 22,720 (up in 38 games, down in one), ties 4,535 and
+      4,727, items 1,103,605 and 1,145,529, forks read in a row 20,162
+      and 24,932. The last rises because blocks once skipped are now
+      read, and the chains in them counted for the first time; those left
+      are choices that show nothing, scenes read elsewhere and scenes not
+      reached (items 8 to 9). What asks most: values worked out while the
+      game runs, the game's own functions, a label's parameter. 13 games
+      ran over half as long again under load; timed alone they take 0.60
+      to 1.04 of the old time. Lines said, old and new: over 66 games 104
+      distinct ones gone and 13,830 gained, over the other three 233 and
+      5,127. Those opened were never shown by Ren'Py, repeats, or ruled
+      out by an earlier answer, but one lost to the first lead below; not
+      all were opened (item 17).
+      Decisions taken: nobody is asked about arms that show nothing, a
+      picture or a one-shot sound no line is said over (the first arm that
+      shows something is read), the developer's tools, the platform or
+      the player's settings (a release on a Windows desktop, new
+      preferences), or at a loop's head (the arm taken the first time,
+      then those that leave); a persistent field the story sets is an
+      ordinary variable, None at first, but asks where a label run before
+      the start sets it; tests on the game's functions stay questions
+      rather than guesses; a label in an arm never taken is read where the
+      story jumps to it. Five more corpus games are left out of counts.
+      Tests: 52 in the new `test_untied_chains.py`; with the change backed
+      out 46 of the 50 written by then fail, the last two seen red on
+      their own; expectations changed in 23 files. Subagent: 60 invented
+      stories without such chains byte for byte the same; random stories
+      against an interpreter of its own, the last 200 (3,494 readings)
+      with none misread, 9 of 1,900 before that, all of them items 8b's
+      and 8c's; `run_pytest.py --half rest` 4,262 passed; the converter's
+      browser files 1,429 passed; 24 stories walked in the player before
+      the last source edits, not again after. Orchestrator: the 24 touched
+      test files 826 passed, the new one again after a flower's name was
+      changed; the change read; diff scanned. Leads: items 8, 8c, 9, 16
+      and 17.
 - [ ] Scenes reached from several depths (item 8).
 - [ ] Routes that leave early or cross (item 8b).
 - [ ] An ending inside a route (item 8c).

@@ -179,6 +179,23 @@ something more of an author.
   the readers no answer covers is no longer lost. docs/extracting.md, "A
   test straight after its menu". **Upgrading:** convert the game again,
   with `--previous` to keep its ids.
+- **No test is read with all its answers in a row.** An `if` on something
+  the converter cannot read (what a function of the game's gives, a value
+  kept between playthroughs, a label's parameter, a part of a list by a
+  computed key) used to leave its lines out, and what its answers jump to
+  was read one answer after another. It is now a question like the others,
+  or goes by a choice or an earlier answer where one settles it, and each
+  answer's jumps, calls and endings are its own, into later chapters and
+  other files. Where the converter has no words for a test the answers show
+  it as the script writes it (`lucky()`, `not lucky()`); `--condition-names`
+  gives them yours. Nobody is asked what they could not notice (answers
+  that show nothing, or a picture no line is said over), about the
+  developer's tools, the platform or the player's settings, or at the head
+  of a loop. A label kept in an `if False:` is read where the story calls
+  it. docs/extracting.md, "Conditions". **Upgrading:** convert the game
+  again, with `--previous` to keep its ids, then look through the new
+  questions (`kinetic report` lists them) and word the ones that show
+  code.
 - **The hook engine adapter is told the game's functions.** The hints
   file's `"adapter": "hooks"` now needs `"hooks": {"register": NAME,
   "autorun": NAME}`, the game's function that registers a scene on an

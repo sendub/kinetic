@@ -46,18 +46,16 @@ PROPOSED_KINDS: set[str] = set()
 # Each project's parser reports, (line, the reason up to its first " ("
 # or ":"): only statements later items of the phase read.
 PARSE_REPORTS = {
-    "map_screen": [(50, "call screen"), (50, "screen choice not converted"),
-                   (51, "if chain not converted")],
+    "map_screen": [(50, "call screen"), (50, "screen choice not converted")],
     "visit_all": [(43, "call screen")],
     "job_board": [(41, "call screen")],
-    "parallel_chains": [(42, "call screen"), (56, "if chain not converted"),
-                        (81, "if chain not converted")],
+    "parallel_chains": [(42, "call screen")],
     "ladder": [(30, "call screen")],
     "grind": [(33, "call screen")],
     "empty_visits": [(35, "show screen"), (40, "hide skipped"),
                      (51, "hide skipped"), (64, "hide skipped"),
                      (70, "hide skipped")],
-    "closed_room": [(42, "call screen"), (84, "if chain not converted")],
+    "closed_room": [(42, "call screen")],
     "fight_loop": [(29, "call screen"), (29, "screen choice not converted")],
     "random_pool": [],
     "minigame": [(28, "call screen"), (28, "screen choice not converted")],
@@ -69,12 +67,8 @@ PARSE_REPORTS = {
     # The engine's own `while` loop, the `call screen` of the world the
     # hook engine's adapter writes (game/~hooks.rpy:18) and its runner
     # call that names its object from the clock (game/~hooks.rpy:180).
-    "hook_engine": [(18, "call screen"), (100, "if chain not converted"),
-                    (109, "unrecognized statement"),
-                    (180, "if chain not converted"),
-                    (199, "if chain not converted"),
-                    (225, "if chain not converted"),
-                    (259, "if chain not converted")],
+    "hook_engine": [(18, "call screen"), (100, "if chain passed over"),
+                    (109, "unrecognized statement")],
 }
 
 # Today's coverage (1.23.0-dev, after item 10): (say lines, placed,

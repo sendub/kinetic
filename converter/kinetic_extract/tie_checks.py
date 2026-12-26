@@ -12,7 +12,7 @@ the earlier pick's. TieChecks says of each tie:
 - PROVEN: every way of the story (kinetic_extract.choice_values.Ties, each
   `if` arm one a way may take) reads the arm the tie gives.
 - MISSED: so it is after every choice, and some ways miss the menu. The
-  arms they read that no choice takes are the answer's second part.
+  arms they read are the answer's second part.
 - DISPROVED: a play of the story reads another arm after a choice.
 - UNCHECKED: neither, and why.
 
@@ -62,7 +62,7 @@ _UNSET: Any = ("unset",)
 _HEAD_RE = re.compile(r"^(?:if|elif)\b(.*):\s*$", re.S)
 
 # (PROVEN, MISSED, DISPROVED or UNCHECKED; the arms that ways missing the
-# menu read and no choice takes; why it is UNCHECKED).
+# menu read; why it is UNCHECKED).
 Answer = tuple[str, set[int], str]
 
 
@@ -131,10 +131,10 @@ class TieChecks:
                 lost = past - set(given.values())
                 if wrong or lost:
                     out[at] = self._played(at, arm_of, menus, given)
-                    if not wrong and out[at][1] == lost:
-                        out[at] = (MISSED, lost, "")
+                    if not wrong and out[at][1] >= lost:
+                        out[at] = (MISSED, past, "")
                 else:
-                    out[at] = (MISSED if past else PROVEN, set(), "")
+                    out[at] = (MISSED if past else PROVEN, past, "")
         except _TooLarge:
             if not held:
                 t._vars.pop(var, None)
@@ -243,7 +243,7 @@ class TieChecks:
                 lost.add(arm)
             elif of != arm:
                 return DISPROVED, set(), ""
-        return UNCHECKED, lost - set(given.values()), (
+        return UNCHECKED, lost, (
             "some way of the program would read another arm there, and no "
             "play of the story was found that does")
 
@@ -449,7 +449,7 @@ class TieChecks:
         if id(expr) not in self._atoms:
             try:
                 got = conditions.read_test(ast.unparse(expr),
-                                           self._t._assigned)[0]
+                                           self._t._assigned, True)[0]
             except (ValueError, RecursionError):
                 got = None
             self._atoms[id(expr)] = got

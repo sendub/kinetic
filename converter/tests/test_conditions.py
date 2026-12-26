@@ -1114,35 +1114,30 @@ def test_a_reset_in_a_loop_that_runs_again_after_the_menu_follows(
 
 
 # A test drawing at random is read since Phase 68 item 11
-# (test_chance.py).
+# (test_chance.py), any other since Phase 69 item 7 (test_untied_chains.py).
 @pytest.mark.parametrize(("condition", "why"), [
     ('met == "robin" and seen', "seen is not set by the script"),
-    ("preferences.afm_enable", "preferences"),
     ("never_set", "not set by the script"),
     ("_seen", "starts with _"),
 ])
-def test_an_unreadable_condition_stays_as_today(tmp_path: Path,
-                                                condition: str,
-                                                why: str) -> None:
+def test_an_unreadable_condition_asks(tmp_path: Path, condition: str,
+                                      why: str) -> None:
     script = LEAD + WHO + (
         f'    if {condition}:\n'
-        '        play sound "ding.ogg"\n'
         '        "Hidden."\n'
         '    else:\n'
         '        "Also hidden."\n'
         '    "The end."\n'
         '    return\n')
     out, manifest, ledger, _err = extract(tmp_path, script)
-    assert "Hidden." not in texts(manifest)
-    assert "Also hidden." not in texts(manifest)
-    assert len(manifest["branches"]) == 1
-    reasons = condition_reports(ledger)
-    assert "audio inside a skipped `if` block: not converted" in reasons
-    at = line_of(script, f"if {condition}")
-    (head,) = [r for r in ledger["report"]
-               if r["source"] == f"game/script.rpy:{at}"]
-    assert head["reason"].startswith("if chain not converted (")
-    assert why in head["reason"]
+    first, asked = manifest["branches"]
+    assert "follows" not in asked
+    starts = {item["id"]: item["text"] for item in manifest["items"]}
+    assert [starts[route["start"]] for route in asked["routes"]] \
+        == ["Hidden.", "Also hidden."]
+    (cond,) = ledger["conditions"]
+    assert why in cond["readerPicks"]
+    assert condition_reports(ledger) == []
     check_folder(tmp_path, out, manifest)
 
 

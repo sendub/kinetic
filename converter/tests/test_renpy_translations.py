@@ -491,7 +491,7 @@ SCRIPT = ('label start:\n'                       # 1
           '    scene black\n'                    # 2
           '    e "Hello."\n'                     # 3
           '    e "Bye."\n'                       # 4
-          '    if x:\n'                          # 5
+          '    while x:\n'                       # 5
           '        e "Hidden."\n'                # 6
           '    e "Moved here."\n'                # 7
           '    e "Split in two."\n')             # 8

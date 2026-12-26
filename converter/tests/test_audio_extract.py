@@ -910,7 +910,7 @@ def test_each_unconverted_form_is_reported(tmp_path: Path) -> None:
             sfx "boom"
             python:
                 renpy.music.play("a.ogg")
-            if flag:
+            while flag:
                 play sound "a.ogg"
             $ renpy.play("a.ogg")
             play movie "clip.webm"
@@ -929,7 +929,7 @@ def test_each_unconverted_form_is_reported(tmp_path: Path) -> None:
             "creator-defined statement: not converted",
             "audio inside a skipped `screen` block: not converted",
             "audio inside a skipped `python` block: not converted",
-            "audio inside a skipped `if` block: not converted",
+            "audio inside a skipped `while` block: not converted",
             "audio Python other than a literal renpy.music or renpy.sound",
             "movie channel plays video: not converted",
             "audio cue after the last item: not converted"):

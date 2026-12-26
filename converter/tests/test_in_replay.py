@@ -294,8 +294,8 @@ def test_a_chain_after_a_label_with_no_block_is_folded() -> None:
 
 def test_python_screens_and_label_names_stay_as_written() -> None:
     """Only label flow is rewritten: an `if _in_replay:` in Python or a
-    screen, and a test comparing `_in_replay` with a label's name, keep
-    their lines."""
+    screen keeps its lines. A test comparing `_in_replay` with a label's
+    name is false in the story (docs/plan.md Phase 69 item 7)."""
     script = ('init python:\n'
               '    def back():\n'
               '        if _in_replay:\n'
@@ -313,7 +313,10 @@ def test_python_screens_and_label_names_stay_as_written() -> None:
     notes: list[tuple[int, str, str]] = []
     lines = parser_lines(script, notes)
     written = script.splitlines()
-    assert lines[:10] == written[:10]
-    assert lines[10:12] == ["", ""]
+    assert lines[:8] == written[:8]
+    assert lines[8:12] == ["", "", "", ""]
     assert lines[12:] == written[12:]
-    assert notes == [(11, "if _in_replay:", PASSED_OVER)]
+    (named, why, *_), rest = notes[0][1:], notes[1:]
+    assert named == 'if _in_replay == "start":'
+    assert why.startswith("if chain passed over: a setting: _in_replay is ")
+    assert rest == [(11, "if _in_replay:", PASSED_OVER)]

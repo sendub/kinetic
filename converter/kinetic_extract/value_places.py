@@ -870,8 +870,8 @@ class Places:
             self._files[use.at[0]].text(use.at[1]))], out)
         self._lines_of([_Mention(at, False, True, False, False, False)
                         for at in (*self._built,
-                                   *(self._handed if name in
-                                     self._t._name_sets.quoted else ()))],
+                                   *(self._handed if self._t._name_sets.
+                                     is_handed(name) else ()))],
                        out)
 
     def _settings(self, name: str) -> list[_Mention]:
@@ -1032,15 +1032,16 @@ class Places:
 
     def _attribute(self, node: ast.Attribute, use: str, out: Spots) -> None:
         """An attribute of an object the scripts make of a class of their
-        own."""
+        own, or a persistent field."""
         if not isinstance(node.value, ast.Name) \
                 or node.attr in self._methods \
                 or self._methods & _ATTRIBUTES:
             raise _AnyTime
         holder, name = node.value.id, node.attr
-        if holder not in self._variables:
+        kept = holder == "persistent"
+        if holder not in self._variables and not kept:
             raise _AnyTime
-        for a in self._variables.get(holder, ()):
+        for a in () if kept else self._variables.get(holder, ()):
             text = a.value.strip()
             if a.op == "python":
                 text = text.partition("=")[2].strip()
@@ -1048,7 +1049,8 @@ class Places:
             if a.op not in ("default", "define", "=", "python") \
                     or m is None or not self._plain_class(m[1]):
                 raise _AnyTime
-        self._variable(holder, COMPARED, out)
+        if not kept:
+            self._variable(holder, COMPARED, out)
         self._lines_of([one for one in self._uses.get(name, ())
                         if one.sets and one.dotted or one.quoted
                         and _BY_NAME_RE.search(self._files[one.at[0]].text(

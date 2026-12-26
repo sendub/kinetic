@@ -766,14 +766,18 @@ Ren'Py runs the story in and what Ren'Py draws:
   is a decision the reader picks, and `kinetic report` says why. A test
   on a setting (a content toggle in `persistent`, `renpy.variant`) is
   read as the story runs it with the setting settled: the hints file's
-  value, else all content on, a desktop build (next item). A test on
-  other Ren'Py or persistent state, a call of the game's own function,
-  or a subscript by a computed key stays as before, its blocks skipped
-  and reported `if chain not converted (why)`, and so does a chain of
-  the new kinds on a label parameter, `_return` or a value a roll, a
-  function's result or a screen sets, one whose arms show no line, or
-  one heading a loop (a label's first test that a `jump` later in the
-  file goes back to).
+  value, else all content on, a desktop build (next item), and one on
+  Ren'Py's own state (`config.developer`, `renpy.android`) as in a
+  release's first run. A test on anything else (a call of the game's own
+  function, `persistent`, a subscript by a computed key) is a question
+  too when the converter ties it to no choice or earlier answer (since
+  1.24.0), its routes worded by the test as the script writes it:
+  `lucky()` and `not lucky()`. Give those words of their own with
+  `--condition-names`, the test as the label shows it the key. A chain
+  that heads a loop (a label's first test that a `jump` later in the file
+  goes back to) reads the arm taken the first time round, then what the
+  loop ends in; one whose arms a reader would notice nothing of is
+  passed over.
 - **Settings, galleries and save migration.** A content toggle (a
   `persistent` field an options screen sets, such as `persistent.gore`,
   perhaps also set by the story's own "show everything?" menu) takes

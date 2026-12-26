@@ -265,6 +265,11 @@ BY_NAME = {
     "handed": ("init python:\n    def turn(name, value):\n"
                "        setattr(store, name, value)\n",
                '$ turn("sky", read_the_sky())', 5),
+    # The name is a keyword of a function that takes any.
+    "keyword": ("init python:\n    def turn(**values):\n"
+                "        for name in values:\n"
+                "            globals()[name] = values[name]\n",
+                '$ turn(sky=read_the_sky())', 6),
     "globals": ("init python:\n    def turn():\n"
                 '        globals()["sky"] = read_the_sky()\n', "$ turn()", 5),
     # The name is put together: it may be any variable's.
@@ -310,6 +315,11 @@ OTHERS = {
     # The game sets others by name: this one's name is never handed.
     "handed": ("init python:\n    def turn(name, value):\n"
                "        setattr(store, name, value)\n", '$ turn("mood", 3)'),
+    # A keyword of a function that names what it takes.
+    "keyword": ("init python:\n    def turn(name, value):\n"
+                "        setattr(store, name, value)\n"
+                "    def note(sky):\n        return sky\n",
+                "$ note(sky=3)"),
     # The screen's line has its own name in quotes, a persistent field's;
     # what the story calls "sky" elsewhere is a picture.
     "written": ('screen skies():\n    textbutton "Grey" action '

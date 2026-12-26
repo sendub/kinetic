@@ -350,8 +350,8 @@ def test_a_way_in_whose_value_the_story_does_not_tell_keeps_the_world(
     # Whether the stranger was met is drawn at random on the late train:
     # the town stays as before (Phase 68 item 11).
     assert hub(ledger)["kept"] == (
-        "button at game/script.rpy:10: its test (met == 2) reads a value "
-        "the converter does not know (met: random)")
+        "the chain at game/script.rpy:41 reads a value the converter cannot "
+        "tell there (met: random)")
     assert "Dusk on the platform." in texts(manifest)
 
 

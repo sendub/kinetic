@@ -2274,7 +2274,9 @@ def _in_file_order(parsed: FileParse, stream: list[Event],
                 if not filled[-1]:
                     texts.append(choice_marker(record, k))
                     out.append((parsed, texts[-1]))
-            linear = record.parse_reason or (None if any(filled) else (
+            linear = record.parse_reason or (None if any(
+                    filled) or record.condition is not None
+                    and record.condition.heard else (
                 "every choice is empty: none reads anything"))
             if linear is None:
                 for marker in texts:
@@ -2925,7 +2927,10 @@ def follow_labels(parses: list[tuple[str, FileParse]],
 
     def pick_arm(cond: Any, bind: Bind) -> int | None:
         """The arm of a pick fork the values ``bind`` holds take (its
-        label's defaults outside a call of it), None when unknown."""
+        label's defaults outside a call of it), None when unknown, or when
+        it is the head of a loop (conditions.ChainCondition.loop)."""
+        if cond.loop is not None:
+            return None
         if bind is None or bind[0] != cond.label:
             bind = (cond.label, conditions.call_values(
                 None, params_of.get(cond.label or "", [])))
@@ -3544,7 +3549,8 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                         f"{ops[target].source if target is not None else '?'}"
                         ": a decision needs a choice that does not go back")
             if not any(info["story"]) and not (
-                    record.condition is None and endings
+                    record.condition is not None and record.condition.heard
+                    or record.condition is None and endings
                     and all(ends in ({"join"}, {"back"})
                             for ends in endings)):
                 # A menu every choice of which meets the others at the

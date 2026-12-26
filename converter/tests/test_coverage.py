@@ -147,7 +147,7 @@ UNREACHED = (
     '    "Hello."\n'
     '    while looping:\n'                 # 5
     '        "Round again."\n'             # 6
-    '    if renpy.seen_label("intro"):\n'  # 7
+    '    while renpy.seen_label("intro"):\n'  # 7
     '        "Welcome back."\n'            # 8
     '    "Bye."\n'
     '    return\n'
@@ -194,7 +194,7 @@ def test_unreached_lines_name_their_label_and_why(tmp_path: Path) -> None:
     blocks = [(e["at"], e["statement"]) for e in cov["unreachedLines"]
               if "at" in e]
     assert blocks == [(f"{FILE}:5", "while looping:"),
-                      (f"{FILE}:7", "if renpy.seen_label(\"intro\"):")]
+                      (f"{FILE}:7", "while renpy.seen_label(\"intro\"):")]
     first = cov["unreachedLines"][2]
     assert (first["source"], first["file"], first["count"]) == (
         f"{FILE}:13", FILE, 1)
@@ -227,13 +227,13 @@ def test_a_label_nothing_names_and_what_it_leads_to(tmp_path: Path
 
 def test_a_label_inside_a_block_not_read_stays_in_it(tmp_path: Path
                                                      ) -> None:
-    """A local label inside an `if` arm the converter does not read: its
-    lines are in that arm's block, not read, named by the `if`."""
+    """A local label inside a `while` loop, which the converter does not
+    read: its lines are in that block, not read, named by the `while`."""
     _out, _manifest, cov, _stdout = extract(tmp_path, (
         'label start:\n'
         '    scene bg\n'
         '    "Hello."\n'
-        '    if renpy.seen_label("intro"):\n'  # 4
+        '    while renpy.seen_label("intro"):\n'  # 4
         '        label .again:\n'
         '            "Inside."\n'             # 6
         '            menu:\n'
@@ -247,7 +247,7 @@ def test_a_label_inside_a_block_not_read_stays_in_it(tmp_path: Path
     assert unreached(cov) == [
         ("start.again", "block not read", None, "6-12")]
     assert [(e["at"], e["statement"]) for e in cov["unreachedLines"]] == [
-        (f"{FILE}:4", "if renpy.seen_label(\"intro\"):")]
+        (f"{FILE}:4", "while renpy.seen_label(\"intro\"):")]
 
 
 def test_lines_past_max_items(tmp_path: Path) -> None:

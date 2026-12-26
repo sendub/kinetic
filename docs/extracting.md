@@ -2413,7 +2413,9 @@ does not read or work out: a Python block or function, a screen's button,
 its name (`sky may be set by its name at game/script.rpy:5`):
 `globals()["sky"] = ...` or `VariableValue("sky", 5)` names it; a game
 with `setattr(store, name, value)` may set any variable whose name some
-script line has in quotes (but where it is used there and then, as above).
+script line has in quotes (but where it is used there and then, as above)
+or passes as a keyword to a function that takes any (`put(sky=5)` to `def
+put(**values)`), and `setattr(persistent, name, value)` any such field.
 One that puts names together (`setattr(store, who + "_met", True)`) or runs
 code (`exec(line)`) may set any at all,
 which keeps the case of a chain named whole; on one variable it is not
@@ -2522,10 +2524,9 @@ block, or in a function that declares it `global`) and a copy of
 another variable read so in turn (`$ mood = first_mood`) count as read
 too (item 9p2): their words stay true. A test naming a label's
 parameter, a loop variable, `_return`, or a value set otherwise in
-Python (a roll, a function's result), by a screen or from a call stays
-unconverted (`... : run-time state, in a test named whole`), as the
-state of one call, turn or screen, not words a reader can match to the
-story; an object whose attribute the test reads, or a collection
+Python (a roll, a function's result), by a screen or from a call is tied
+to nothing (below), its `readerPicks` ending `: run-time state, in a test
+named whole`; an object whose attribute the test reads, or a collection
 it looks in or counts, may be made by the script's own `default` or
 `define` (`default p = Stats()`, `default seen = []`), set to a list,
 tuple, set or dict written out, or built from a class (a capitalised
@@ -2541,15 +2542,13 @@ place sets a part by literal keys to a literal or adds or takes a
 number from one (`$ flags["visits"] += 1`; item 9p2). A test of one part
 of a dictionary alone is a variable's, as above, and where a line may set
 any part the reader picks. A part read by a key that is no literal
-(`flags[k]`) stays unconverted, and so does one, in a test named whole,
-of a collection changed by a computed key or value (`$ flags[who] =
-True`), by a method that changes it in place (`append`, `update`, `pop`
+(`flags[k]`) is tied to nothing (below), and so is one, in a test named
+whole, of a collection changed by a computed key or value (`$ flags[who]
+= True`), by a method that changes it in place (`append`, `update`, `pop`
 and the like), by `del`, by a screen's `SetDict` or `ToggleDict`,
 or set to anything but a literal (`$ flags = dict(...)`): `flags is
 changed at game/script.rpy:12 in a way the converter does not read`.
-A chain named whole whose arms
-show no line (they only set variables, show pictures or play sound)
-stays unconverted too: it offers the reader no choice to see. The note says `from a condition on met, love,
+The note says `from a condition on met, love,
 kind words`, and `readerPicks` names the first of its variables that a
 place the converter does not read sets (such an object or collection). A conditional menu
 choice whose test is of these forms is labelled the same way (`Kiss
@@ -2598,12 +2597,13 @@ gallery replays, which restores a choice from persistent data in `if
 _in_replay: $ pick = persistent.pick`, leaves `pick` as the menu set it,
 and a chain on `pick` after it follows that menu. A menu choice `"Stay"
 if not _in_replay:` is a plain choice, `"Wave" if met and not
-_in_replay:` one on `met`. A test that compares `_in_replay` with
-anything but `True`, `False` or `None` (`_in_replay == "scene"`), or
-passes it on (`f(_in_replay)`), stays as below, and so do
-`if` lines in Python blocks and screens; `$ renpy.end_replay()` is
-passed over as before. A label only a gallery reaches is not walked, as
-before.
+_in_replay:` one on `met`. A chain that compares `_in_replay` with a
+label's name (`_in_replay == "scene"`) reads it as None too, as a
+setting (`if chain passed over: a setting: ...`; docs/plan.md Phase 69
+item 7). A menu choice that does so, and a test that passes it on
+(`f(_in_replay)`), stay as below, and so do `if` lines in Python blocks
+and screens; `$ renpy.end_replay()` is passed over as before. A label
+only a gallery reaches is not walked, as before.
 
 A `$ x = getattr(persistent, "name", default)` line is read as the
 value it gives there (docs/plan.md Phase 68 item 3; Variables in text,
@@ -2622,28 +2622,65 @@ read, its `readerPicks` `x is set from another variable
 getattr(persistent, "met", False):`) is a test of `persistent.met`,
 run-time state as below.
 
-Everything else stays as before and is reported `if chain not converted
-(why)`, its blocks skipped (the audio in them reported), their jumps and
-calls followed: run-time state (`persistent.`, `renpy.`, `config.` or
-`preferences.` state, `_in_replay` compared with a label's name and any
-other name starting with `_` but `_return`), a call of any function but
-those built-ins (the game's own functions and methods may change the
-story or roll a die:
-`lucky()`, `seen.count(1)`), a subscript other than as above
-(`flags[k]`), an attribute of
-`store` (`store.x.y`) or of run-time state, a variable nothing sets,
-`is` against a value, and a comparison by size with what is not a whole
-number (or, for one variable, of one the script also sets to something
-else). So does a chain named whole, or with a `label` in an arm, that
-heads a loop: the first statement of a label (past statements that show
-no line: `scene`, `show`, `$`, `play` and the like, and `if` blocks of
-only those, such as `if renpy.showing("bg"): show bg`, for a chain
-named whole with an arm that jumps, calls or returns: item 9p2) that a
-`jump` or `call` later in the same file goes back to (for such a chain,
-one in its own arms too), so that Ren'Py reads its
-test again each time round, on state the loop changes (a hub's "all
-done? then leave" test): as a decision there, the routes of a menu
-whose choices loop back would end the story where Ren'Py goes on. A
+A chain the story ties to nothing is a question too, with one route an
+arm (docs/plan.md Phase 69 item 7), whatever its test reads: a function
+of the game's (`lucky()`, `seen.count(1)`), `persistent` or `renpy.`
+state, a subscript other than as above (`flags[k]`), a label's
+parameter, a variable nothing sets, a comparison by size with what is not
+a whole number. It goes by an earlier answer or follows a choice where
+the converter can show it does; else the reader picks, and `readerPicks`
+says why (`calls lucky`, `reads part of flags (a subscript), not a value
+the converter names`). Each arm's jumps, calls and returns belong to its
+route, into later chapters and other files, and the routes meet where the
+arms do. A label says the test in the converter's words where it has them
+and as the script writes it where it has none (`lucky()`, `not lucky()`,
+`days[k] is fair`); `--condition-names` words such a part when its key is
+the part as the label shows it, each side of a test its own key:
+
+```json
+{"lucky()": "Luck was with you", "not lucky()": "Luck was against you"}
+```
+
+A `persistent` field the story's own lines set is a variable like any
+other, None before the first of them runs, as in a first playthrough: a
+chain on it follows the choice that sets it, and one the story comes to
+before any line that does takes the arm of a first playthrough. A screen
+or function of the game's may set it at any time, and `splashscreen`,
+`before_main_menu` or `main_menu` before the story starts (an age gate),
+so its chain asks.
+
+What is no question:
+
+- **Arms nobody could notice.** Arms that only set variables or call the
+  game's own code show nothing and lead nowhere. The chain is passed over,
+  what it sets read as Python (`if chain passed over: its arms only set
+  values or call the game's own code, ...`).
+- **Pictures and sounds no line is said over.** Where the arms differ only
+  in pictures, it is a question if a line is said while the difference is
+  on screen, or while music they start plays on. Else, and for sounds
+  that play once, the first arm that shows or plays something is read in
+  line, and the ledger says which.
+- **The head of a loop**, for a chain named whole or tied to nothing, or
+  with a `label` in an arm: the first statement of a label (past
+  statements that show no line: `scene`, `show`, `$`, `play` and the like,
+  and `if` blocks of only those, such as `if renpy.showing("bg"): show
+  bg`, for a chain named whole with an arm that jumps, calls or returns)
+  that a `jump` or `call` later in the same file goes back to (for such a
+  chain, one in its own arms too), so that Ren'Py reads its test again
+  each time round, on state the loop changes (a hub's "all done? then
+  leave" test). The arm a reader takes the first time round is read, then
+  those that leave the loop, or one that runs on past the chain when the
+  first never does (`if chain at the head of a loop: ...`). Any other arm
+  is left out (`if arm not read`).
+- **Ren'Py's own state** (`config.developer`, `renpy.android`,
+  `preferences.text_cps`): the arm a reader of the folder gets
+  (Settings, galleries and save migration, below).
+
+Only two chains are still reported `if chain not converted (why)`, their
+blocks skipped (the audio in them reported), their jumps and calls
+followed: one an arm's head of which does not end in a colon, which Ren'Py
+does not run, and one with an arm never taken that holds a label whose
+lines run on past the arm. Before 1.24.0 every chain above was. A
 conditional menu choice with a test it does not name still says `not
 always offered`.
 
@@ -3263,6 +3300,11 @@ before the chains are read:
   unless every value it takes is one; its chains are read as before.
 - **The platform.** `renpy.variant(...)` is a desktop build's: `pc`
   and `large` true, `mobile`, `touch`, `small` and the rest false.
+- **Ren'Py's own state**, in an `if` chain only (docs/plan.md Phase 69
+  item 7): a release for a Windows desktop with a new install's
+  preferences. So `config.developer` and `renpy.android` are false,
+  `renpy.windows` is true and `preferences.language` is None. A test that
+  names no value (`if False:`) goes by what it is.
 
 A chain on settled values is read as the story runs it, as one on
 `_in_replay` is (Conditions): an arm never taken is left out with its
@@ -3280,7 +3322,10 @@ as `setting` (`menu choice never taken`). So a menu a toggle skips
 with the toggle on, and its choices on the toggle are offered. An arm
 or choice that holds a `label` (a quick-time menu's scene written under
 the chain's `else`, which the menu's timeout jumps to) is never left
-out: its chain or menu is read as written.
+out: its menu is read as written, and in a chain an arm never taken that
+holds one is passed, its lines read where the story jumps or calls to the
+label (`if arm never taken: ...; its label's lines are read where the
+story jumps or calls to it`).
 
 An edition's option marked disabled (a choice whose text holds
 `(disabled)`, which the game shows greyed, often beside the same
@@ -4601,17 +4646,17 @@ and 9q2; `kinetic_extract/values.py`, `interpolation.py`, `fill.py`):
   statement of a story whose walk would take more than 3,000,000 steps
   (`CALL_VISITS_MAX`), its other values reported "is set as the story
   runs, in a story too large to follow".
-- **An `if` the walk does not convert** (its test is on something the
-  converter does not follow, such as `if _in_replay == "scene":` or
-  `renpy.variant("small")`): what its blocks set is worked out as
-  Ren'Py runs them, an arm the values rule out not run (Ren'Py's own
-  `_in_replay` is None and `main_menu` False for a reader of a new game,
-  unless the script sets them), the others met with the way past the
-  chain. An arm holding a jump, a call, a `return`, a menu or a loop
-  leaves what it sets unknown after the chain, unless it is ruled out;
-  one holding a statement the converter cannot read (`init`, `define`,
-  `python hide`, a statement the game defines) leaves the chain's
-  variables set where the converter does not read, as before.
+- **An `if` the walk makes no decision of** (its test is a setting,
+  such as `renpy.variant("small")`, or no reader could notice its
+  arms): what its blocks set is worked out as Ren'Py runs them, an arm
+  the values rule out not run (Ren'Py's own `_in_replay` is None and
+  `main_menu` False for a reader of a new game, unless the script sets
+  them), the others met with the way past the chain. An arm holding a
+  jump, a call, a `return`, a menu or a loop leaves what it sets
+  unknown after the chain, unless it is ruled out; one holding a
+  statement the converter cannot read (`init`, `define`, `python hide`,
+  a statement the game defines) leaves the chain's variables set where
+  the converter does not read, as before.
 - **The game's own functions.** A `def` at the top level of an `init
   python` block (defined once, never set as a variable), whose body is
   assignments, `if` and `try` statements, calls and `global`

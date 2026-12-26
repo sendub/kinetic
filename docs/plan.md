@@ -8883,7 +8883,9 @@ The orchestrator's choices, told to the user or within those decisions:
    the story (a lead of item 5c). A test follows the answer to an earlier
    one in the story's order wherever the two are laid out, or another
    answer that decides it (a lead of item 5e: 883 tests ask for want of
-   it). Tests: extract tests with two, three and four ways in at different
+   it). A chain on one variable at a loop's head is read as the others
+   there are (a lead of item 7). Tests: extract tests with two, three and
+   four ways in at different
    depths, walked to the end on each; no item laid out twice.
 8b. Routes that leave early or cross. A nested choice may go on to an
    enclosing decision's join while its siblings meet at their own; and a
@@ -8899,7 +8901,9 @@ The orchestrator's choices, told to the user or within those decisions:
    an ending though its paths go on is reported, not only noted. The
    picture and sound at a join are those of the routes that come to it,
    not of one that ended; and a menu whose choices show nothing, one of
-   them a `return`, keeps that ending (leads of item 6). Tests:
+   them a `return`, keeps that ending (leads of item 6). An arm of a
+   chance that ends the story ends only itself, and an arm that shows
+   nothing but returns is a route that ends there (leads of item 7). Tests:
    extract tests of the inline and the label form giving one layout.
 9. Called scenes at each call. A label called from several places shows
    its content at each: a short run of lines (a cry, a message) at every
@@ -8909,6 +8913,9 @@ The orchestrator's choices, told to the user or within those decisions:
    stories with a label called from two places are played, as one is
    misread (a lead of item 5c), and with arguments, as the rule for a
    value every call of a label gives misread one (a lead of item 5e).
+   A call of a label the readable scripts do not hold may set anything, so
+   no value is taken as known after it; and a value set from a call asks
+   only at tests the story comes to after that line (leads of item 7).
    Tests: extract tests of each and of a recursive call; the corpus count of `calls not
    repeated` and of items added, which may not grow a game by more than a
    tenth without a note.
@@ -8981,14 +8988,19 @@ The orchestrator's choices, told to the user or within those decisions:
    item 4d). `skippictures` part `space` holds on a loaded Mac: a black
    frame counts only where the picture had not been waited for as long as
    the player allows. `kinetic check` counts a picture that moves on at
-   once as shown when another follows it (a lead of item 6). Tests: an
+   once as shown when another follows it (a lead of item 6). A text link
+   that calls or jumps to a label (`{a=call:label}`) is a way there, and
+   Python 2's `<>` is read as `!=` (leads of item 7). Tests: an
    extract or unit test of each, and a time
    test.
 17. Measured on whole games. With items 1 to 16 done, the orchestrator
    walks the corpus's scripts and records questions, forks read in a
    row, items and waits before and after, then converts one in full in
    its own task folder, plays it with Play all routes on, looks at the
-   map, and deletes the trial. What is still wrong becomes an item.
+   map, and deletes the trial. It opens the lines a build before the
+   phase showed and this one does not, and weighs whether tests on two
+   variables, which ask, should follow (leads of item 7). What is still
+   wrong becomes an item.
 18. The demo and the guide. `fixtures/showcase-demo` gains a story of two
    overlapping choices with later tests, a pairing and a shared scene, to
    try the routes and the map on. CREATE.md tells an author and a
