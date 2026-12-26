@@ -2454,7 +2454,7 @@ menu:
     "Mint":
         $ tea = "mint"
     "Lemon":
-        $ tea = "rose"
+        $ tea = "lemon"
 scene kitchen
 if tea == "mint":
     "The steam smells fresh."
