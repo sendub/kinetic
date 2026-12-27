@@ -8912,6 +8912,19 @@ The orchestrator's choices, told to the user or within those decisions:
    just before another menu, does not meet inside a choice of that later
    menu (a lead of item 8b). Tests:
    extract tests of the inline and the label form giving one layout.
+8d. A choice the player reads past (leads of item 8c, all older faults). A
+   choice in a shared scene is not asked again once all its routes and all
+   those of the choice around it have been read: the player reads straight
+   into its first route. Items `d a b hub r1 r2`; a choice after `d` with
+   routes `a` and `b`, both going on by `then` to the scene `hub` to `r2`;
+   a choice after `hub` with endings `r1` and `r2`: read `a`, `r1`, `r2`,
+   then pick `b`, and nothing is asked at `hub`. With Play all routes off
+   every choice the reader comes to is asked. The map draws no end mark
+   for a route marked an ending whose last item is that of a route inside
+   it that goes on. The testing library's `pickRoute` takes a route that
+   opens another choice at once. Tests: machine tests of the choice with
+   Play all routes on and off, a map test, a library test, and a scenario
+   part on both engines.
 9. Called scenes at each call. A label called from several places shows
    its content at each: a short run of lines (a cry, a message) at every
    call with ids of its own, a longer scene once as a shared scene its
@@ -9013,7 +9026,11 @@ The orchestrator's choices, told to the user or within those decisions:
    loops with no menu in them, whose arms are read in a row, deserve
    better (a lead of item 8), and whether nested choices that leave for a
    place outside the region the planner lays out, 61 of them, do (a lead
-   of item 8b). What is still
+   of item 8b). It counts four shapes with ways back that are still
+   misread on invented stories: an empty choice looping to its own menu
+   beside one that goes on, hubs in a hub whose choices all go back to
+   different menus, and a chance's arm that goes back to a menu or only
+   changes the music (leads of item 8c). What is still
    wrong becomes an item.
 18. The demo and the guide. `fixtures/showcase-demo` gains a story of two
    overlapping choices with later tests, a pairing and a shared scene, to

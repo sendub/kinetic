@@ -497,7 +497,10 @@ is not a route left to play there.
 
 Seen tracking is per item and per route; skip, resume and `u` respect
 it. An ending shows a small end card: how many routes are still unseen,
-with `u` for the next one, or "You have seen everything.". A route
+with `u` for the next one, or "You have seen everything.". It shows only
+where the story ends: a route that goes on, or goes back to a choice, has
+none at its last line, also where the route around it is an ending (since
+1.24.0). A route
 going back to an earlier choice counts there as any route does, unless
 the game marks it filler (since 1.19.0; before, none counted); a game
 converted for 1.18.0 marks none, so its routes going back count until it

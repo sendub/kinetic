@@ -15606,7 +15606,43 @@ truthful: an unchecked box means nothing was accepted.
       one by one. Orchestrator: the menu, route, hub, tie and loop files
       606 passed; the change read; diff scanned; counts compared. Leads:
       items 8c, 9 and 17.
-- [ ] An ending inside a route (item 8c).
+- [x] An ending inside a route (item 8c). Plain nested endings were right
+      after item 8b. Mended now: the picture and the sound where routes
+      meet are those of the routes that come there, not of one that ended;
+      a choice, or an arm of a chance, that shows nothing but a `return` is
+      a route that ends, its text the line; a menu around a nested ending
+      has its join behind labels too; and a menu whose route is marked an
+      ending though the game goes on is reported (`menu cut short`, five
+      menus in 69 games). In the player the end card shows only where the
+      story ends: where routes end on one item the innermost decides.
+      Counts over 69 games, item 8b's build and now: decisions 39,186 and
+      39,258, questions 24,521 and 24,567, forks read in a row 20,994 and
+      20,922, items 1,150,496 and 1,150,606, lines said the same in every
+      game. 13 decisions are no more, each traced: joins that were wrong,
+      choices that only come back, and one hub that is the price of the
+      second decision below.
+      Decisions taken: where one choice alone goes on beside endings, the
+      label form's route holds what follows, the inline form's meets past
+      the block, and the reader is shown the same; where a later menu goes
+      back to an earlier one the earlier choice holds what lies between, a
+      second walk without that kept where it does better; an `if` chain
+      whose arms meet only where the story just ends has no join, as
+      before, which only the counts guard, as no invented story shows it.
+      Tests: 25 new in `test_endings_inside_routes.py`, 6 in
+      `endcard.test.ts` and a part of `branches`; backed out, 12 and 5
+      fail. Subagent: random stories, 400 a setting and form, against an
+      interpreter of its own: endings, pictures, music, empty choices and
+      chances, up to 125 misread before, none now; with ways back as well,
+      up to 141 before and 60 now, one of them newly misread. 52 stories
+      walked, one with a card at a wrong place by an older fault (item
+      8d). All changed games opened, the others byte for byte the same;
+      the slowest games at most 6% slower; `run_pytest.py --half rest`
+      4,262 passed, the converter's browser files 1,505, `playall resume
+      follows` 379 of 379. Orchestrator: nineteen converter files 526
+      passed; npm test 3,406; check clean; `--engine all branches` 121 of
+      121; the change read; diff scanned; counts compared. Leads: item 8d;
+      four shapes with ways back to item 17.
+- [ ] A choice the player reads past (item 8d).
 - [ ] Called scenes at each call (item 9).
 - [ ] Challenges and their outcomes (item 10).
 - [ ] The fight and the room of activities (item 10b).

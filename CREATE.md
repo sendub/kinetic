@@ -481,7 +481,9 @@ Ren'Py runs the story in and what Ren'Py draws:
   plain choice shows its choice text as a line and reads on. A
   conditional choice (`"x" if cond:`) is a route labelled with its
   condition in words ("Kiss her (love 3 or more)"); a menu whose choices
-  only set variables (a stat choice) is a decision of its choice lines;
+  only set variables (a stat choice) is a decision of its choice lines,
+  and so is one where a choice does nothing but `return`, which ends the
+  story there;
   a menu straight after another decision gets a line before it, its
   caption or "Another choice follows.". A scene that two or more choices
   reach before the paths meet, a choice of a menu nested in another
@@ -517,7 +519,10 @@ Ren'Py runs the story in and what Ren'Py draws:
   say (a loop with no menu in it, a scene called from two places, a path
   back into a choice that is over) or its block holds a line Ren'Py's
   menu does not take; its choices' lines are then read in a row, and the
-  menus around it are decisions all the same. Before 1.15.0 only menus
+  menus around it are decisions all the same. A route the converter marks
+  an ending though the game goes on from it is reported too, `menu cut
+  short (...)`, and the `branches:` line counts such menus. Before 1.15.0
+  only menus
   whose choices held their lines in place converted, and those as pure
   choices whose routes all ended, so a reader with Play all routes off
   read every route before going on.

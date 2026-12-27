@@ -1595,13 +1595,10 @@ def finalize_branches(result: TimelineResult,
         if id(cand) in withdrawn_ids:
             rec.skip_reason = why_withdrawn.get(
                 id(cand), "route item dropped by the asset pass")
-            what = ("if chain" if rec.condition is not None
-                    else "screen choice" if rec.screen is not None
-                    else "menu")
             reports.append(Report(
                 rec.source, rec.statement,
-                f"{what} unsupported ({rec.skip_reason}): decision "
-                "withdrawn, linear flow kept"))
+                f"{fork_word(rec)} unsupported ({rec.skip_reason}): "
+                "decision withdrawn, linear flow kept"))
             continue
         decision_id = rec.decision_id
         if decision_id in used:
@@ -1782,6 +1779,9 @@ def finalize_branches(result: TimelineResult,
                 route.pop("returnTo", None)
                 route.pop("filler", None)
     notes: list[dict[str, str]] = []
+    # Each decision's record, note and routes marked endings though their
+    # paths go on (flow.ELSEWHERE).
+    going_on: list[tuple[Any, dict[str, str], list[dict[str, Any]]]] = []
     source_of = {record.item["id"]: record.source for record in result.items
                  if not record.skipped}
     for _rel, parsed in parses:
@@ -1870,6 +1870,10 @@ def finalize_branches(result: TimelineResult,
                     rec.timeout["decision"] = decision["id"]
                 notes.append({"source": rec.source, "result": "detected",
                               "note": note})
+                going_on.append((rec, notes[-1], [
+                    route for route, proof in zip(decision["routes"], how)
+                    if route["result"] == "ending" and "then" not in route
+                    and proof.startswith(ELSEWHERE)]))
             else:
                 if rec.skip_reason is None:
                     rec.skip_reason = ("menu region not completed in the "
@@ -1882,8 +1886,38 @@ def finalize_branches(result: TimelineResult,
                     rec.timeout["decision"] = None
                 notes.append({"source": rec.source, "result": "skipped",
                               "reason": reason})
+    # The last item of a decision no route of which goes on past it.
+    round_again = {decision["routes"][-1]["end"] for decision in branches
+                   if all(route["result"] == "return"
+                          for route in decision["routes"])}
+    for rec, note, routes in going_on:
+        # Said like a fork read in a row (docs/plan.md Phase 69 item 8c):
+        # the reader's story ends where the game's goes on.
+        short = [route["label"] for route in routes
+                 if route["end"] not in round_again]
+        if short:
+            note["cutShort"] = reason = cut_short(short)
+            reports.append(Report(
+                rec.source, rec.statement,
+                f"{fork_word(rec)} cut short ({reason}): its decision kept"))
     return branches, notes
 
+
+def fork_word(rec: Any) -> str:
+    """What a report calls the menu, chain or screen of ``rec``."""
+    return ("if chain" if rec.condition is not None
+            else "screen choice" if rec.screen is not None else "menu")
+
+
+def cut_short(labels: list[str]) -> str:
+    """Why a decision tells the reader less than the game does: the routes
+    named ``labels`` are marked endings though their paths go on in content
+    laid out in other routes, or come round again to what they read
+    (flow.ELSEWHERE)."""
+    names = ", ".join(repr(label) for label in labels)
+    return (f"{names} {'is an ending' if len(labels) == 1 else 'are endings'}"
+            " here, but the game goes on from there, round again or in "
+            "content laid out in other routes")
 
 
 def follow_decision(cand: dict[str, Any], decision: dict[str, Any],
@@ -2348,6 +2382,10 @@ def print_summary(result: TimelineResult, reports: list[Report],
     if skipped_menus:
         reasons = sorted({n["reason"] for n in skipped_menus})
         line += f" ({'; '.join(reasons)})"
+    short = [n for n in notes if "cutShort" in n]
+    if short:
+        line += (f"; {len(short)} detected but cut short "
+                 f"({'; '.join(sorted({n['cutShort'] for n in short}))})")
     print(line)
     for line in presentation_lines or []:
         print(line)

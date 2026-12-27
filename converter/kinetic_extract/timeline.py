@@ -1282,12 +1282,19 @@ def finish_candidates(candidates: list[dict[str, Any]], items: int
         at = (continue_of(outer, depth + 1)
               if outer is not None and depth < 64 else None)
         held = holders[id(cand)]
-        if at is None and cand.get("stranded") and held is not None \
-                and held[1] + 1 < items:
+        if at is None and held is not None and held[1] + 1 < items \
+                and stranded(cand):
             # The enclosing decision has no join: any item past the end of
             # the route holding this one ends that route.
             return held[1] + 1
         return at
+
+    def stranded(cand: dict[str, Any] | None) -> bool:
+        """Whether ``cand`` goes on as the route holding it does, or meets
+        where an enclosing one that does so meets (Phase 69 item 8c)."""
+        while cand is not None and not cand.get("stranded"):
+            cand = outer_of(cand) if "link" in cand else None
+        return cand is not None
 
     def goes_on(cand: dict[str, Any], depth: int = 0) -> tuple[int, bool]:
         """Where a candidate with a join item continues, and whether that
@@ -1313,11 +1320,8 @@ def finish_candidates(candidates: list[dict[str, Any]], items: int
     joins = {id(cand): continue_of(cand) for cand in candidates}
     for cand in candidates:
         held = holders[id(cand)]
-        way = cand
-        while way is not None and not way.get("stranded"):
-            way = outer_of(way) if "link" in way else None
-        if way is not None and joins[id(cand)] is None \
-                and held is not None and held[1] + 1 == items:
+        if joins[id(cand)] is None and held is not None \
+                and held[1] + 1 == items and stranded(cand):
             cand["at_last"] = [k for k, got in enumerate(cand["results"])
                                if got == "continue"]
     ways = [goes_on(cand) if joins[id(cand)] is not None else (None, False)
@@ -1396,10 +1400,14 @@ def go_back_at_the_end(result: TimelineResult,
 
     def goes_back_to(cand: dict[str, Any]
                      ) -> tuple[dict[str, Any], tuple[Any, int]] | None:
-        """The decision the route holding ``cand`` goes back to, and its
-        menu; None for one in a shared span."""
+        """The decision the route or shared span holding ``cand`` goes
+        back to, and its menu."""
         held = holders[id(cand)]
         holder = held[0] if held is not None else None
+        for span in holder["shared"] if holder is not None else ():
+            if span["start"] <= cand["after_idx"] and span["end"] == last:
+                return (holder, holder["menu"]) \
+                    if span["result"] == "return" else None
         for k, (_label, _start, end) in enumerate(
                 holder["route_spans"] if holder is not None else ()):
             if end != last:
@@ -1431,14 +1439,31 @@ def go_back_at_the_end(result: TimelineResult,
                          if c is not cand and _region_end(c) == last):
                 split = cand, k, outer
             # (Else a decision nested in it goes on for it.)
+        k = len(cand["results"]) - 1
+        if set(cand["results"]) == {"return"} and cand["return_to"][k] \
+                and cand["route_spans"][k][2] == last:
+            # The last goes back by itself, the choices that go on laid out
+            # before it (docs/plan.md Phase 69 item 8c): it is the one that
+            # keeps the decision.
+            outer = next((c for c in cands
+                          if c["menu"] == cand["return_to"][k]), None)
+            if outer is not None:
+                cand["results"][k], cand["return_to"][k] = "ending", None
+                split = cand, k, outer
     if split is None:
         return
     cand, k, outer = split
     first = last
     going = [k]
     if cand["shared"]:
-        first = cand["shared"].pop()["start"]
+        span = cand["shared"].pop()
+        first = span["start"]
         going = [k for k, key in enumerate(cand["then"]) if key is not None]
+        for c in cands:
+            # A decision inside one of them may go on there too.
+            for k, key in enumerate(c["then"] if c is not cand else ()):
+                if key == span["key"]:
+                    c["then"][k], c["results"][k] = "at-last", "ending"
     elif cand["route_spans"][k][1] == last:
         result.items.insert(last, choice_line(cand["record"], k))
         first = last + 1
@@ -2102,6 +2127,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # and is unknown here (``picture_now``).
     unknown_at: tuple[_Pending | None, _Pending | None,
                       list[_Pending]] | None = None
+    # How many items there were at the last join that no route of its
+    # decision reaches (nobody_here).
+    dead_end: int | None = None
     # Each shared span's key -> the visual and ambience where the walk
     # first read it (its `shared-mark`), restored at its `shared-open`.
     span_marks: dict[str, dict[str, Any]] = {}
@@ -3705,28 +3733,69 @@ def build_timeline(parses: list[tuple[str, FileParse]],
 
     def screen_ended(ms: dict[str, Any]) -> None:
         """Record what the route or shared span ending at this boundary
-        of menu region ``ms`` leaves on screen (route_end_screen)."""
+        of menu region ``ms`` leaves on screen (route_end_screen): nothing
+        where no reader comes to its end (nobody_here)."""
         outcome = ms.get("outcome") or {}
+        way = way_ending(ms)
+        if way is None or nobody_here():
+            return
+        ms["end_screens"][way] = screen = route_end_screen()
         if ms.get("spans"):
-            key = ms["spans"][-1][0]
-            ms["span_screens"][key] = screen = route_end_screen()
             onward = next((span.get("then") for span in
                            outcome.get("shared") or ()
-                           if span["key"] == key), None)
-        elif ms["starts"]:
-            k = len(ms["starts"]) - 1
-            ms["route_screens"][k] = screen = route_end_screen()
-            onward = (outcome.get("then") or {}).get(k)
+                           if span["key"] == way), None)
         else:
-            return
+            onward = (outcome.get("then") or {}).get(way)
         if onward is not None:
             then_screens.setdefault(onward, []).append(screen)
 
+    def way_ending(ms: dict[str, Any]) -> int | str | None:
+        """The part of menu region ``ms`` being laid out, for its end: a
+        route's index, or a shared span's key; None before its first
+        route."""
+        if ms.get("spans"):
+            key: str = ms["spans"][-1][0]
+            return key
+        return len(ms["starts"]) - 1 if ms["starts"] else None
+
+    def nobody_here() -> bool:
+        """Whether no reader comes here: past a decision none of whose
+        routes reaches its join, no item since (docs/plan.md Phase 69
+        item 8c)."""
+        return dead_end == len(result.items)
+
+    def ways_joining(ms: dict[str, Any], outcome: dict[str, Any] | None
+                     ) -> list[int | str] | None:
+        """The parts of menu region ``ms`` (way_ending) that reach its
+        join: the routes that do on their own, and its shared spans that
+        do, a route going on into a span reaching the join through it.
+        None for a menu kept linear, whose routes are read in a row."""
+        cand = ms.get("cand")
+        if cand is None or outcome is None:
+            return None
+        between = spans_between(cand)
+        ways: list[int | str] = [
+            k for k, result_of, key in zip(cand["kept"], cand["results"],
+                                           cand["then"])
+            if result_of == "continue" and (key is None or key in between)]
+        return ways + [span["key"] for span in cand.get("shared", [])
+                       if span["result"] == "continue"
+                       and span["key"] not in between]
+
+    def spans_between(cand: dict[str, Any]) -> set[str]:
+        """The scenes between storylines (docs/plan.md Phase 63 item 5)
+        among a decision's shared spans: one never reaches the join, the
+        last route read does, past it."""
+        return {span["key"] for span in cand.get("shared", [])
+                if span.get("between")}
+
     def join_screen(ms: dict[str, Any],
-                    outcome: dict[str, Any] | None) -> None:
+                    ways: list[int | str] | None) -> None:
         """At a decision's join (its `menu-close`), the picture on screen
-        is the one every route reaching the join left, or unknown where
-        they differ (item 9r: before, the last route's), as the player
+        is the one every route reaching the join (``ways``, ways_joining)
+        left, or unknown where they differ (item 9r: before, the last
+        route's; docs/plan.md Phase 69 item 8c: the last one laid out's,
+        where a route that ends the story or goes back was), as the player
         shows each reader the picture their route left
         (docs/content-format.md, "Text items"). A picture the last route's
         temporary attributes go back to waits for the join's line where
@@ -3735,34 +3804,30 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         The unresolved visual lines are kept under is the routes' common
         one, else none. A menu kept linear reads its routes in a row and
         keeps the last route's."""
-        nonlocal stale, unknown_at, pending
-        cand = ms.get("cand")
-        if cand is None or outcome is None:
+        nonlocal stale, unknown_at, pending, on_screen, dead_end
+        if ways is None:
             return
-        results = outcome.get("results") or []
-        then = outcome.get("then") or {}
-        spans = {span["key"]: span for span in cand.get("shared", [])}
-        # A scene between storylines (docs/plan.md Phase 63 item 5) never
-        # reaches the join: the last route read does, past it.
-        between = {key for key, span in spans.items() if span.get("between")}
-        # The routes reaching the join on their own, and its spans that
-        # do (a route going on into a span reaches the join through it).
-        ends = [ms["route_screens"].get(k) for k in cand["kept"]
-                if k < len(results) and results[k] == "continue"
-                and (then.get(k) is None or then.get(k) in between)]
-        ends += [ms["span_screens"].get(key) for key, span in spans.items()
-                 if span["result"] == "continue" and key not in between]
-        ends = [end for end in ends if end is not None]
+        between = spans_between(ms["cand"])
+        ends = [ms["end_screens"][way] for way in ways
+                if way in ms["end_screens"]]
+        dead_end = None if ends else len(result.items)
+        if not ends:
+            return
+        # Whether what the walk has on screen is what a way in left: the
+        # part laid out last is one, or a scene between storylines.
+        last = way_ending(ms) in ways or bool(between)
+        if not last and restore_waiting() is not None:
+            pending = None
         restore = restore_waiting()
-        if len(ends) < 2:
-            if ends and restore is None:
+        if last and len(ends) == 1:
+            if restore is None:
                 # The one route reaching the join may end on a line whose
                 # temporary attributes went back (docs/plan.md Phase 65
                 # item 4d).
                 ways_back_met(ms["parsed"], distinct(ends[0][0]))
             return
-        if len({end[1] for end in ends}) > 1:
-            stale = None
+        stales = {end[1] for end in ends}
+        stale = stales.pop() if len(stales) == 1 else None
         shown: dict[Any, _Pending] = {}
         for pictures, _stale in ends:
             for picture in pictures:
@@ -3795,6 +3860,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
             # back, which no item on it shows (item 4d).
             return
         if len(shown) < 2 and not (between and shown):
+            if not last and shown:
+                on_screen = next(iter(shown.values()))
             return
         if restore is not None:
             # The last route's temporary attributes went back over each of
@@ -6580,7 +6647,8 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         `nvl clear` waiting at the end of the route before (``ended``) is
         recorded, and the new one starts with the menu's own (docs/plan.md
         Phase 64 item 11), since each route is read from the menu."""
-        nonlocal nvl_clear
+        nonlocal nvl_clear, dead_end
+        dead_end = None
         if ended:
             state["nvl_ends"].append(frozenset(nvl_clear))
         nvl_clear = set(state["nvl_clear"])
@@ -6946,22 +7014,24 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     def end_route(ms: dict[str, Any]) -> None:
         """Close the route block (or shared span) before the boundary
         just reached."""
-        if ms.get("spans"):
-            has_item = len(result.items) > ms["spans"][-1][1]
-            cues.route_end(result.items[-1] if has_item else None,
-                           keep_state=False)
-        elif ms["starts"]:
-            has_item = len(result.items) > ms["starts"][-1]
-            # A nested decision ending the route, no item since: its
-            # routes going on pass the cues waiting (item 9o2i), unless
-            # the CLI withdraws a decision they pass through (9o2l).
-            got = route_exits.get(len(result.items) - 1) \
-                if has_item else None
-            exits, through = got or ([], [])
-            copy = cues.route_end(result.items[-1] if has_item else None,
-                                  exits=[result.items[i] for i in exits])
-            if copy is not None:
-                copy.through = through
+        way = way_ending(ms)
+        if way is None:
+            return
+        spans = ms.get("spans")
+        has_item = len(result.items) > (spans[-1][1] if spans
+                                        else ms["starts"][-1])
+        # A nested decision ending the route or span, no item since: its
+        # routes going on pass the cues waiting (item 9o2i; those of one in
+        # a span, docs/plan.md Phase 69 item 8c), unless the CLI withdraws
+        # a decision they pass through (9o2l).
+        got = route_exits.get(len(result.items) - 1) if has_item else None
+        exits, through = got or ([], [])
+        copy = cues.route_end(result.items[-1] if has_item else None,
+                              keep_state=not spans,
+                              exits=[result.items[i] for i in exits])
+        if copy is not None:
+            copy.through = through
+        ms["end_sounds"][way] = cues.playing()
 
     def drop_covered_end(ms: dict[str, Any], was_fresh: bool,
                          by_with: str | None) -> _Pending | None:
@@ -8521,8 +8591,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                                 else list(unknown_at[2])),
                     # What each route and shared span left on screen at
                     # its end, for the join (join_screen; item 9r).
-                    "route_screens": {},
-                    "span_screens": {},
+                    "end_screens": {},
+                    # And what each left playing (end_route).
+                    "end_sounds": {},
                     # Its outcome, whose `then` names the routes going on
                     # to each shared span (span_plays_on).
                     "outcome": lead_outcomes.get(
@@ -8663,14 +8734,18 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                     nvl_clear = set(frozenset.intersection(*ends)) \
                         if ends else set(menu_stack[-1]["nvl_clear"])
                     close_menu(parsed, menu_stack[-1], event.outcome)
-                    join_screen(menu_stack[-1], event.outcome)
+                    ways = ways_joining(menu_stack[-1], event.outcome)
+                    join_screen(menu_stack[-1], ways)
                     release_held(menu_stack[-1], event.outcome)
                     # The cues before it on its later routes' first items
                     # (item 9o3g): its decision's, or read in a row. A
                     # copy of an enclosing menu's too is its decision's
                     # and that menu's (item 9o3h).
                     cand = menu_stack[-1].get("cand")
-                    for copy in cues.menu_close():
+                    for copy in cues.menu_close(
+                            [menu_stack[-1]["end_sounds"][way]
+                             for way in ways or ()
+                             if way in menu_stack[-1]["end_sounds"]]):
                         if cand is not None:
                             copy.through.append(cand)
                         else:

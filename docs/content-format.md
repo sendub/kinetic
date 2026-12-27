@@ -2199,9 +2199,15 @@ docs/plan.md Phase 13):
   1.18.0; before, a later decision every route of which had played this
   pass stayed so after `u` or a span jump: a pure choice there closed
   unshown, and Play all routes passed it).
-- End card: on an ending (the array end, an ending route's last item
-  but not under play-all, or a route's last item where a pure choice's
-  close ended the story, whatever its `result`), with no choice open, a
+- End card: on an ending (the array end on the main line, the last item
+  of a route or shared span whose `result` is `"ending"` but not under
+  play-all while a route is left to play, or a route's last item where a
+  pure choice's close ended the story, whatever its `result`), with no
+  choice open. Where a route and the route holding its decision end on
+  one item, the inner one decides: with `then`, `"return"` or `returnTo`
+  the story goes on from there and no card shows, whatever the outer
+  route's `result` (since 1.24.0; before, either one showed it, and so
+  did the array's last item in a route going back). A
   small card counts the
   unplayed routes that still hold unseen items, across every decision
   (reached or not: a route nested in one not entered counts too),

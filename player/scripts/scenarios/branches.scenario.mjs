@@ -261,6 +261,7 @@ export const parts = [
   carriesPictureSession,
   runsOn(ALL_ENGINES, goBackSession),
   runsOn(ALL_ENGINES, goBackPlayAllSession),
+  runsOn(ALL_ENGINES, endInsideSession),
 ];
 
 // ------------------------------------------------------------------
@@ -2213,6 +2214,11 @@ export function buildDoorsFolder(dir, fillers = []) {
       sure("blue", "blue-go"),
     ],
   };
+  demoCopy(dir, manifest);
+}
+
+/** A fresh copy of the demo folder at `dir`, telling `manifest`. */
+function demoCopy(dir, manifest) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   cpSync(demoDir, dir, { recursive: true });
@@ -2390,6 +2396,148 @@ async function goBackPlayAllSession({ check }) {
       game.errors().length === 0,
       game.errors(),
     );
+  } finally {
+    await game.close();
+  }
+}
+
+// ------------------------------------------------------------------
+// Session "end-inside": the end card shows only where the story ends
+// (docs/plan.md Phase 69 item 8c). Tea is marked an ending and its last
+// item is also the end of Plain, a route of the question inside it that
+// goes on to the washing up, which Coffee reads too (`then`). Read with
+// Play all routes off, Tea then Plain: no card at Plain, the next press
+// reads the washing up, and the card is there; Tea then Sweet, which ends
+// the story, has it at once. With Play all routes on every item is read
+// once, Plain skips through the washing up, which Coffee has read, and the
+// card shows once, there. The card is a screen drawn
+// over the picture: both engines.
+// ------------------------------------------------------------------
+function buildTeaFolder(dir) {
+  const at = (id, file) => ({ id, type: "image", file, text: `Line ${id}.` });
+  const route = (id, end, more = {}) => ({
+    id,
+    label: id,
+    start: id,
+    end,
+    ...more,
+  });
+  demoCopy(dir, {
+    schemaVersion: 1,
+    storyId: "kinetic-endinside",
+    title: "Kinetic an ending inside a route",
+    width: 960,
+    height: 540,
+    items: [
+      at("drink", "branch-decide.jpg"),
+      at("tea", "route1-start.jpg"),
+      at("sweet", "route1-start.jpg"),
+      at("plain", "route1-start.jpg"),
+      at("coffee", "route2-start.jpg"),
+      at("wash", "after-start.jpg"),
+    ],
+    branches: [
+      {
+        id: "sugar",
+        after: "tea",
+        prompt: "Sugar?",
+        routes: [
+          route("sweet", "sweet"),
+          route("plain", "plain", { then: "washing" }),
+        ],
+      },
+      {
+        id: "cup",
+        after: "drink",
+        prompt: "A drink?",
+        routes: [
+          route("tea", "plain"),
+          route("coffee", "coffee", { then: "washing" }),
+        ],
+        shared: [
+          { id: "washing", start: "wash", end: "wash", result: "ending" },
+        ],
+      },
+    ],
+  });
+}
+
+async function endInsideSession({ check }) {
+  const folder = join(dirname(demoDir), "demo-endinside");
+  buildTeaFolder(folder);
+  // The item read after the two picks, and the next where a press goes on.
+  const read = async (second, id) => {
+    const game = await openReloadGame(folder, { playAll: false });
+    try {
+      await game.spaceUntil((now) => now.choice !== null);
+      await game.press("1");
+      await game.spaceUntil(
+        (now) => now.choice !== null && now.choice.prompt === "Sugar?",
+      );
+      await game.press(second);
+      const there = await gameShows(
+        game,
+        (now) => now.id === id && now.choice === null,
+        3000,
+      );
+      // The card would show with the item: let it.
+      await sleep(500);
+      const now = await game.current();
+      await game.press("Space");
+      await sleep(500);
+      return {
+        there,
+        now,
+        next: await game.current(),
+        errors: game.errors(),
+      };
+    } finally {
+      await game.close();
+    }
+  };
+  const plain = await read("2", "plain");
+  const sweet = await read("1", "sweet");
+  const brief = ({ there, now, next }) => ({
+    there,
+    now: { id: now.id, endCard: now.endCard },
+    next: { id: next.id, endCard: next.endCard },
+  });
+  check(
+    "end-inside: Tea then Plain, which goes on to the washing up: no end card at Plain, the next press reads the washing up, where it shows",
+    plain.there &&
+      plain.now.endCard === null &&
+      plain.next.id === "wash" &&
+      plain.next.endCard !== null,
+    brief(plain),
+  );
+  check(
+    "end-inside: Tea then Sweet, which ends the story, shows the end card there",
+    sweet.there && sweet.now.endCard !== null && sweet.next.id === "sweet",
+    brief(sweet),
+  );
+  const game = await openReloadGame(folder, { playAll: true, trace: true });
+  try {
+    const end = await game.spaceUntil((now) => now.endCard !== null, {
+      limit: 40,
+    });
+    const { records } = await game.trace();
+    const items = records.filter((record) => record.kind === "item");
+    const passed = (skipping) =>
+      items
+        .filter((record) => record.skipping === skipping)
+        .map((record) => record.itemId)
+        .join(" ");
+    const ends = records.filter((record) => record.kind === "end");
+    check(
+      "end-inside: with Play all routes on every item is read once, Plain skips through the washing up Coffee read, and the end card shows once, there",
+      passed(false) === "drink coffee wash tea sweet plain" &&
+        passed(true) === "wash" &&
+        end.id === "wash" &&
+        ends.length === 1,
+      { end: { id: end.id, endCard: end.endCard }, items, ends },
+    );
+    const errors = [...plain.errors, ...sweet.errors, ...game.errors()];
+    check("end-inside: no console errors", errors.length === 0, errors);
   } finally {
     await game.close();
   }

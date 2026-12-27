@@ -225,6 +225,18 @@ something more of an author.
   docs/extracting.md, "Cross-linked menus" and "Choices that go back".
   **Upgrading:** convert the game again, with `--previous` to keep its
   ids.
+- **An ending ends only its own route.** Where one choice of a menu inside
+  another choice ends the story, the picture and the sound after the menu
+  are those of the choices that go on; before, they could be those of the
+  one that ended. A choice that does nothing but end the story keeps its
+  ending where no other choice shows anything either, and so does such an
+  outcome of a chance. The converter's report and summary now say where a
+  route ends though the game goes on from there. In the player the end card
+  shows only where the story ends: before, it could show in passing, on the
+  last line of a route that goes on inside one that ends.
+  docs/extracting.md, "An ending inside a route". **Upgrading:** convert
+  the game again, with `--previous`; the end card needs only the new
+  player.
 - **The hook engine adapter is told the game's functions.** The hints
   file's `"adapter": "hooks"` now needs `"hooks": {"register": NAME,
   "autorun": NAME}`, the game's function that registers a scene on an

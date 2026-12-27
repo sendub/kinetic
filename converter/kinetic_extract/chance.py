@@ -93,9 +93,17 @@ def settle(parses: list[tuple[str, FileParse]]) -> None:
     _Settler(parses).run()
 
 
-def random_names(parses: list[tuple[str, FileParse]]) -> set[str]:
-    """The names every story place the scripts set draws at random."""
+def random_names(parses: list[tuple[str, FileParse]],
+                 helpers: bool = False) -> set[str]:
+    """The names every story place the scripts set draws at random; with
+    ``helpers``, a call of a function of the game's own that draws counts
+    (`$ roll = dice(6)`)."""
     drawn: dict[str, bool] = {}
+    drawers = {d.name for _rel, parsed in parses for d in parsed.py_defs
+               if RANDOM_CALL_RE.search(d.text)} if helpers else set()
+    draws = RANDOM_CALL_RE if not drawers else re.compile(
+        rf"{RANDOM_CALL_RE.pattern}|(?<![\w.])(?:"
+        rf"{'|'.join(map(re.escape, sorted(drawers)))})\s*\(")
     for _rel, parsed in parses:
         for a in getattr(parsed, "assignment_scan", []):
             if a.op in ("default", "define"):
@@ -103,7 +111,7 @@ def random_names(parses: list[tuple[str, FileParse]]) -> set[str]:
             value = a.value
             if a.op == "python":
                 value = value.split("=", 1)[1] if "=" in value else ""
-            hit = bool(RANDOM_CALL_RE.search(value)) \
+            hit = bool(draws.search(value)) \
                 and not _INTERACT_RE.match(f"{a.var} = {value.strip()}")
             drawn[a.var] = drawn.get(a.var, True) and hit
     return {name for name, every in drawn.items() if every}

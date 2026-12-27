@@ -2370,6 +2370,9 @@ class MenuRecord:
     # (kinetic_extract.flow's past_shared; docs/plan.md Phase 69 item 8)
     # having left it no decision; None until a walk had to choose.
     meets_early: bool | None = None
+    # The same of a menu a later one goes back to (asked_again; item 8c):
+    # whether its choices meet all the same.
+    keeps_join: bool | None = None
     # A menu that falls through once used up (docs/plan.md Phase 68 item
     # 16b; kinetic_extract.flow._fall_throughs): ``by``, `set` (a `menu:
     # set x`) or `tests` (each choice's test false once its block ran),

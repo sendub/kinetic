@@ -2114,32 +2114,6 @@ export function createMachine(options: MachineOptions): Machine {
   }
 
   /**
-   * The ENDING items, where the ending hint can show (docs/plan.md Phase
-   * 18): the last item of the array plus the final item of every route
-   * whose `result` is `ending`, and of every shared span whose `result`
-   * is, a between-only one excepted. A `return` route's end re-offers the
-   * decision and the ends of a continuing route and of a `continue` route
-   * rejoin the story, and a route with `then` goes on into its span, so
-   * none of them IS an ending.
-   */
-  const endings = new Set<number>();
-  if (count > 0) endings.add(count - 1);
-  for (const decision of decisions) {
-    for (const route of decision.routes) {
-      const ends =
-        !route.continuing &&
-        route.then === undefined &&
-        route.result === "ending";
-      if (ends) endings.add(route.endIndex);
-    }
-    for (const span of decision.shared) {
-      // A between-only span's end offers its choice again (it plays only
-      // while a route is unplayed this pass): never an ending.
-      if (span.result === "ending" && span.then === undefined && !span.between)
-        endings.add(span.endIndex);
-    }
-  }
-  /**
    * Every route's and shared span's first and last item, and every
    * decision's menu-region end (`regionEnd`), for the unseen-content rules
    * (`unseenTarget`) and where the story stops (`nothingFollows`).
@@ -2689,14 +2663,18 @@ export function createMachine(options: MachineOptions): Machine {
     const choice = pendingChoice === null ? null : choiceView(pendingChoice);
     const frontier = highestSeen < 0 ? 0 : Math.min(highestSeen + 1, count);
     // Play-all carries on from a route ending by itself, so the card there
-    // is noise; the array end still earns it, and so does any item where
-    // the story ends (`nothingFollows`), whatever its route's `result`. A
-    // linear manifest has nothing to find, so its all-seen card would only
-    // repeat "the end".
+    // is noise; the array end still earns it once no route around it is
+    // left to play (Phase 69 item 8c), and so does any item where the story
+    // ends (`nothingFollows`), whatever its route's `result`. A linear
+    // manifest has nothing to find, so its all-seen card would only repeat
+    // "the end".
     const ending =
       nothingFollows() ||
-      (endings.has(cursor) &&
-        !(settings.playAllRoutes && (cursor !== count - 1 || whole())));
+      (isEnding(cursor) &&
+        !(
+          settings.playAllRoutes &&
+          (cursor !== count - 1 || whole() || playsOn())
+        ));
     const endCard =
       choice === null &&
       ending &&
@@ -8161,6 +8139,58 @@ export function createMachine(options: MachineOptions): Machine {
       !isPlayed(frame.decision, frame.route) &&
       (played.get(frame.decision)?.size ?? 0) > 0
     );
+  }
+
+  /**
+   * Whether play-all has a route left to play this pass at a decision
+   * around the item under the cursor, so the story goes on from its end.
+   */
+  function playsOn(): boolean {
+    const around = new Set(stack.map((frame) => frame.decision));
+    const at = holderIn(cursor);
+    let index = -1;
+    if (at !== null) index = "ref" in at ? at.ref.decision : at.frame.decision;
+    for (; index >= 0 && !around.has(index); index = decisions[index].parent)
+      around.add(index);
+    return [...around].some((index) => nextAutoRoute(decisions[index]) >= 0);
+  }
+
+  /**
+   * Whether item `index` is an ENDING item, where the end card can show
+   * (docs/plan.md Phase 18): the last item of the array on the main line,
+   * or the final item of a route or shared span whose `result` is
+   * `"ending"`. Where several end on one item the innermost decides, as it
+   * does for the step off it (Phase 69 item 8c; before, any one of them
+   * made it an ending): a route with `then` goes on into its span, a
+   * `"return"` one and one with `returnTo` go back to a choice, a
+   * between-only span's end offers its choice again, and one that joins
+   * inside what holds its decision reads on; one that joins past that
+   * ends it too, so what holds it decides.
+   */
+  function isEnding(index: number): boolean {
+    let holder = holderIn(index);
+    for (let depth = 0; depth <= 2 * decisions.length; depth += 1) {
+      if (holder === null) return index === count - 1;
+      let end: ResolvedRoute | ResolvedSpan;
+      let decision: ResolvedDecision;
+      if ("ref" in holder) {
+        const span = spanOf(holder.ref);
+        if (span.between) return false;
+        end = span;
+        decision = decisions[holder.ref.decision];
+      } else {
+        decision = decisions[holder.frame.decision];
+        end = decision.routes[holder.frame.route];
+      }
+      if (end.endIndex !== index || end.then !== undefined) return false;
+      const joins =
+        end.result === "continue" || ("continuing" in end && end.continuing);
+      if (!joins) return end.result === "ending";
+      if (decision.parent < 0 || decision.continueAt <= holderEnd(decision))
+        return false;
+      holder = holderIn(decision.afterIndex);
+    }
+    return false;
   }
 
   /** The end card's counts (`EndCard`). */

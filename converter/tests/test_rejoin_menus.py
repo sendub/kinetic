@@ -207,12 +207,16 @@ def test_a_span_holds_a_menu_that_stays_linear(tmp_path: Path) -> None:
 def test_a_new_span_where_the_join_shows_nothing_is_an_ending(
         tmp_path: Path) -> None:
     """The menu holding such a span is a pure choice, its join the
-    story's end (docs/plan.md Phase 69 item 8; before, linear)."""
+    story's end (docs/plan.md Phase 69 item 8; before, linear). So is
+    that menu's choice to get up, the other asking again (item 8c)."""
     out, manifest, ledger = extract(tmp_path, held(EMPTY).replace(
         'label after:\n    "After."\n', 'label after:\n'))
     assert thens(manifest) == {"Fight": "shared-lose", "Run": "shared-lose"}
-    (menu,) = manifest["branches"]
+    menu, inner = sorted(manifest["branches"],
+                         key=lambda b: b["id"] != "menu-start-4")
     assert {r["result"] for r in menu["routes"]} == {"ending"}
+    assert [(r["label"], r["result"]) for r in inner["routes"]] == [
+        ("Stay", "return"), ("Get up", "ending")]
     assert not any("rejoins content read at" in r
                    for r in menu_reports(ledger))
     check_folder(tmp_path, out, manifest)

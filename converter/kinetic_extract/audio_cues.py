@@ -63,7 +63,7 @@ from __future__ import annotations
 import ast
 import os
 import re
-from collections.abc import Callable, Container
+from collections.abc import Callable, Container, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -1051,20 +1051,33 @@ class CueWalker:
         if ambience is not None:
             self._ambience = dict(ambience)
 
-    def menu_close(self) -> list[CopiedCues]:
-        """After the menu the last route's state goes on, inside the
-        enclosing menu's route when it is nested in one. Returns the
-        copies of the cues before it (attach), for the caller to say
-        which decision they lead the routes of (item 9o3g)."""
+    def playing(self) -> tuple[dict[str, str], set[str]]:
+        """What plays at the end of a route or shared span, for
+        menu_close: the ambience, and the channels a one-shot may still
+        play on."""
+        return dict(self._ambience), set(self._shots)
+
+    def menu_close(self, joining: Sequence[tuple[
+            dict[str, str], set[str]]] = ()) -> list[CopiedCues]:
+        """After the menu goes on what plays at the end of the last of the
+        routes and shared spans that reach its join (``joining``: what
+        each left playing; docs/plan.md Phase 69 item 8c: before, of the
+        last route, reaching it or not), or of the last route where none
+        is given, inside the enclosing menu's route when it is nested in
+        one. Returns the copies of the cues before it (attach), for the
+        caller to say which decision they lead the routes of (item
+        9o3g)."""
         if self._lead is None:
             return []
         copies = self._lead_copies
-        states = self._route_states or [self._lead[1]]
+        states = [state for state, _shots in joining] or \
+            self._route_states or [self._lead[1]]
         self._ambiguous = any(set(s.values()) != set(states[-1].values())
                               for s in states)
         self._ambience = dict(states[-1])
         if self._shot_stack:
             before, left = self._shot_stack.pop()
+            left = [shots for _state, shots in joining] or left
             self._shots = set().union(*left) if left else before
         (self._lead, self._route_states, self._lead_cues, self._lead_given,
          self._lead_copies, self._carried, self._carried_given) = (

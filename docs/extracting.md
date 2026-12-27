@@ -481,7 +481,8 @@ game whose story order differs from its file order read out of order.
   menu every choice of which is empty and meets the others at the join
   (a stat choice: `"Be kind": $ kind += 1`) is a decision whose routes
   are its choice lines, all `"continue"` (item 9o); its note says `a
-  stat choice`. A route may
+  stat choice`. So is one of whose empty choices one ends the story
+  ("An ending inside a route", below). A route may
   hold any item (Phase 60 item 8b): pictures, ATL animations, videos
   and lines. A player before 1.15.0 shows a `text` item over the
   nearest earlier media item in the item array (a newer one follows the
@@ -1043,8 +1044,8 @@ game whose story order differs from its file order read out of order.
 
   Linear and reported (`menu unsupported (...): branch skipped, its
   choices' lines kept in a row`, `skipped` in `branchDetection`): a
-  menu every choice of which is empty that does not meet at one join
-  (a choice ends the story or loops back to the menu), one whose every
+  menu every choice of which is empty where one loops back to the menu
+  and none ends the story, one whose every
   choice goes back to an enclosing choice (above), one where a
   choice's path rejoins content read somewhere other than the join or
   the menu and that is no shared tail (above; a jump back to a label
@@ -1311,6 +1312,62 @@ A decision goes on at one place, and these ways share none a reader could
 go on at: "You run." skips "The door is shut.", which the outer decision's
 routes both read. The inner decision is kept, so the reader still chooses,
 and "Run" is the ending.
+
+#### An ending inside a route
+
+    "The bridge."
+    menu:
+        "Leap":
+            scene shore
+            "You fall."
+            return
+        "Crawl":
+            "You crawl."
+        "Walk":
+            "You walk."
+    "The far bank."
+
+Only the route that ends the story ends (docs/plan.md Phase 69 item 8c):
+"Leap" is the ending, "Crawl" and "Walk" go on at the far bank, and so does
+the choice this menu lies in, however many menus are around it. It comes
+out alike with the choices' lines in the menu's own block and behind labels
+they jump to: a menu around this one goes on where its own choices meet,
+not where the last of them happens to end. Where one choice alone goes on,
+what follows a block is where the menu goes on, and what follows a `jump`
+is part of that choice's route; the reader is shown the same either way.
+
+- **Picture and sound.** What shows and plays where routes meet is what the
+  routes coming there left: the far bank is over the bridge's picture, not
+  over the shore, with the bridge's music. Where a nested menu's choices
+  come there, theirs count, not what was on before them. Where a route goes
+  back to an earlier menu, what is read from there has that menu's picture
+  and sound. Before, it was what the converter had read last.
+- **A choice that shows nothing and ends the story** (`"Leave": return`, or
+  a `jump` to where the story ends) is a route that ends there, its own
+  text its line, also where no other choice shows anything. Before, such a
+  menu was no decision and the ending was lost. A choice that shows nothing
+  just before another menu goes on at that menu, not at a line inside one
+  of its choices.
+- **A chance** (an `if` chain on a value drawn at random) is read so too:
+  an arm that ends the story ends only itself, and one that shows nothing
+  but `return` is a route that ends there. A chain on a value the story
+  sets, with nothing shown in it, stays in a row.
+- **A later menu that goes back.** Where every choice of a menu but one
+  comes back to it, and a menu further on goes back to it too, that one
+  choice holds what is read on the way, so the later menu goes back to a
+  decision around it (`returnTo`). Not where that leaves more menus read in
+  a row, or with no choice that goes on: the story is walked again without
+  it then, and the better walk kept.
+
+A route is marked an ending too where its paths go on somewhere no result
+can say: they come round again to what they read with nothing to ask, say.
+The reader's story stops there and the game's does not, so it is reported
+as a fork read in a row is: `menu cut short ('Row' is an ending here, but
+the game goes on from there, round again or in content laid out in other
+routes): its decision kept` in the ledger's `report`, the same words as
+`cutShort` on the decision's `branchDetection` entry, and a count on the
+`branches:` line of the printed summary. A route that ends in a menu whose
+every choice goes back is not reported: no reader comes to its end.
 
 ### Coverage of the script
 

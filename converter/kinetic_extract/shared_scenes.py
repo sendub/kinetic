@@ -77,7 +77,8 @@ class Plan:
     decision -> that decision); ``order``, the scenes in layout
     order; ``runs``, each scene's events; ``story``, the routes with an item
     of their own; ``holding``, the scenes holding decisions; ``bare``, where
-    a route with no item of its own is first cut."""
+    a route with no item of its own is first cut; ``passing``, the path ends
+    that go on past a scene showing nothing."""
 
     linear: dict[int, tuple[int, str, bool] | None]
     endings: dict[int, list[set[str]]] = field(default_factory=dict)
@@ -94,6 +95,7 @@ class Plan:
     story: dict[Choice, bool] = field(default_factory=dict)
     holding: set[int] = field(default_factory=set)
     bare: dict[int, Choice] = field(default_factory=dict)
+    passing: list[int] = field(default_factory=list)
 
 
 class _Again(Exception):
@@ -1014,6 +1016,8 @@ class Scenes:
                     if hole is not None:
                         plan.bare[hole] = (f, k)
             self._goes_on(f, ways, plan)
+        plan.passing = [r for r, target in self.target.items()
+                        if target[0] == "op" and target[1] in self.passes]
         return plan
 
     def _all_go_back(self, f: int, got: list[set[str]], plan: Plan
