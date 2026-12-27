@@ -15642,8 +15642,32 @@ truthful: an unchecked box means nothing was accepted.
       passed; npm test 3,406; check clean; `--engine all branches` 121 of
       121; the change read; diff scanned; counts compared. Leads: item 8d;
       four shapes with ways back to item 17.
-- [ ] A choice the player reads past (item 8d).
+- [x] A choice the player reads past (item 8d). A choice whose routes had
+      all played this pass closed before the Play all routes setting was
+      looked at, so one in a shared scene come to by another route was
+      passed. With the setting off it is asked each time the reader comes
+      to it; with it on it is still passed, and where nothing follows the
+      story ends there with one end card. The end card and the map's end
+      marks use one rule (`endOutcome`). `pickRoute` and check-game take a
+      route that opens another choice at once. No manifest or save field
+      was added; two old tests that expected a pass with the setting off
+      now expect the question.
+      Decisions taken: the choice keeps its record when asked again, so it
+      closes after one more route; turning Play all routes off at such an
+      end makes the next Space ask it; `kinetic routes` still counts an
+      ending where the map draws no mark any more, and follows in item 16.
+      Tests: `passedchoice.test.ts`, `endmarks.test.ts`, library tests and
+      two scenario parts; on the old source 14 unit tests and three checks
+      an engine fail. Subagent: random manifests against an interpreter of
+      its own, choices passed with the setting off 417 of 8,633 stories
+      before and none now; with it on 45 went wrong at their end before and
+      one now, which never ends (item 16); perf p95 29.5 and 15.9 ms,
+      budget 41; `checkgame` timed out once under load and passed alone.
+      Orchestrator: npm test 3,427; check clean; eight scenario files on
+      both engines 689 of 689; the change read; diff scanned. Leads: item
+      16.
 - [ ] Called scenes at each call (item 9).
+- [ ] Values around calls (item 9b).
 - [ ] Challenges and their outcomes (item 10).
 - [ ] The fight and the room of activities (item 10b).
 - [ ] Lines the game's code says (item 11).

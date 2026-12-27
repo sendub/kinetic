@@ -106,6 +106,8 @@
 
 import { everyWording, formatNumber, t } from "../i18n/catalogue.ts";
 import {
+  endOutcome,
+  type Holder,
   joinsAtContinue,
   type ResolvedDecision,
   resolveDecisions,
@@ -440,7 +442,10 @@ export interface MapReturn {
  * enclosing decision, `returnTo`, draws its way back to that decision's
  * node instead of its own: `MapReturn`), `shared` for a route
  * going on into a shared span (`then`), `ends` otherwise. A shared span's
- * is one of the first three, by its `result`.
+ * is one of the first three, by its `result`. One that would end where a
+ * route inside it ends too has that one's outcome where the story goes on
+ * from there (docs/plan.md Phase 69 item 8d): it has no end mark, and the
+ * line on, or the way back, is the inner route's.
  */
 export type RouteOutcome = "continues" | "returns" | "ends" | "shared";
 
@@ -689,13 +694,54 @@ function tall(
 const lined = (bundle: Bundle | null | undefined): { bundle?: Bundle } =>
   bundle ? { bundle } : {};
 
-/** How a shared span's end leads on, by its `result`. */
-function spanOutcome(result: string): RouteOutcome {
-  return result === "continue"
-    ? "continues"
-    : result === "return"
-      ? "returns"
-      : "ends";
+/**
+ * How a shared span's end leads on: by its `then` or `result`, an ending one
+ * by `endingAt` (`endingsOf`).
+ */
+function spanOutcome(
+  { then, result, endIndex }: ResolvedDecision["shared"][number],
+  endingAt: (index: number) => RouteOutcome,
+): RouteOutcome {
+  if (then !== undefined) return "shared";
+  if (result === "ending") return endingAt(endIndex);
+  return result === "continue" ? "continues" : "returns";
+}
+
+/**
+ * How the story goes on from the end of a route or shared span that is an
+ * ending by its own `result`, by the item it ends on: as the innermost one
+ * ending there does (machine.ts `endOutcome`, the end card's rule).
+ */
+function endingsOf(
+  decisions: readonly ResolvedDecision[],
+): (index: number) => RouteOutcome {
+  const innermost = new Map<number, { start: number; holder: Holder }>();
+  const add = (start: number, end: number, holder: Holder) => {
+    const known = innermost.get(end);
+    if (known === undefined || start > known.start)
+      innermost.set(end, { start, holder });
+  };
+  for (const { index: decision, routes, shared } of decisions) {
+    routes.forEach(({ startIndex, endIndex }, route) => {
+      add(startIndex, endIndex, { frame: { decision, route } });
+    });
+    shared.forEach(({ startIndex, endIndex }, span) => {
+      add(startIndex, endIndex, { ref: { decision, span } });
+    });
+  }
+  const around = ({ parent, holderSpan, afterIndex }: ResolvedDecision) => {
+    if (parent < 0) return null;
+    if (holderSpan >= 0) return { ref: { decision: parent, span: holderSpan } };
+    const route = decisions[parent].routes.findIndex(
+      (r) => afterIndex >= r.startIndex && afterIndex <= r.endIndex,
+    );
+    return { frame: { decision: parent, route } };
+  };
+  return (index) => {
+    const holder = innermost.get(index)?.holder ?? null;
+    const outcome = endOutcome(decisions, index, holder, around);
+    return outcome === "shared" || outcome === "returns" ? outcome : "ends";
+  };
 }
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -1503,6 +1549,7 @@ function stripOf(
   gates: ReadonlyMap<number, number>,
 ): MapStrip {
   const g = MAP_GEOMETRY;
+  const endingAt = endingsOf(decisions);
   // The bookmarks' item indices, ascending: a stretch takes the ones in its
   // range (binary search), so the cost stays linear in stretches.
   const marked = [...bookmarkItems].sort((a, b) => a - b);
@@ -1984,7 +2031,7 @@ function stripOf(
             ? "continues"
             : route.result === "return"
               ? "returns"
-              : "ends";
+              : endingAt(route.endIndex);
       // Laid out under everything so far, then, for an ending, moved up
       // to the first row where it clears what is already there.
       const own = first ? ln : lineCount++;
@@ -2061,9 +2108,10 @@ function stripOf(
         feeds.set(at, list);
       } else if (route.returnTo !== undefined)
         goBack(route.returnTo, { kind: "route", key });
-      else if (outcome === "returns")
+      else if (route.result === "return" && outcome === "returns")
         goBack(decision.index, { kind: "route", key });
-      else pending.push({ key, endX: inner.x, y: ry });
+      else if (outcome === "continues" || outcome === "ends")
+        pending.push({ key, endX: inner.x, y: ry });
       const columns = columnRoom(route.then, decision.index, inner.out);
       furthest = Math.max(furthest, inner.x + columns);
     });
@@ -2114,6 +2162,7 @@ function stripOf(
         betweens.push(at);
         continue;
       }
+      const outcome = spanOutcome(span, endingAt);
       const sy = y + bottom * g.rowH;
       const own = lineCount++;
       const feeders = feeds.get(`${decision.index}:${at}`) ?? [];
@@ -2144,7 +2193,7 @@ function stripOf(
         boxX + g.routeW,
         sy,
         own,
-        span.then === undefined && spanOutcome(span.result) === "ends"
+        outcome === "ends"
           ? END_MARK_ROOM
           : Math.max(CUT_JOINT, nestedFeedRoom(span.then, decision.index)),
       );
@@ -2213,8 +2262,6 @@ function stripOf(
           ...(fan.fan === undefined ? {} : { fan: { ...fan.fan, from: into } }),
         });
       });
-      const outcome: RouteOutcome =
-        span.then !== undefined ? "shared" : spanOutcome(span.result);
       spans.push({
         decision: decision.index,
         span: at,
@@ -2238,7 +2285,7 @@ function stripOf(
         const list = feeds.get(to) ?? [];
         list.push({ route: false, key });
         feeds.set(to, list);
-      } else if (outcome === "returns")
+      } else if (span.result === "return")
         goBack(decision.index, { kind: "span", key });
       const columns = columnRoom(span.then, decision.index, block.out);
       reach = Math.max(reach, block.x + columns);

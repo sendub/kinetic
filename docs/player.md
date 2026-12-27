@@ -338,14 +338,16 @@ scene makes that route your way in; if nothing has led you into the
 scene yet, it is the route you last picked that leads there. A shared
 scene can hold a choice of its
 own (since 1.16.0): it comes up inside the scene whichever route led
-there, and it is one choice, so its seen marks and your last pick there
-are the same from every route; the route you picked into the scene
-stays yours under it, for a bookmark, a reload or `u` too. A shared
-scene can also go on into another shared scene at its end, with no
-choice between. The converted Ren'Py demo has both kinds: after
-"The house sleeps.", "Call out from bed" and, inside "Creep down the
-stairs", "Feel for the light switch" both read on into the scene of the
-spilled honey with no new route pill; and on its night walk, "Cut
+there, also when you have read all its routes by another way in (since
+1.24.0, with Play all routes off; before, the story then ran on past
+it, or into its first route), and it is one choice, so its seen marks
+and your last pick there are the same from every route; the route you
+picked into the scene stays yours under it, for a bookmark, a reload or
+`u` too. A shared scene can also go on into another shared scene at its
+end, with no choice between. The converted Ren'Py demo has both kinds:
+after "The house sleeps.", "Call out from bed" and, inside "Creep down
+the stairs", "Feel for the light switch" both read on into the scene of
+the spilled honey with no new route pill; and on its night walk, "Cut
 through the orchard" and the lane's "Turn into the orchard" both lead
 into the orchard scene, whose own choice ("Fill a pocket with apples"
 or "Head home") comes up there whichever way you came, and "Head home"
@@ -411,7 +413,9 @@ inside another route, that inner choice comes back first for its routes
 not yet played, then each choice around it, before the scene's end
 carries on. A choice inside a shared scene plays all its routes the
 first time the scene is read in a run; when a later route skips through
-the scene, the skip passes that choice without showing it. When a route
+the scene, the skip passes that choice without showing it, and where
+nothing comes after the choice the story ends there, with the end card
+(since 1.24.0; before, its first route was read again). When a route
 of that choice goes on into another shared scene, the way back out from
 that scene goes through the route you came into the first one by: if
 that was a route of an inner choice, that choice comes back for its
@@ -578,7 +582,9 @@ go back or end), it runs straight on with no dot, one unbroken line
 drawn as read (solid), part read (dashed) or not read (dotted) up to
 that point and from it, and the stretches either side of that point
 count their screens together. A square ends
-a line (an ending, or the story's end); a blue line is a way back to a
+a line (an ending, or the story's end), and a route marked an ending
+has none where a route inside it goes on or back from the same last
+screen (since 1.24.0); a blue line is a way back to a
 choice, and a small gap in it is a story line crossing it, never a
 meeting; a blue line curving up off a story line is that route going
 back as well as on.

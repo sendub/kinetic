@@ -34,6 +34,13 @@ interface ShapeCase {
   branches?: Branch[];
   chapters?: Chapter[];
   expect: Counts;
+  /**
+   * The map's end marks where they are fewer than `expect.endings`: it draws
+   * none for an ending route whose last item is that of a route inside it
+   * that goes on (docs/plan.md Phase 69 item 8d), and `kinetic routes`
+   * still counts it.
+   */
+  mapEndings?: number;
   reach: ReachText;
 }
 
@@ -87,7 +94,10 @@ describe("the branch map's counts on fixtures/route-shapes.json", () => {
         spans: strip.spans.length,
         chapters: strip.chapters.length,
       };
-      expect(counts).toEqual(shape.expect);
+      expect(counts).toEqual({
+        ...shape.expect,
+        endings: shape.mapEndings ?? shape.expect.endings,
+      });
     });
   }
 });

@@ -1105,9 +1105,11 @@ each once (`shared span fail: ending, 2 items, f0..f1; an ending (the
 choice is offered again); reached from routes fight/a, sneak/x`), and a
 route that goes on to one says `then fail` in place of where it ends
 (`then fail (decision fight)` for a span of a decision it is nested
-in). In a game with chapters, a `chapter ID "LABEL" from ITEM` line
-stands where each chapter starts, in the route or shared span it lies
-in when it starts inside one. Decisions no
+in). A route marked an ending is called one here, and counted, also where
+a route inside it goes on from the same last item; the map draws no end
+mark there (since 1.24.0). In a game with chapters, a `chapter ID
+"LABEL" from ITEM` line stands where each chapter starts, in the route
+or shared span it lies in when it starts inside one. Decisions no
 line reaches, `branches` entries the player drops, and items no reading
 reaches are listed after it. `--dot` prints the same as Graphviz DOT
 (a shared span is one bold rounded box, with a `then` edge from each
@@ -5607,8 +5609,9 @@ The game:
   as auto-forward (`a`).
 - `pickRoute(n)` picks row `n` of the open choice with its digit key (1
   to 9, or 0 for "Return to main route") and resolves with the route's
-  first screen. Rows past 9 take `press("ArrowDown")` and
-  `press("Enter")`.
+  first screen, or with the next choice where the route leads to one at
+  once (since 1.24.0; before, it threw "stayed open"). Rows past 9 take
+  `press("ArrowDown")` and `press("Enter")`.
 - `reload()` reloads the page, as a reader's reload does.
 - `openAt(id)` opens the game again at item `id`, as the `startAt`
   option does (a reload at `index.html#start=<id>`, the reader's

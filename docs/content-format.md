@@ -1702,19 +1702,24 @@ and items always use ids, never array positions.
   `end` plus one, the Ren'Py fall-through), never inside another
   route's span. A region running to the last item ends the story on
   the route just finished, where Space moves nothing, as at the last
-  item. Route replay stays possible by navigating into the
-  route. "return to main" exists only when `continuingRoute` does -
-  and then only once that route has COMPLETED (the rule above), not
-  merely entered. kinetic-extract gives a decision it makes from a
-  Ren'Py menu or `if` chain the pair whenever its walk proves where the
-  paths meet: the last route reaching the join is `continuingRoute`,
-  the join's first item `continueAt`, and the other routes reaching it
-  are `"continue"`; it writes a pure choice only when no item follows
-  the join (since 1.15.0; before, every converted menu was a pure
-  choice; docs/extracting.md, "The walk follows labels"), or for a
-  menu that picks which storyline to read first, each storyline going
-  on to the others before the join: its routes are the storylines and
-  the join's first item comes straight after the last (since 1.16.0;
+  item. Come to again at its `after` item with every route played this
+  pass (in a shared span a second route goes on into), it is asked
+  again with `Play all routes` off; with it on it closes there,
+  unshown, and where that ends the story, the story ends on the `after`
+  item (since 1.24.0; before, it closed unasked whatever the setting,
+  and Space went on into its first route). Route replay stays possible
+  by navigating into the route. "return to main" exists only when
+  `continuingRoute` does - and then only once that route has COMPLETED
+  (the rule above), not merely entered. kinetic-extract gives a decision
+  it makes from a Ren'Py menu or `if` chain the pair whenever its walk
+  proves where the paths meet: the last route reaching the join is
+  `continuingRoute`, the join's first item `continueAt`, and the other
+  routes reaching it are `"continue"`; it writes a pure choice only when
+  no item follows the join (since 1.15.0; before, every converted menu
+  was a pure choice; docs/extracting.md, "The walk follows labels"), or
+  for a menu that picks which storyline to read first, each storyline
+  going on to the others before the join: its routes are the storylines
+  and the join's first item comes straight after the last (since 1.16.0;
   docs/extracting.md, "Which path to follow first").
 - `follows` (optional): the id of another decision this one follows,
   for content an earlier pick chose (a Ren'Py `if` on what a menu
@@ -2173,12 +2178,13 @@ docs/plan.md Phase 13):
   that had played every route, unshown), so a second reading of the
   route plays them as the first did; a decision inside a shared span
   the route goes on into keeps its record, one decision whichever route
-  led in. `e` goes to the furthest screen read in story order - the highest
-  seen item, inside its enclosing route spans - and moves only when
-  reading passes it; a no-op there. It does not look for unseen content.
-  `u` does (docs/plan.md Phase 18, "Reach unseen content from
-  anywhere"): it lands on the next unseen item in array order after the
-  cursor, wrapping to earlier content, skipping the reader's own
+  led in, and is asked again all the same with `Play all routes` off
+  (since 1.24.0). `e` goes to the furthest screen read in story order -
+  the highest seen item, inside its enclosing route spans - and moves
+  only when reading passes it; a no-op there. It does not look for
+  unseen content. `u` does (docs/plan.md Phase 18, "Reach unseen content
+  from anywhere"): it lands on the next unseen item in array order after
+  the cursor, wrapping to earlier content, skipping the reader's own
   continuation (what Space shows next, including the routes of a
   decision none of whose routes has been played), items inside a route
   whose enclosing decision was never reached (reached: its `after` item
@@ -2207,7 +2213,10 @@ docs/plan.md Phase 13):
   one item, the inner one decides: with `then`, `"return"` or `returnTo`
   the story goes on from there and no card shows, whatever the outer
   route's `result` (since 1.24.0; before, either one showed it, and so
-  did the array's last item in a route going back). A
+  did the array's last item in a route going back). The branch map draws
+  its end marks by the same rule. A choice that `Play all routes` passes
+  with every route played shows the card on its `after` item where its
+  close ends the story (since 1.24.0). A
   small card counts the
   unplayed routes that still hold unseen items, across every decision
   (reached or not: a route nested in one not entered counts too),

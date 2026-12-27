@@ -226,6 +226,7 @@ import { resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { KINETIC_VERSION } from "../version.mjs";
 import {
+  choiceAnswered,
   isTimedItem,
   openGame,
   readLanguageFile,
@@ -729,13 +730,16 @@ async function visitRoute(route, number, total, again = true) {
       await checkOverflow(now, `visit ${number}.${step}`);
       if (next.done) break;
       if (next.pick !== undefined) {
+        const picking = now;
         if (next.pick < 9) await game.press(String(next.pick + 1));
         else {
           await game.press("ArrowDown", { times: next.pick + 1 });
           await game.press("Enter");
         }
         await game
-          .waitForItem((after) => after.choice === null, { timeout: 5000 })
+          .waitForItem((after) => choiceAnswered(picking, after), {
+            timeout: 5000,
+          })
           .catch(() => {});
       } else {
         if (visit.still > 0) await sleep(STILL_GAP_MS);

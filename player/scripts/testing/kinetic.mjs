@@ -30,7 +30,6 @@ import { pathToFileURL } from "node:url";
 import { folderKineticVersion } from "../version.mjs";
 import { DriverBuildError, ensureDriver } from "../webkit/build.mjs";
 import {
-  CHOICE_CLOSED,
   closeBrowser,
   collectErrors,
   dismissHelp,
@@ -989,6 +988,20 @@ async function waitForPlayer(page) {
   if (failed !== null) {
     throw new Error(`openGame: the player could not load the game: ${failed}`);
   }
+}
+
+/**
+ * Whether the choice open at `before` has been answered, by a later current():
+ * none is open, or the story is elsewhere. A route of timed items that leads
+ * to another choice opens it at once, so a read may never see none.
+ */
+export function choiceAnswered(before, now) {
+  return (
+    now.choice === null ||
+    now.id !== before.id ||
+    (now.passed ?? []).length > 0 ||
+    JSON.stringify(now.choice) !== JSON.stringify(before.choice)
+  );
 }
 
 /** Whether a manifest item moves on by itself (the player's `isTimed`). */
@@ -2026,7 +2039,11 @@ function gameHandle(
         await sleep(PRESS_GAP_MS);
       }
     },
-    /** Picks the open choice's row `number` (0-9) with its digit key. */
+    /**
+     * Picks the open choice's row `number` (0-9) with its digit key.
+     * Resolves with current() at the route's first screen, or at the next
+     * choice where the route leads to one at once.
+     */
     async pickRoute(number, { timeout = 5000 } = {}) {
       const before = await current();
       if (before.choice === null) {
@@ -2046,13 +2063,16 @@ function gameHandle(
         );
       }
       await pressOnce(String(number));
-      try {
-        await page.waitForFunction(CHOICE_CLOSED, { timeout });
-      } catch {
+      const answered = await poll(
+        (now) => choiceAnswered(before, now),
+        timeout,
+      );
+      if (answered === null) {
         throw new Error(
           `pickRoute(${number}): the choice "${prompt}" stayed open`,
         );
       }
+      if (answered.choice !== null) return answered;
       // The route's first screen replaces the decision's.
       return (
         (await poll(

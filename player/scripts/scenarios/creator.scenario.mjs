@@ -106,6 +106,7 @@ export const parts = [
   olderPlayer,
   startAt,
   startAtTimed,
+  pickToChoice,
   symlinkNote,
   failedLoads,
   controlsLanguage,
@@ -853,6 +854,71 @@ async function startAt({ check }) {
       unnamed.includes(fix),
     { ignored, unnamed },
   );
+}
+
+// A route that opens another choice at once, its one item moving on in no
+// time (`moveOn` 0), is taken by pickRoute, which resolves with that choice
+// (Phase 69 item 8d).
+async function pickToChoice({ check }) {
+  const folder = demoCopy("creator-pick-to-choice");
+  const line = (id) => ({ id, type: "text", text: `Line ${id}.` });
+  const route = (id, end = id) => ({ id, label: id, start: id, end });
+  const json = JSON.stringify(
+    {
+      schemaVersion: 1,
+      storyId: "creator-pick-to-choice",
+      title: "Kinetic a pick to a choice",
+      width: manifest.width,
+      height: manifest.height,
+      items: [
+        line("gate"),
+        { id: "left", type: "text", moveOn: 0 },
+        line("near"),
+        line("far"),
+        line("right"),
+      ],
+      branches: [
+        {
+          id: "way",
+          after: "gate",
+          prompt: "Which way?",
+          routes: [route("left", "far"), route("right")],
+        },
+        {
+          id: "length",
+          after: "left",
+          prompt: "How far?",
+          routes: [route("near"), route("far")],
+        },
+      ],
+    },
+    null,
+    2,
+  );
+  writeFileSync(join(folder, "manifest.json"), json);
+  writeFileSync(
+    join(folder, "manifest.js"),
+    `window.KINETIC_MANIFEST = ${json};\n`,
+  );
+  const game = await openGame(folder, {
+    engine,
+    log: null,
+    playAll: false,
+  });
+  try {
+    await game.spaceUntil((now) => now.choice?.prompt === "Which way?");
+    const picked = await game.pickRoute(1).catch((error) => error.message);
+    const next = typeof picked === "string" ? null : await game.pickRoute(2);
+    check(
+      "pickRoute takes a route that opens another choice at once, and resolves with that choice",
+      picked.choice?.prompt === "How far?" &&
+        next?.id === "far" &&
+        next.choice === null,
+      { picked, next },
+    );
+  } finally {
+    await game.close();
+  }
 }
 
 // A timed item (`moveOn`) is no place to stop: `startAt` and `openAt` open

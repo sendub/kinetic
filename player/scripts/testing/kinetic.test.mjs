@@ -34,6 +34,7 @@ import {
 } from "./core.mjs";
 import {
   checkSavedState,
+  choiceAnswered,
   chooseEngine,
   countChecked,
   drainTrace,
@@ -617,6 +618,45 @@ describe("findItem", () => {
     expect(
       await findItem(game(), page(null, { text: "Not a line." }), 0),
     ).toEqual({ index: -1, foundBy: "none", ambiguous: [] });
+  });
+});
+
+describe("choiceAnswered (Phase 69 item 8d)", () => {
+  const rows = (...labels) =>
+    labels.map((label, i) => ({ number: i + 1, label, seen: false }));
+  const at = (id, prompt, labels, passed = []) => ({
+    id,
+    choice: prompt === null ? null : { prompt, rows: rows(...labels) },
+    passed,
+  });
+  const before = at("gate", "Which way?", ["Left", "Right"], ["path"]);
+
+  it("is false while the choice stays open", () => {
+    expect(
+      choiceAnswered(before, at("gate", "Which way?", ["Left", "Right"])),
+    ).toBe(false);
+  });
+
+  it("is true once no choice is open", () => {
+    expect(choiceAnswered(before, at("gate", null))).toBe(true);
+  });
+
+  it("is true where the route opened another choice before a read saw none", () => {
+    expect(choiceAnswered(before, at("gate", "How far?", ["A mile"]))).toBe(
+      true,
+    );
+    expect(
+      choiceAnswered(before, at("left", "Which way?", ["Left", "Right"])),
+    ).toBe(true);
+  });
+
+  it("is true where the route's timed items led back to the same choice", () => {
+    expect(
+      choiceAnswered(
+        before,
+        at("gate", "Which way?", ["Left", "Right"], ["left"]),
+      ),
+    ).toBe(true);
   });
 });
 

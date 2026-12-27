@@ -237,6 +237,18 @@ something more of an author.
   docs/extracting.md, "An ending inside a route". **Upgrading:** convert
   the game again, with `--previous`; the end card needs only the new
   player.
+- **A choice you come to again is asked again.** With Play all routes off,
+  a choice in a scene that several routes lead to was passed unasked once
+  you had read all its routes by another way in, and Space could then read
+  its first route as if you had picked it. It is asked now, each time you
+  come to it. With Play all routes on such a choice is still passed, and
+  where nothing comes after it the story ends there with the end card,
+  where the first route was read again. The branch map draws no end mark
+  for a route marked an ending where a route inside it goes on from the
+  same last screen. The testing library's `pickRoute` takes a route that
+  opens another choice at once, where it threw "stayed open". Saved
+  places keep working. docs/player.md, "Decisions". **Upgrading:** only the
+  new player is needed.
 - **The hook engine adapter is told the game's functions.** The hints
   file's `"adapter": "hooks"` now needs `"hooks": {"register": NAME,
   "autorun": NAME}`, the game's function that registers a scene on an

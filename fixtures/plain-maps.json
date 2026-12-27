@@ -10,7 +10,7 @@
   "chapters in routes and a shared span": "8eca8680d83eb956",
   "a span holding a decision, and a span's then": "3e157e24d9fb3ca9",
   "a span holding a pure choice": "e246aab8f0f469ef",
-  "a nested route into a span whose decision's routes leave it": "01a4112286e1734b",
+  "a nested route into a span whose decision's routes leave it": "26d6054af8bbd007",
   "a between-only span": "02f3c0bab7627be3",
   "routes going back to an enclosing choice": "74ec7554b272b3b8",
   "two later tests of one choice": "647d0bb893a5c52d",

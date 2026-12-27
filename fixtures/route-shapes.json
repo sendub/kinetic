@@ -487,6 +487,7 @@
       ],
       "expect": {"resolved": 3, "decisions": 3, "routes": 6, "stretches": 11,
                  "endings": 6, "joins": 3, "spans": 2, "chapters": 0},
+      "mapEndings": 5,
       "reach": {"most": 2, "mostAt": "x0",
         "choices": {
           "ways": {"items": 11, "last": "k0", "followers": [],

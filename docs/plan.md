@@ -8933,15 +8933,15 @@ The orchestrator's choices, told to the user or within those decisions:
    stories with a label called from two places are played, as one is
    misread (a lead of item 5c), and with arguments, as the rule for a
    value every call of a label gives misread one (a lead of item 5e).
-   A call of a label the readable scripts do not hold may set anything, so
+   Tests: extract tests of each and of a recursive call; the corpus count of `calls not
+   repeated` and of items added, which may not grow a game by more than a
+   tenth without a note.
+9b. Values around calls. A call of a label the readable scripts do not hold may set anything, so
    no value is taken as known after it; and a value set from a call asks
    only at tests the story comes to after that line (leads of item 7). An
    early `return` in a label called by a computed name out of a loop is
    looked into, where 22 forks of one game lost their decisions (a lead of
-   item 8b).
-   Tests: extract tests of each and of a recursive call; the corpus count of `calls not
-   repeated` and of items added, which may not grow a game by more than a
-   tenth without a note.
+   item 8b). Tests: extract tests of each.
 10. Challenges and their outcomes. A `call screen` or minigame label
    whose result the caller tests is one decision per call, its routes the
    caller's outcomes, worded from the call's own success and failure
@@ -9013,7 +9013,12 @@ The orchestrator's choices, told to the user or within those decisions:
    the player allows. `kinetic check` counts a picture that moves on at
    once as shown when another follows it (a lead of item 6). A text link
    that calls or jumps to a label (`{a=call:label}`) is a way there, and
-   Python 2's `<>` is read as `!=` (leads of item 7). Tests: an
+   Python 2's `<>` is read as `!=` (leads of item 7). `kinetic routes`
+   counts endings as the map draws them; a `continueAt` that lands inside
+   a later choice's route, which no reader entered, has the choices there
+   asked; and Play all routes comes to an end where a continuing route
+   ends only through nested routes going on to an ending scene (leads of
+   item 8d). Tests: an
    extract or unit test of each, and a time
    test.
 17. Measured on whole games. With items 1 to 16 done, the orchestrator

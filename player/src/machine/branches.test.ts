@@ -1519,10 +1519,10 @@ describe("skip mode with branches", () => {
     m.destroy();
   });
 
-  it("a skip burst flows past a CLOSED pure choice to the tail", () => {
-    // The all-played close still flows through a burst (Phase 13 rule,
-    // unchanged); only an UNRESOLVED decision stops it now (Phase 16), so
-    // the routes are pre-played and `decide` closes past the region.
+  it("a skip burst flows past a pure choice whose routes have all played, Play all on, and stops at it with it off", () => {
+    // The all-played close flows through a burst with Play all routes on
+    // (Phase 13 rule). With it off the reader answers every choice they come
+    // to (docs/plan.md Phase 69 item 8d), and an open one stops the burst.
     vi.useFakeTimers();
     const context: MachineContext = {
       lastShown: 0,
@@ -1531,7 +1531,7 @@ describe("skip mode with branches", () => {
       playedRoutes: [{ decision: 0, routes: [0, 1] }],
     };
     const m = machine(PURE, {
-      settings: { ...SETTINGS, skipAll: true },
+      settings: { ...SETTINGS, skipAll: true, playAllRoutes: true },
       resumeContext: context,
     });
     const seen: (string | undefined)[] = [];
@@ -1543,6 +1543,16 @@ describe("skip mode with branches", () => {
     expect(m.getState().skipping).toBe(false);
     expect(m.getState().cursor).toBe(7);
     m.destroy();
+    const off = machine(PURE, {
+      settings: { ...SETTINGS, skipAll: true },
+      resumeContext: context,
+    });
+    off.toggleSkip();
+    vi.advanceTimersByTime(SETTINGS.skipDwellMs * 12);
+    expect(off.getState().cursor).toBe(1);
+    expect(off.getState().choice?.decisionId).toBe("d1");
+    expect(off.getState().skipping).toBe(false);
+    off.destroy();
   });
 });
 
@@ -1827,7 +1837,7 @@ describe("route-play context for storage", () => {
     m.destroy();
   });
 
-  it("a resume onto an all-played pure choice's after item flows past the region", () => {
+  it("a resume onto an all-played pure choice's after item asks it, and with Play all on flows past the region", () => {
     vi.useFakeTimers();
     const context: MachineContext = {
       lastShown: 1, // the resume lands on `decide`, the after item
@@ -1835,7 +1845,15 @@ describe("route-play context for storage", () => {
       stack: [],
       playedRoutes: [{ decision: 0, routes: [0, 1] }],
     };
-    const m = machine(PURE, { resumeContext: context });
+    const off = machine(PURE, { resumeContext: context });
+    off.advance(); // the reader answers it (docs/plan.md Phase 69 item 8d)
+    expect(off.getState().cursor).toBe(1);
+    expect(off.getState().choice?.decisionId).toBe("d1");
+    off.destroy();
+    const m = machine(PURE, {
+      settings: { ...SETTINGS, playAllRoutes: true },
+      resumeContext: context,
+    });
     expect(m.getState().cursor).toBe(1);
     m.advance(); // forward settle: every route played, so no overlay
     expect(m.getState().cursor).toBe(6); // region end + 1, the tail

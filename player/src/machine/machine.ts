@@ -91,7 +91,9 @@
 // re-opens that decision to offer the routes still unplayed. A pure-choice
 // decision (no `continuingRoute`) whose every route has played does not
 // re-open: it CLOSES and flow continues past the whole menu region — max
-// route end + 1, the Ren'Py fall-through (docs/plan.md Phase 13).
+// route end + 1, the Ren'Py fall-through (docs/plan.md Phase 13). It does so
+// at a route's end; come to again at its `after` item, with every route
+// played, it is asked with `playAllRoutes` off (docs/plan.md Phase 69 item 8d).
 //
 // Shared spans (docs/content-format.md, "Branches"; docs/plan.md Phase 60
 // item 9f): a route with `then` goes on at its end into a span of its own
@@ -1296,7 +1298,66 @@ interface Frame {
  * What an item is read inside (`holderAt`): a route, by its frame, or a
  * shared span.
  */
-type Holder = { readonly frame: Frame } | { readonly ref: SpanRef };
+export type Holder = { readonly frame: Frame } | { readonly ref: SpanRef };
+
+/**
+ * Where the story goes from item `index`, `holder` the narrowest route or
+ * shared span holding it: `"ends"` on an ENDING item, the last of a route or
+ * span whose `result` is `"ending"`. Where several end on one item the
+ * innermost decides, as it does for the step off it (docs/plan.md Phase 69
+ * item 8c): one with `then` goes on into its span (`"shared"`), a
+ * `"return"` one and one with `returnTo` go back to a choice, a between-only
+ * span's end offers its choice again (`"returns"`), and one that joins
+ * inside what holds its decision (`around`) reads on (`"continues"`); one
+ * that joins past that ends it too, so what holds it decides. Null where
+ * nothing holds the item, or the last to end there. The end card
+ * (`isEnding`) and the branch map's end marks (render/mapmodel.ts) read it.
+ */
+export function endOutcome(
+  decisions: readonly ResolvedDecision[],
+  index: number,
+  holder: Holder | null,
+  around: (decision: ResolvedDecision) => Holder | null,
+): "ends" | "returns" | "shared" | "continues" | null {
+  for (let depth = 0; depth <= 2 * decisions.length; depth += 1) {
+    if (holder === null) return null;
+    const { decision: at } = "ref" in holder ? holder.ref : holder.frame;
+    const decision = decisions[at];
+    const end: ResolvedRoute | ResolvedSpan =
+      "ref" in holder
+        ? decision.shared[holder.ref.span]
+        : decision.routes[holder.frame.route];
+    if ("between" in end && end.between) return "returns";
+    if (end.endIndex !== index) return "continues";
+    if (end.then !== undefined) return "shared";
+    if (end.result !== "continue" && !("continuing" in end && end.continuing))
+      return end.result === "return" ? "returns" : "ends";
+    if (
+      decision.parent < 0 ||
+      decision.continueAt <= holderEndOf(decisions, decision)
+    )
+      return "continues";
+    holder = around(decision);
+  }
+  return "continues";
+}
+
+/**
+ * The last item of the route or shared span holding a nested decision,
+ * -1 for a top-level one.
+ */
+function holderEndOf(
+  decisions: readonly ResolvedDecision[],
+  { parent, holderSpan, afterIndex }: ResolvedDecision,
+): number {
+  if (parent < 0) return -1;
+  const { routes, shared } = decisions[parent];
+  if (holderSpan >= 0) return shared[holderSpan].endIndex;
+  const route = routes.find(
+    (r) => afterIndex >= r.startIndex && afterIndex <= r.endIndex,
+  );
+  return route === undefined ? -1 : route.endIndex;
+}
 
 /**
  * A decision's menu-region end: the max `end` over all of its routes and
@@ -2333,6 +2394,11 @@ export function createMachine(options: MachineOptions): Machine {
   /** What had played this pass as it began. */
   let leftPlayed: readonly RouteSet[] = [];
   let settled = false;
+  /**
+   * The arrival (`Machine.arrival`) at which the story ended on an item no
+   * route ends on (`closeIfPureAndComplete`); -1 for none.
+   */
+  let overAt = -1;
   /** Open decision contexts, outermost first — the nesting stack. */
   const stack: Frame[] = [];
   /** Which route indices of each decision have been played, by decision. */
@@ -3217,10 +3283,13 @@ export function createMachine(options: MachineOptions): Machine {
    * items are reached only through its decision. So every forward step
    * (Space, the hold, skip's dwell) stops there as at the last item, the
    * end card shows there as at the last item, and `u` counts nothing there
-   * as Space's next read (`continuation`).
+   * as Space's next read (`continuation`). So does the item where the whole
+   * story is over (`following.over`), and one whose choice closed unshown
+   * with nothing after it (`overAt`).
    */
   function nothingFollows(): boolean {
-    if (following.over === cursor && pendingChoice === null) return true;
+    if (pendingChoice === null)
+      if (following.over === cursor || overAt === arrival.number) return true;
     if (relevantDecision(cursor) >= 0 || atRouteEnd()) return false;
     if (cursor < count - 1 && !routeEnds.has(cursor)) return false;
     // Whole routes may go back from here, or on from elsewhere.
@@ -5028,7 +5097,12 @@ export function createMachine(options: MachineOptions): Machine {
   function moveForward(): void {
     if (count === 0 || destroyed) return;
     if (whole()) {
-      goForward("read");
+      if (following.over !== cursor || passBase !== null) goForward("read");
+      else {
+        // Over is over: what the walk to the end closed is not walked again.
+        settled = true;
+        emit();
+      }
       return;
     }
     if (fireDecision("read")) return;
@@ -7491,7 +7565,8 @@ export function createMachine(options: MachineOptions): Machine {
   /**
    * The forward settle of a decision's `after` item. Returns true when a
    * decision did fire, so the caller does not move the cursor: the choice
-   * pauses (ending any skip burst — docs/plan.md Phase 16), with
+   * pauses (ending any skip burst — docs/plan.md Phase 16), every time the
+   * reader comes to it with `playAllRoutes` off, and with
    * `playAllRoutes` counting down to its next route in play order, or —
    * every route played — play-all resolves it at once. A following
    * decision with the pick it follows known shows no choice
@@ -7506,13 +7581,11 @@ export function createMachine(options: MachineOptions): Machine {
       takeFollowed(decision, taken, flow);
       return true;
     }
-    if (closeIfPureAndComplete(decision, flow)) return true;
-    if (settings.playAllRoutes) {
-      if (nextAutoRoute(decision) >= 0) openChoice(decision.index, -1, true);
-      else autoResolve(decision, flow);
-      return true;
-    }
-    openChoice(decision.index, -1, false);
+    // The reader answers every choice they come to, one whose every route
+    // has played this pass too: in a shared span come to by another route.
+    if (!settings.playAllRoutes) openChoice(decision.index, -1, false);
+    else if (nextAutoRoute(decision) >= 0) openChoice(decision.index, -1, true);
+    else autoResolve(decision, flow);
     return true;
   }
 
@@ -7564,11 +7637,13 @@ export function createMachine(options: MachineOptions): Machine {
   /**
    * The all-played rule for a pure-choice decision (docs/plan.md Phase 13):
    * once every route of a decision WITHOUT `continuingRoute` has played, the
-   * decision CLOSES — it never re-opens — and author flow continues after the
+   * decision CLOSES — at the end of one of them, or under play-all when come
+   * to again (`fireDecision`) — and author flow continues after the
    * whole menu region: max route end + 1, the Ren'Py fall-through, never
    * inside another route's span (the routes tile the region, so a re-arrival
    * at `after` with all played resumes past every route, not at `after` + 1).
-   * Beyond the last item the story ends as before. A nested region that
+   * Beyond the last item the story ends, on the item under the cursor
+   * (`overAt` where that is no route's end). A nested region that
    * runs to the end of its enclosing route ends that route instead: the
    * enclosing decision's route-end handling runs (re-offer, join or close),
    * never a fall-through into the parent's next route. Returns true when the
@@ -7602,6 +7677,12 @@ export function createMachine(options: MachineOptions): Machine {
       }
       settled = true;
       skipping = false;
+      // Passed on the way through a scene, the choice the reader stands at
+      // is no route's end: its routes come next in the array, not the story.
+      if (!routeEnds.has(cursor)) {
+        overAt = arrival.number;
+        openStack(framesAround(cursor));
+      }
       emit();
       return true;
     }
@@ -7741,21 +7822,8 @@ export function createMachine(options: MachineOptions): Machine {
     );
   }
 
-  /**
-   * The last item of the route or shared span holding a nested decision,
-   * -1 for a top-level one.
-   */
   function holderEnd(decision: ResolvedDecision): number {
-    if (decision.parent < 0) return -1;
-    const parent = decisions[decision.parent];
-    if (decision.holderSpan >= 0)
-      return parent.shared[decision.holderSpan].endIndex;
-    const route = parent.routes.find(
-      (r) =>
-        decision.afterIndex >= r.startIndex &&
-        decision.afterIndex <= r.endIndex,
-    );
-    return route === undefined ? -1 : route.endIndex;
+    return holderEndOf(decisions, decision);
   }
 
   /** Whether `outer` is `inner` or encloses it (the `parent` chain). */
@@ -8143,9 +8211,13 @@ export function createMachine(options: MachineOptions): Machine {
 
   /**
    * Whether play-all has a route left to play this pass at a decision
-   * around the item under the cursor, so the story goes on from its end.
+   * around the item under the cursor, or on the way back out of the shared
+   * span it ends (`spanReturn`), so the story goes on from its end.
    */
   function playsOn(): boolean {
+    const top = stack[stack.length - 1];
+    const span = top === undefined ? null : currentSpan(top);
+    if (span !== null && spanReturn(top, span) !== null) return true;
     const around = new Set(stack.map((frame) => frame.decision));
     const at = holderIn(cursor);
     let index = -1;
@@ -8158,39 +8230,17 @@ export function createMachine(options: MachineOptions): Machine {
   /**
    * Whether item `index` is an ENDING item, where the end card can show
    * (docs/plan.md Phase 18): the last item of the array on the main line,
-   * or the final item of a route or shared span whose `result` is
-   * `"ending"`. Where several end on one item the innermost decides, as it
-   * does for the step off it (Phase 69 item 8c; before, any one of them
-   * made it an ending): a route with `then` goes on into its span, a
-   * `"return"` one and one with `returnTo` go back to a choice, a
-   * between-only span's end offers its choice again, and one that joins
-   * inside what holds its decision reads on; one that joins past that
-   * ends it too, so what holds it decides.
+   * or the final item of a route or shared span the story ends with
+   * (`endOutcome`).
    */
   function isEnding(index: number): boolean {
-    let holder = holderIn(index);
-    for (let depth = 0; depth <= 2 * decisions.length; depth += 1) {
-      if (holder === null) return index === count - 1;
-      let end: ResolvedRoute | ResolvedSpan;
-      let decision: ResolvedDecision;
-      if ("ref" in holder) {
-        const span = spanOf(holder.ref);
-        if (span.between) return false;
-        end = span;
-        decision = decisions[holder.ref.decision];
-      } else {
-        decision = decisions[holder.frame.decision];
-        end = decision.routes[holder.frame.route];
-      }
-      if (end.endIndex !== index || end.then !== undefined) return false;
-      const joins =
-        end.result === "continue" || ("continuing" in end && end.continuing);
-      if (!joins) return end.result === "ending";
-      if (decision.parent < 0 || decision.continueAt <= holderEnd(decision))
-        return false;
-      holder = holderIn(decision.afterIndex);
-    }
-    return false;
+    const outcome = endOutcome(
+      decisions,
+      index,
+      holderIn(index),
+      ({ afterIndex }) => holderIn(afterIndex),
+    );
+    return outcome === null ? index === count - 1 : outcome === "ends";
   }
 
   /** The end card's counts (`EndCard`). */
@@ -9537,6 +9587,7 @@ export function createMachine(options: MachineOptions): Machine {
       const wasPlayAll = settings.playAllRoutes;
       settings = { ...next }; // caller keeps owning its object
       if (settings.playAllRoutes !== wasPlayAll) {
+        overAt = -1; // a choice passed there is asked with the setting off
         // No route is being followed in the other mode; what was is kept
         // for the way back.
         if (hasTests && count > 0) {

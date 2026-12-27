@@ -262,6 +262,7 @@ export const parts = [
   runsOn(ALL_ENGINES, goBackSession),
   runsOn(ALL_ENGINES, goBackPlayAllSession),
   runsOn(ALL_ENGINES, endInsideSession),
+  runsOn(ALL_ENGINES, askedAgainSession),
 ];
 
 // ------------------------------------------------------------------
@@ -2540,5 +2541,122 @@ async function endInsideSession({ check }) {
     check("end-inside: no console errors", errors.length === 0, errors);
   } finally {
     await game.close();
+  }
+}
+
+// ------------------------------------------------------------------
+// Session "asked-again": a choice in a scene two routes go on into is asked
+// by the second one too, though each of its routes has been read by the
+// first (docs/plan.md Phase 69 item 8d). Walk and Ride both reach the
+// square, where Bread and Fish are endings. With Play all routes off: Walk,
+// Bread, Fish, then Ride, and at the square the choice opens, after a reload
+// there too. With it on the story ends at the square: every item is read,
+// the one end card shows there and Space changes nothing after it, where the
+// player read Bread again. The card and the choice are screens over the
+// picture: both engines.
+// ------------------------------------------------------------------
+function buildMarketFolder(dir) {
+  const at = (id, file) => ({ id, type: "image", file, text: `Line ${id}.` });
+  const route = (id, more = {}) => ({
+    id,
+    label: id,
+    start: id,
+    end: id,
+    ...more,
+  });
+  demoCopy(dir, {
+    schemaVersion: 1,
+    storyId: "kinetic-askedagain",
+    title: "Kinetic a choice asked again",
+    width: 960,
+    height: 540,
+    items: [
+      at("door", "branch-decide.jpg"),
+      at("walk", "route1-start.jpg"),
+      at("ride", "route2-start.jpg"),
+      at("square", "after-start.jpg"),
+      at("bread", "route1-start.jpg"),
+      at("fish", "route2-start.jpg"),
+    ],
+    branches: [
+      {
+        id: "out",
+        after: "door",
+        prompt: "How do you go?",
+        routes: [
+          route("walk", { then: "market" }),
+          route("ride", { then: "market" }),
+        ],
+        sharedHolding: [{ id: "market", start: "square", end: "fish" }],
+      },
+      {
+        id: "buy",
+        after: "square",
+        prompt: "What do you buy?",
+        routes: [route("bread"), route("fish")],
+      },
+    ],
+  });
+}
+
+async function askedAgainSession({ check }) {
+  const folder = join(dirname(demoDir), "demo-askedagain");
+  buildMarketFolder(folder);
+  const errors = [];
+  const game = await openReloadGame(folder, { playAll: false });
+  try {
+    // Walk, Bread, Fish and Ride, each from its choice's screen.
+    for (const number of [1, 1, 2, 2]) {
+      await game.spaceUntil((now) => now.choice !== null);
+      await game.pickRoute(number);
+    }
+    const ride = await game.current();
+    const square = await game.spaceUntil("square");
+    const reloaded = await game.reload();
+    await game.press("Space");
+    const asked = await gameShows(
+      game,
+      (now) => now.choice?.prompt === "What do you buy?",
+      3000,
+    );
+    const now = await game.current();
+    check(
+      "asked-again: with Play all routes off the choice at the square is asked for the second way in too, after a reload",
+      ride.id === "ride" &&
+        square.choice === null &&
+        reloaded.id === "square" &&
+        asked,
+      { ride: ride.id, reloaded: reloaded.id, id: now.id, choice: now.choice },
+    );
+    errors.push(...game.errors());
+  } finally {
+    await game.close();
+  }
+  const all = await openReloadGame(folder, { playAll: true, trace: true });
+  try {
+    const end = await all.spaceUntil((now) => now.endCard !== null, {
+      limit: 40,
+    });
+    await all.press("Space", { times: 2 });
+    await sleep(500);
+    const after = await all.current();
+    const { records } = await all.trace();
+    const read = records
+      .filter((record) => record.kind === "item")
+      .map((record) => record.itemId)
+      .join(" ");
+    check(
+      "asked-again: with Play all routes on every item is read, and the story ends at the square with the one end card, Space changing nothing",
+      read === "door walk square bread fish ride square" &&
+        end.id === "square" &&
+        after.id === "square" &&
+        after.endCard !== null &&
+        records.filter((record) => record.kind === "end").length === 1,
+      { read, end: end.id, after: { id: after.id, endCard: after.endCard } },
+    );
+    errors.push(...all.errors());
+    check("asked-again: no console errors", errors.length === 0, errors);
+  } finally {
+    await all.close();
   }
 }
