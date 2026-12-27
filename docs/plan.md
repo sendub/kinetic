@@ -8908,7 +8908,9 @@ The orchestrator's choices, told to the user or within those decisions:
    nothing but returns is a route that ends there (leads of item 7). The
    player's end card shows only where the story ends, not at an item where
    a nested route that goes on by `then` ends together with an outer route
-   marked an ending (a lead of item 8). Tests:
+   marked an ending (a lead of item 8). A menu whose choice shows nothing,
+   just before another menu, does not meet inside a choice of that later
+   menu (a lead of item 8b). Tests:
    extract tests of the inline and the label form giving one layout.
 9. Called scenes at each call. A label called from several places shows
    its content at each: a short run of lines (a cry, a message) at every
@@ -8920,7 +8922,10 @@ The orchestrator's choices, told to the user or within those decisions:
    value every call of a label gives misread one (a lead of item 5e).
    A call of a label the readable scripts do not hold may set anything, so
    no value is taken as known after it; and a value set from a call asks
-   only at tests the story comes to after that line (leads of item 7).
+   only at tests the story comes to after that line (leads of item 7). An
+   early `return` in a label called by a computed name out of a loop is
+   looked into, where 22 forks of one game lost their decisions (a lead of
+   item 8b).
    Tests: extract tests of each and of a recursive call; the corpus count of `calls not
    repeated` and of items added, which may not grow a game by more than a
    tenth without a note.
@@ -9006,7 +9011,9 @@ The orchestrator's choices, told to the user or within those decisions:
    phase showed and this one does not, and weighs whether tests on two
    variables, which ask, should follow (leads of item 7), and whether
    loops with no menu in them, whose arms are read in a row, deserve
-   better (a lead of item 8). What is still
+   better (a lead of item 8), and whether nested choices that leave for a
+   place outside the region the planner lays out, 61 of them, do (a lead
+   of item 8b). What is still
    wrong becomes an item.
 18. The demo and the guide. `fixtures/showcase-demo` gains a story of two
    overlapping choices with later tests, a pairing and a shared scene, to

@@ -8,8 +8,9 @@ and `result: "return"`, its content its own lines (or its text as a
 line), and the nested menu's other choices go on as usual. Before, such
 a menu stayed linear (`choice N rejoins content read at ...`). It works
 two levels back too; a choice jumping back to its own menu keeps the
-plain `"return"`; a nested menu whose every choice goes back stays
-linear, saying why.
+plain `"return"`; a nested menu whose every choice goes back is a
+decision of routes that go on to the end of the route holding it, which
+goes back (Phase 69 item 8b).
 
 A route going back whose only line is its choice's text, its block
 showing nothing before the jump, is marked `filler: true` (Phase 64 item
@@ -327,25 +328,25 @@ label pick_door:
 '''
 
 
-def test_a_menu_whose_every_choice_goes_back_stays_linear(
+def test_a_menu_whose_every_choice_goes_back_goes_back_with_its_route(
         tmp_path: Path) -> None:
     out, manifest, ledger = extract(tmp_path, ONLY_BACK)
-    (outer,) = manifest["branches"]
-    # Its lines read in a row in the red route, which goes back to the
-    # doors, as before.
+    outer = decision_after(manifest, "Which door?")
+    inner = decision_after(manifest, "What now?")
+    # The red route goes back to the doors when it ends, whichever choice
+    # of the menu in it was picked (docs/plan.md Phase 69 item 8b).
     assert routes(manifest, outer) == [
         ("The red door", "The red door is locked.", "You walk back.",
          "return", None),
         ("The blue door", "A blue room lies beyond.",
          "A blue room lies beyond.", "continue", None)]
-    assert "What now?" in texts(manifest)
-    reason = ("every choice goes back to the choice at game/script.rpy:5: "
-              "a decision needs a choice that does not go back")
-    assert menu_reports(ledger) == [
-        f"menu unsupported ({reason}): branch skipped, its choices' lines "
-        "kept in a row"]
-    assert {"source": "game/script.rpy:9", "result": "skipped",
-            "reason": reason} in detection(ledger)
+    assert routes(manifest, inner) == [
+        ("Knock and go back", "Nobody answers.", "Nobody answers.",
+         "continue", None),
+        ("Walk back", "You walk back.", "You walk back.", "continue", None)]
+    # Past the end of the route, which is where it ends.
+    assert inner["continueAt"] == outer["continueAt"]
+    assert menu_reports(ledger) == []
     check_folder(tmp_path, out, manifest)
 
 

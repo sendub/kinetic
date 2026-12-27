@@ -489,7 +489,11 @@ Ren'Py runs the story in and what Ren'Py draws:
   laid out once, as a shared span of the innermost decision holding
   every choice that reaches it: each of those routes reads on into it
   with no choice screen, and the span goes where the scene goes (on to
-  the join, to the story's end, or back to the menu). In
+  the join, to the story's end, or back to the menu). A choice of a
+  nested menu that goes on further out than the others, to where the
+  menu around it does, ends its route there and passes over what the
+  others read first. A menu whose every choice goes back to the choice
+  around it is a decision too, and its route goes back when it ends. In
   fixtures/renpy_demo, `label spilled` is reached from "Call out from
   bed" and from "Feel for the light switch", a choice of the menu inside
   "Creep down the stairs"; `kinetic routes` lists it after the outer

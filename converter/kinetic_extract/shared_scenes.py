@@ -55,6 +55,9 @@ class Reading:
     way_end: Callable[[int], int]
     may_go_back: Callable[[Any], bool]
     may_return: Callable[[int], bool]      # the `return` of a call it is in
+    # The first of the ops given, or the `return`, that the way from an op
+    # comes to with nothing shown (flow's quiet_way).
+    quiet_way: Callable[[int, frozenset[int]], int | None]
     # Why a menu stays linear, its routes' endings and whether each shows
     # anything given (flow's menu_reason).
     reason: Callable[[int, list[set[str]], list[bool]], str | None]
@@ -69,7 +72,9 @@ class Plan:
     each scene's ``owner``, ``got``
     (join, menu or exit) and ``end``; ``back`` (a route -> the decision it
     goes back to and the op it jumped to); ``joins_at`` (a decision -> the
-    scene its choices meet at); ``link``; ``order``, the scenes in layout
+    scene its choices meet at); ``link``; ``past`` (a decision whose choices
+    end the route or scene holding it, as that goes back to an earlier
+    decision -> that decision); ``order``, the scenes in layout
     order; ``runs``, each scene's events; ``story``, the routes with an item
     of their own; ``holding``, the scenes holding decisions; ``bare``, where
     a route with no item of its own is first cut."""
@@ -83,6 +88,7 @@ class Plan:
     back: dict[Choice, tuple[int, int]] = field(default_factory=dict)
     joins_at: dict[int, int] = field(default_factory=dict)
     link: dict[int, int | None] = field(default_factory=dict)
+    past: dict[int, int] = field(default_factory=dict)
     order: list[int] = field(default_factory=list)
     runs: dict[int, tuple[int, int]] = field(default_factory=dict)
     story: dict[Choice, bool] = field(default_factory=dict)
@@ -113,6 +119,7 @@ class Scenes:
         self.passes: set[int] = set()      # cut, a scene showing nothing
         self.forward: set[Piece] = set()   # a way back only for some of the
                                            # ways in
+        self.stuck: set[Piece] = set()
         self.moved: set[Piece] = set()     # going on where a menu they left
                                            # meets, a scene of its own
         # A piece -> what it ends on -> the scene and the decisions that way
@@ -135,6 +142,10 @@ class Scenes:
         # were made with, what each piece ends on, the routes in it, and
         # where each path end leads (_leads).
         self.made: dict[Any, list[Piece]] = {}
+        # A menu whose every choice goes back to a decision around it -> its
+        # innermost such way, found with this many menus linear.
+        self.all_back: dict[int, tuple[Any, ...]] = {}
+        self.back_with = -1
         self.made_with: tuple[set[int], set[int]] = set(), set()
         self.ends_on: dict[Piece, tuple[Any, ...]] = {}
         self.routes_in: dict[Piece, list[Piece]] = {}
@@ -285,6 +296,11 @@ class Scenes:
         """Op ``n``, or the first one past it the walk may be asked about:
         the ends of blocks and bare jumps are passed."""
         ops, first = self.r.ops, self.r.first_read
+        end = self.r.quiet_way(n, joins)
+        if end is not None:
+            # Nothing is shown before it, whoever read it first.
+            return ("op", end, rets) if end in joins \
+                else self._returned(rets)
         for _step in range(_QUIET_MAX):
             if not 0 <= n < len(ops):
                 return ("exit",)
@@ -545,7 +561,7 @@ class Scenes:
         if last[0] == "h":
             return ("then", last[1])
         if last[0] == "m":
-            return ("menu", last[1])
+            return self.all_back.get(last[1], ("menu", last[1]))
         if last[0] == "none":
             f = piece[1][0] if piece[0] == "r" else None
             join = -1 if f is None else self.r.menus[f]["join"]
@@ -674,6 +690,8 @@ class Scenes:
 
     def _plan(self) -> Plan:
         self.changed = False
+        if self.back_with != len(self.linear):
+            self.all_back, self.back_with = {}, len(self.linear)
         self._pieces()
         # A scene with nothing to show is none: a way to it goes on where
         # the piece holding it does.
@@ -706,13 +724,16 @@ class Scenes:
         way = self._way(piece)
         if way[0] == "other":
             way = self._pass(way)
-        if piece in self.moved and way[0] in ("join", "menu"):
+        for _step in range(_QUIET_MAX):
+            if piece not in self.moved or way[0] not in ("join", "menu"):
+                break
             join = way[1] if way[0] == "join" \
                 else self.r.menus[way[1]]["join"]
             if join in self.cuts:
                 return ("then", join)
-            if join in self.passes:
-                return self._pass(("other", ("op", join, ())))
+            if join not in self.passes:
+                break
+            way = self._pass(("other", ("op", join, ())))
         return way
 
     def _pass(self, way: tuple[Any, ...], depth: int = 0) -> tuple[Any, ...]:
@@ -906,11 +927,11 @@ class Scenes:
         # scene of its own, unless it is read past the region.
         if join in self.at_piece and (
                 join not in self.whole or join in self.passes) \
-                and (piece not in self.moved
-                     or join not in self.cuts and join not in self.whole):
+                and (piece not in self.moved or join not in self.whole):
             if join not in self.passes:
                 self.cuts.add(join)
             self.moved.add(piece)
+            self.stuck.discard(piece)
             self.changed = True
         return None
 
@@ -922,7 +943,7 @@ class Scenes:
         plan = Plan(dict(self.linear), owner=dict(self.owner),
                     runs=dict(self.runs))
         bad = False
-        stuck = set(self.moved)            # moved, and still ending nowhere
+        self.stuck = set(self.moved)       # moved, and still ending nowhere
         for f in self.menus_in:
             if f in self.linear:
                 continue
@@ -946,7 +967,7 @@ class Scenes:
                         got.append({"back"})
                         continue
                 if kind is None:
-                    if p not in self.moved or p in stuck:
+                    if p not in self.moved or p in self.stuck:
                         self._keep(f, k, self._where(
                             way[1] if way[0] == "other" else way),
                             way[0] == "loop")
@@ -959,6 +980,8 @@ class Scenes:
                 got.append({kind})
                 plan.story[(f, k)] = self._shows(p)
             plan.endings[f] = got
+            if got and all(kinds == {"back"} for kinds in got):
+                self._all_go_back(f, got, plan)
             if all(got) and r.reason(f, got, [
                     plan.story.get((f, k), True) or ("r", (f, k)) in plan.then
                     for k in range(len(got))]) is not None:
@@ -992,6 +1015,24 @@ class Scenes:
                         plan.bare[hole] = (f, k)
             self._goes_on(f, ways, plan)
         return plan
+
+    def _all_go_back(self, f: int, got: list[set[str]], plan: Plan
+                     ) -> None:
+        """Every choice of ``f`` goes back to a decision around it (docs/
+        plan.md Phase 69 item 8b): what holds ``f`` goes back with it, to
+        the innermost of those, and a route going back there goes on to the
+        end of what holds it."""
+        around = self._menus_around(("r", (f, 0)))
+        ends = {k: plan.back[(f, k)][0] for k in range(len(got))}
+        k = min(ends, key=lambda k: around.index(ends[k]))
+        if f not in self.all_back:
+            self.all_back[f] = self.ways[("r", (f, k))]
+            self.changed = True
+        plan.past[f] = ends[k]
+        for other, target in ends.items():
+            if target == ends[k]:
+                got[other] = {"join"}
+                del plan.back[(f, other)]
 
     def _layout(self) -> list[int]:
         """The scenes in the order they are laid out: as they were read,
@@ -1030,6 +1071,8 @@ class Scenes:
         or where an enclosing decision's do (``link``)."""
         info = self.r.menus[f]
         plan.link[f] = None
+        if f in plan.past:
+            return
         piece = self.held_in[f]
         if piece == ROOT or info["join"] < 0:
             return

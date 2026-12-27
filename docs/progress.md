@@ -15564,7 +15564,48 @@ truthful: an unchecked box means nothing was accepted.
       passed; the converter's browser files 1,456 passed. Orchestrator:
       sixteen files 560 passed; the change read; diff scanned. Leads:
       items 8b, 8c and 17.
-- [ ] Routes that leave early or cross (item 8b).
+- [x] Routes that leave early or cross (item 8b). Where one choice of a
+      nested menu goes on to an enclosing menu's join and another ends the
+      story or goes back, the menu meets at the first place every way there
+      passes; what the others read before it is a shared scene of theirs. A
+      choice falling through a scene into the one a neighbour jumps to
+      meets the neighbour there. A menu whose every choice goes back is a
+      decision now, its route goes back with it, also where nothing is laid
+      out after it. Only fields the format has are used.
+      Counts over 69 games, item 8's build and now: `rejoins content` 3,293
+      and 2,817, forks read in a row 21,504 and 20,994, decisions 38,676
+      and 39,186, questions 24,250 and 24,521, items 1,149,950 and
+      1,150,496, lines said the same in every game. 542 forks became
+      decisions and 32 went the other way: 26 of those put down to loops
+      of `if`s, calls, choices that show nothing and limits, two to no
+      common decision, four where the planner refuses a join not traced
+      further. What is left in a row
+      is mostly scenes in calls (about 1,300, item 9).
+      Short of the item: of the 52 forks item 8 left in a row only 10 are
+      decisions again. 20 of the other 42 are put down to calls, choices
+      that show nothing, loops of `if`s, a way the walk cannot follow or a
+      refused join; 22, all in one game, lead into its main loop and
+      no invented story reproduces them (item 9 takes them up).
+      Decisions taken: the new meeting place is a shared scene of the
+      nested decision; the old join is kept where an enclosing menu meets
+      there too or no choice shows anything before the new one; a menu
+      whose choices go back to different menus goes back to the innermost,
+      the others by `returnTo`; with nothing laid out after a way back, its
+      last choice ends on a shared span of the decision gone back to, and a
+      choice of one item gets its text as a line.
+      Tests: 24 new in `test_routes_leaving_early.py`; with the source
+      backed out 20 of the three touched files fail. Subagent: 400 random
+      stories a setting against an interpreter of its own, misread before
+      and now: leaving early 55 and 0, ways back 15 and 0, both 33 and 0,
+      at four depths 85 and 1 (a loop that never ends), pictures 116 and 74
+      (item 8c), calls 330 and 329 (item 9). 59 stories walked in the
+      player with every item met; `--previous` kept all 11,950 line ids
+      compared; the slowest games at most 9% slower; `run_pytest.py --half
+      rest` 4,262 passed; the converter's browser files 1,480 passed. Of
+      stories with early endings 47 of 100 changed and were not looked at
+      one by one. Orchestrator: the menu, route, hub, tie and loop files
+      606 passed; the change read; diff scanned; counts compared. Leads:
+      items 8c, 9 and 17.
 - [ ] An ending inside a route (item 8c).
 - [ ] Called scenes at each call (item 9).
 - [ ] Challenges and their outcomes (item 10).

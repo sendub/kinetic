@@ -247,7 +247,21 @@ game whose story order differs from its file order read out of order.
   path in turn up to where the choices meet, then that join once, as for
   any fork; the join is the post-dominator of the choices that do not
   loop back to the menu, read past each choice's own block, or, when one
-  choice ends the story, where the others meet. It is read through
+  choice ends the story, where the others meet. When one ends the story
+  or goes back and another goes on further out, to where a menu around
+  this one meets, the choices meet at the first place every way there
+  passes (docs/plan.md Phase 69 item 8b): "Wait" jumps to the lane, where
+  the enclosing menu's choices meet, and "Push" and "Climb" read on at
+  the locked gate, so all three go on at the lane and the gate is a scene
+  the two share (Shared tails, below). Before, the choices met at the
+  gate, and the one going past it rejoined content read elsewhere, or
+  ended the story where it lay in a menu nested further in. A join is
+  never a line inside one of the choices, nor in a menu nested there:
+  where the only way on is a nested menu's choice, they meet past both
+  menus. Nor does it move to where no choice has shown anything yet.
+  Where one choice of a nested menu falls through a scene into the one
+  another jumps to, they meet at the second, the first scene read in that
+  choice's route alone. It is read through
   returns (item 9l): a choice leaving a called label by its `return`
   meets the others in the caller, past the `call`. So a menu whose
   choices `call` scenes that `return` (`call lake from _call_lake`) is
@@ -730,7 +744,8 @@ game whose story order differs from its file order read out of order.
 
   Some places are no scene, or not where the script puts them:
   - A scene with nothing to show (a label that only sets values and jumps
-    on) is none: a path to it goes on where it does.
+    on) is none: a path to it goes on where it does, or ends the story
+    where that does.
   - A scene that opens with a menu or a chain has no item for that decision
     to hang off, so the converter puts its own line there (`Another choice
     follows.`), as after a decision with no line between.
@@ -811,15 +826,27 @@ game whose story order differs from its file order read out of order.
   leaves the choices going back out, as it leaves out one jumping back
   to its own menu: "Go on" continues at the line after the menu in the
   door's route, not at the doors' join. A choice jumping back to its own
-  menu keeps the plain `"return"`. A choice going back on some paths
+  menu keeps the plain `"return"`. A menu every choice of which goes
+  back, by jumps of their own or by one after the menu, ends the route or
+  scene holding it, which goes back (docs/plan.md Phase 69 item 8b): its
+  routes are `"continue"`, its `continueAt` the item past the end of that
+  route, whose own `"return"` or `returnTo` acts there. Where its choices
+  go back to different menus, the route goes back to the innermost of
+  those, and a choice going further has a `returnTo` of its own. Its note
+  says `goes on to the end of what holds this choice, which goes back to
+  the choice at ...`. Where nothing is laid out after that route there is
+  no such item: its choices go back themselves (`returnTo`) but for the
+  last, as a decision needs one that does not, and what that one ends on
+  is a shared span of the decision gone back to, a choice of one item
+  reading its text as its line first, or the scene that several of its
+  choices share there. Before, it stayed linear, `every
+  choice goes back to the choice at ...`, or ended the story there. A
+  choice going back on some paths
   only (an `if` in its block that goes on on another), or out of a label
   called inside the route, is still a rejoin; an `if` chain is not gone
   back to, and an arm of one goes back only where the region is laid out
-  as cross-linked menus (above). A menu whose every choice goes back
-  stays linear, reported `every choice goes back to the choice at ...: a
-  decision needs a choice that does not go back`, its lines read in the
-  route, which goes back to its own menu as before; so does one whose
-  enclosing choice the walk or the parser keeps linear, and one whose
+  as cross-linked menus (above). A menu whose enclosing choice
+  the walk or the parser keeps linear stays linear, and one whose
   enclosing decision the asset pass withdraws is withdrawn with it (`the
   choice a route goes back to, at ..., is no decision`). The
   `branchDetection` note gives the route's proof (`'Choose again' return

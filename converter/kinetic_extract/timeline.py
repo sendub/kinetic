@@ -152,7 +152,7 @@ from typing import Any
 from . import chance, conditions, interpolation, motion, parser, sprites
 from .audio_cues import (AudioFiles, AudioLog, AudioTrack, CueWalker,
                          NoFrameSound, collapse_copies, frame_sound)
-from .flow import (add_timeouts, follow_labels, settle_straight,
+from .flow import (add_timeouts, choice_marker, follow_labels, settle_straight,
                    settle_timeouts, take_up)
 from .media import VIDEO_EXTS, probe_duration_seconds
 from .parser import (_KEYWORD_ARG_RE, ID_MAX, NVL_BOX, SKIPPED_AUDIO,
@@ -1311,6 +1311,15 @@ def finish_candidates(candidates: list[dict[str, Any]], items: int
                 and joins[id(outer)] is not None else (own, False))
 
     joins = {id(cand): continue_of(cand) for cand in candidates}
+    for cand in candidates:
+        held = holders[id(cand)]
+        way = cand
+        while way is not None and not way.get("stranded"):
+            way = outer_of(way) if "link" in way else None
+        if way is not None and joins[id(cand)] is None \
+                and held is not None and held[1] + 1 == items:
+            cand["at_last"] = [k for k, got in enumerate(cand["results"])
+                               if got == "continue"]
     ways = [goes_on(cand) if joins[id(cand)] is not None else (None, False)
             for cand in candidates]
     for cand, (at, scene) in zip(candidates, ways):
@@ -1363,6 +1372,96 @@ def finish_candidates(candidates: list[dict[str, Any]], items: int
                                     "pure choice")
         else:
             cand["continuing"] = eligible[-1]
+
+
+def go_back_at_the_end(result: TimelineResult,
+                       choice_line: Callable[[Any, int], ItemRecord]
+                       ) -> None:
+    """The decisions whose choices go on past the end of the route holding
+    them with nothing laid out after it (``at_last``), where that route goes
+    back to an earlier decision (docs/plan.md Phase 69 item 8b): their
+    `continueAt` has no item to name, and as pure choices they would end the
+    story. Each choice goes back itself (`returnTo`), but for the last, as a
+    decision needs one that does not (docs/content-format.md, rule 36): the
+    story's last item, which it ends on, is a shared span of the decision
+    gone back to. A choice with no other item gets its text as a line
+    (``choice_line``). A scene that some of the choices share there is that
+    span as it stands."""
+    cands = result.branch_candidates
+    waiting = {id(cand): cand.pop("at_last") for cand in cands
+               if "at_last" in cand}
+    holders = {id(cand): held for cand, held in zip(cands, _holders(cands))
+               } if waiting else {}
+    last = len(result.items) - 1
+
+    def goes_back_to(cand: dict[str, Any]
+                     ) -> tuple[dict[str, Any], tuple[Any, int]] | None:
+        """The decision the route holding ``cand`` goes back to, and its
+        menu; None for one in a shared span."""
+        held = holders[id(cand)]
+        holder = held[0] if held is not None else None
+        for k, (_label, _start, end) in enumerate(
+                holder["route_spans"] if holder is not None else ()):
+            if end != last:
+                continue
+            if holder["results"][k] == "return":
+                menu = holder["return_to"][k] or holder["menu"]
+                return next(((c, menu) for c in cands
+                             if c["menu"] == menu), None)
+            return goes_back_to(holder) if id(holder) in waiting else None
+        return None
+
+    split = None
+    for cand in cands:
+        back = goes_back_to(cand) if id(cand) in waiting else None
+        if back is None or cand["shared"] \
+                and [span["end"] for span in cand["shared"]] != [last]:
+            continue
+        outer, menu = back
+        for k in waiting[id(cand)]:
+            if cand["then"][k] is not None:
+                split = cand, k, outer
+                continue
+            _label, start, end = cand["route_spans"][k]
+            if end < last:
+                cand["results"][k], cand["return_to"][k] = "return", menu
+                cand["how"][k] = ("goes back to the choice at "
+                                  f"{outer['record'].source}")
+            elif not any(start <= c["after_idx"] for c in cands
+                         if c is not cand and _region_end(c) == last):
+                split = cand, k, outer
+            # (Else a decision nested in it goes on for it.)
+    if split is None:
+        return
+    cand, k, outer = split
+    first = last
+    going = [k]
+    if cand["shared"]:
+        first = cand["shared"].pop()["start"]
+        going = [k for k, key in enumerate(cand["then"]) if key is not None]
+    elif cand["route_spans"][k][1] == last:
+        result.items.insert(last, choice_line(cand["record"], k))
+        first = last + 1
+    end_at = max(first, last)
+    for c in cands:
+        if c["after_idx"] >= first:
+            continue    # In the span.
+        # What holds the decision gone back to holds its span.
+        held = first - 1 if c["after_idx"] >= outer["after_idx"] else end_at
+        c["route_spans"] = [(label, start, held if end == last else end)
+                            for label, start, end in c["route_spans"]]
+        for span in c["shared"]:
+            if span["end"] == last:
+                span["end"] = held
+    source = result.items[first].source
+    for k in going:
+        cand["then"][k] = "at-last"
+        cand["how"][k] = (f"goes on to the shared span at {source}, which "
+                          "goes back to the choice at "
+                          f"{outer['record'].source}")
+    outer["shared"].append({
+        "key": "at-last", "result": "return", "how": "jumps back to the menu",
+        "label": None, "source": source, "start": first, "end": end_at})
 
 
 class _SliceDone(Exception):
@@ -6403,6 +6502,20 @@ def build_timeline(parses: list[tuple[str, FileParse]],
                 return held.nvl
         return var in nvl_speakers
 
+    def choice_line(menu: Any, k: int) -> ItemRecord:
+        """The text of choice ``k`` of ``menu`` as a line of its own."""
+        marker = choice_marker(menu, k)
+        record = ItemRecord(
+            item={"id": result._next_id("line"), "type": "text"},
+            source=marker.source, asset=None,
+            text_source=say_key(marker.source, marker.paragraph))
+        apply_line(record.item, record, None, marker.text)
+        if marker.from_strings:
+            record.string_sources.add(marker.source)
+        if marker.arm is not None:
+            record.condition_arm = (menu.condition, marker.arm)
+        return record
+
     def box_line(record: ItemRecord, event: Event,
                  speaker: str | None) -> None:
         """Put the line just made in its built-in text box (docs/plan.md
@@ -6672,6 +6785,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         cand.pop("lost", None)
         cand |= {
             "record": record,
+            "menu": (parsed, ms["index"]),
             "after_idx": ms["after"],
             "route_spans": [(record.label_of(k), starts[k], ends[k] - 1)
                             for k in kept],
@@ -8569,6 +8683,7 @@ def build_timeline(parses: list[tuple[str, FileParse]],
         pass
     resolve_awaiting()
     finish_candidates(result.branch_candidates, len(result.items))
+    go_back_at_the_end(result, choice_line)
     for cand in result.branch_candidates:
         # The values its prompt and labels show: its menu's (item 9q).
         cand["scope"] = result.values.at_menu(cand["record"])

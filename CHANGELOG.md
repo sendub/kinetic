@@ -210,6 +210,21 @@ something more of an author.
   choice that is over, are still read in a row, and the ledger says so.
   docs/extracting.md, "Cross-linked menus". **Upgrading:** convert the
   game again, with `--previous` to keep its ids.
+- **A choice that leaves a scene early leaves it.** Where one choice of a
+  menu inside another choice goes on further out than its neighbours (it
+  jumps to the next scene, they read a few lines more first) and another
+  ends the story, the first now goes straight there and only the others
+  read those lines. Before, the menu's choices were read in a row, or the
+  choice ended the story. A menu whose choices all go back to the one
+  around it, such as a room with two things to look at that both lead
+  back to the hall, was read in a row too: it is asked now, and the hall
+  is offered again whichever is picked. A choice that jumps to where the
+  story just ends, with nothing more shown, is an ending of its own, and
+  one that reads through a scene into the next, where another choice
+  jumps straight to the next, reads both.
+  docs/extracting.md, "Cross-linked menus" and "Choices that go back".
+  **Upgrading:** convert the game again, with `--previous` to keep its
+  ids.
 - **The hook engine adapter is told the game's functions.** The hints
   file's `"adapter": "hooks"` now needs `"hooks": {"register": NAME,
   "autorun": NAME}`, the game's function that registers a scene on an

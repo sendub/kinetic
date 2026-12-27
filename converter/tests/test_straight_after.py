@@ -344,8 +344,10 @@ def test_a_chain_in_a_route_that_goes_back_goes_back(tmp_path: Path
 def test_a_decision_goes_on_past_one_with_nowhere_to_go(tmp_path: Path
                                                         ) -> None:
     """The last lines of the story are a route that goes back to its menu.
-    The menu in it has no join, as nothing is laid out after it; the one
-    nested in its first choice still goes on past the end of that choice."""
+    The menu in it has no join, as nothing is laid out after it: its
+    choices go back themselves, the last by a shared span (docs/plan.md
+    Phase 69 item 8b). The one nested in its first choice still goes on
+    past the end of that choice."""
     out, manifest, _ledger = convert(
         tmp_path, 'label hall:\n    "Hall."\n' + menu(
             ("Leave", "return"),
@@ -357,10 +359,9 @@ def test_a_decision_goes_on_past_one_with_nowhere_to_go(tmp_path: Path
     shape = {tuple(r["label"] for r in d["routes"]):
              ({r["result"] for r in d["routes"]}, d.get("continueAt"))
              for d in manifest["branches"]}
-    low = next(i["id"] for i in manifest["items"]
-               if i.get("text") == "Down low.")
+    low = next(i["id"] for i in manifest["items"] if i.get("text") == "Down")
     assert shape == {("Leave", "Out"): ({"ending", "return"}, None),
-                     ("Up", "Down"): ({"ending"}, None),
+                     ("Up", "Down"): ({"return", "ending"}, None),
                      ("Sun", "Rain"): ({"continue"}, low)}
     check_folder(tmp_path, out, manifest)
 
