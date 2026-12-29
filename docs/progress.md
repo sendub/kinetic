@@ -15666,6 +15666,17 @@ truthful: an unchecked box means nothing was accepted.
       Orchestrator: npm test 3,427; check clean; eight scenario files on
       both engines 689 of 689; the change read; diff scanned. Leads: item
       16.
+- [x] No copies of Chrome left behind (item 8e; the user, 2026-12-29).
+      macOS Chrome clones its whole app at each start and removes the clone
+      only on a clean exit, so killed test browsers left them until the
+      next restart. `launchChrome`, the one place that starts Chrome, passes
+      `--disable-features=MacAppCodeSignClone`, which puppeteer merges into
+      its own switch; so does the command in AGENTS.md. Tests: the flag in
+      `core.test.mjs`, red before. Orchestrator: three clean closes and
+      three SIGKILLs watched, clones 6 before and 6 after, none made; a
+      start without the flag made one; `branches` on Chrome 104 of 104, 6
+      and 6; npm test 3,428; check clean. Clones that appeared during a
+      first run were not traced; none of six watched starts made one.
 - [ ] Called scenes at each call (item 9).
 - [ ] Values around calls (item 9b).
 - [ ] Challenges and their outcomes (item 10).

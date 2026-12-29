@@ -8925,6 +8925,10 @@ The orchestrator's choices, told to the user or within those decisions:
    opens another choice at once. Tests: machine tests of the choice with
    Play all routes on and off, a map test, a library test, and a scenario
    part on both engines.
+8e. No copies of Chrome left behind (the user, 2026-12-29). Every Chrome
+   the tools start on a Mac passes `--disable-features=MacAppCodeSignClone`,
+   as a killed Chrome leaves the clone it made of its app in a temp folder
+   until the next restart. Test: the flag in the arguments.
 9. Called scenes at each call. A label called from several places shows
    its content at each: a short run of lines (a cry, a message) at every
    call with ids of its own, a longer scene once as a shared scene its

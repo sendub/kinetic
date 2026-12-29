@@ -249,6 +249,10 @@ something more of an author.
   opens another choice at once, where it threw "stayed open". Saved
   places keep working. docs/player.md, "Decisions". **Upgrading:** only the
   new player is needed.
+- **Checks in Chrome leave no copies of Chrome behind.** On a Mac, Chrome
+  copies its whole app into a temp folder at each start and removes it only
+  after a clean exit, so `kinetic check --engine chrome` could leave one at
+  each run. It starts Chrome with that turned off now.
 - **The hook engine adapter is told the game's functions.** The hints
   file's `"adapter": "hooks"` now needs `"hooks": {"register": NAME,
   "autorun": NAME}`, the game's function that registers a scene on an

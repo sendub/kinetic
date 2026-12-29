@@ -285,7 +285,9 @@ build, install or download.
 - Automated browsers make no sound: Chrome starts only through
   `launchChrome` in `player/scripts/testing/core.mjs`
   (`--disable-audio-output`; biome blocks other `puppeteer-core`
-  imports), the WebKit driver mutes its page, and that file's key helpers
+  imports; it also passes `--disable-features=MacAppCodeSignClone`, or a
+  killed Chrome leaves a copy of its app in a temp folder), the WebKit
+  driver mutes its page, and that file's key helpers
   give Chrome no native key code except for Escape, so an unhandled key
   cannot beep. Both launchers give every page the test sound flag
   (`player/scripts/testing/testaudio.mjs`), so the player holds its Web
@@ -354,7 +356,7 @@ build, install or download.
 - Headless Chrome for `file://` checks:
   `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
   --headless=new --no-sandbox --disable-gpu --disable-audio-output
-  --disable-crash-reporter
+  --disable-crash-reporter --disable-features=MacAppCodeSignClone
   --crash-dumps-dir=$PWD/.tmp/crashdumps --user-data-dir=$PWD/.tmp/
   chrome-profile --enable-logging=stderr --v=1 --dump-dom <file-url>`;
   grep stderr for `CONSOLE` to find page errors.

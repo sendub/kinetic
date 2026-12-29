@@ -53,7 +53,10 @@ export const CHROME_SCREEN = { width: 1920, height: 1200 };
  * stream. Media plays, its clock runs in real time and its events fire, the
  * autoplay rule still refuses play() before a key or click, but Chrome
  * opens no Core Audio output (puppeteer's own `--mute-audio` still opens
- * one and plays zeros; measured on macOS 27.2, 2026-11-10). Every page it
+ * one and plays zeros; measured on macOS 27.2, 2026-11-10).
+ * `--disable-features=MacAppCodeSignClone` stops macOS Chrome copying its
+ * app into a temp folder at each start, which only a clean exit removes
+ * (puppeteer merges it into its own --disable-features). Every page it
  * opens, in any context, also gets the test sound flag before its first
  * document (testaudio.mjs), so the player holds its master gain at 0,
  * and with `timeScale` the test time scale too (testtime.mjs).
@@ -66,7 +69,11 @@ export async function launchChrome(options = {}, { timeScale } = {}) {
     executablePath: chromePath,
     headless: true,
     ...options,
-    args: [...(options.args ?? []), "--disable-audio-output"],
+    args: [
+      ...(options.args ?? []),
+      "--disable-audio-output",
+      "--disable-features=MacAppCodeSignClone",
+    ],
   });
   // puppeteer's browser.newPage opens a page of the default context.
   withPageScripts(browser.defaultBrowserContext(), scripts);

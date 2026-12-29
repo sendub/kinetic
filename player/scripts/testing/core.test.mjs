@@ -65,7 +65,12 @@ describe("launchChrome", () => {
         headless: true,
         userDataDir: nowhere,
         protocolTimeout: 30000,
-        args: ["--no-sandbox", "--disable-gpu", "--disable-audio-output"],
+        args: [
+          "--no-sandbox",
+          "--disable-gpu",
+          "--disable-audio-output",
+          "--disable-features=MacAppCodeSignClone",
+        ],
       },
     ]);
   });
@@ -73,7 +78,21 @@ describe("launchChrome", () => {
   it("is silent with no options at all", async () => {
     launched.length = 0;
     await launchChrome();
-    expect(launched[0].args).toEqual(["--disable-audio-output"]);
+    expect(launched[0].args).toEqual([
+      "--disable-audio-output",
+      "--disable-features=MacAppCodeSignClone",
+    ]);
+  });
+
+  it("turns off MacAppCodeSignClone, so a killed Chrome leaves no copy of its app behind", async () => {
+    launched.length = 0;
+    await launchChrome();
+    await launchChrome({ args: ["--no-sandbox", "--disable-features=Foo"] });
+    for (const { args } of launched) {
+      expect(args).toContain("--disable-features=MacAppCodeSignClone");
+    }
+    // puppeteer merges every --disable-features into one switch.
+    expect(launched[1].args).toContain("--disable-features=Foo");
   });
 
   it("gives every page it opens the test sound flag before its first document, so the player's master gain stays 0", async () => {
