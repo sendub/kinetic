@@ -143,11 +143,12 @@ game whose story order differs from its file order read out of order.
   inside a called label goes back after its `call`, in a menu's choice
   too, so only a `return` with no call under way, in the main flow,
   ends the story.
-- **Each statement once**: a label reached a second time is not walked
-  again. A jump to it ends that path there (a loop back, or a scene two
-  paths share, is read once, as the converter's routes rejoin the line
-  they left); a call to it goes on after the call. The ledger counts
-  both.
+- **Each statement once, but for calls**: a label a jump reaches a second
+  time is not walked again. The jump ends that path there (a loop back, or
+  a scene two paths share, is read once, as the converter's routes rejoin
+  the line they left). A label called again is read again at that call,
+  as Ren'Py plays it ("Labels called again", below). The ledger counts
+  the rejoins and the calls that read nothing again.
 - **Labels a mod redirects** (docs/plan.md Phase 68 item 16c;
   `label_overrides` and `with_label_overrides` in parser.py): a mod that
   sets `config.label_overrides` makes a `jump` or `call` of one label
@@ -1202,7 +1203,8 @@ game whose story order differs from its file order read out of order.
 
 What the walk left out is listed, not emitted. The summary prints
 `walk:` lines (labels reached and unreached, with up to 20 names, lines
-of dialogue unreached; scripts unreached, rejoins, calls not repeated,
+of dialogue unreached; scripts unreached, rejoins, calls not repeated
+with how many for each reason,
 jumps and calls not followed; computed jumps and calls and the
 candidates they walked; what `--also-label` and `--include-unreached`
 added; the entry labels not walked), and the ledger's `walk` holds:
@@ -1217,8 +1219,10 @@ added; the entry labels not walked), and the ledger's `walk` holds:
 - `reportsUnreached`: how many reports the parser made for statements
   in unreached labels, which are left out of `report` (a menu there is
   `skipped` in `branchDetection` as "not reached from label start");
-- `rejoins`, `callsNotRepeated` (`{"source", "statement"}` each) and
-  `notFollowed` (`{"source", "statement", "reason"}`, also in `report`);
+- `rejoins`; `callsNotRepeated`, `{"source", "statement", "reason"}`
+  each, with the `items` the label shows where it was left out for its
+  length ("Labels called again", below); and `notFollowed` (`{"source",
+  "statement", "reason"}`, also in `report`);
 - `dynamic`: each computed jump or call reached, `{"source",
   "statement", "candidates", "own", "walked"}`, `own` the candidates its
   expression names or its share holds, `candidates` those plus the
@@ -1239,6 +1243,85 @@ added; the entry labels not walked), and the ledger's `walk` holds:
 With several projects `walk` is a list, one object per project with
 its `project` number, each walked from its own `label start`. A
 file-order walk records `{"order": "file names (no label start)"}`.
+
+#### Labels called again
+
+    call bell
+    "You walk on."
+    call bell
+    ...
+    label bell:
+        "A bell rings."
+        return
+
+Ren'Py plays a label at each of its calls, and so does the folder (docs/
+plan.md Phase 69 item 9; `kinetic_extract.called_again`): the second call
+shows "A bell rings." again, after "You walk on.". A menu in the label is a
+decision at each call and an `if` chain in it is read for that call, by its
+own arguments and by what the story has set by then; the picture, the music
+and the page of NVL text are those of the call.
+
+- **A label that shows at most 20 items** is laid out at every call. Of a
+  test on its argument only the arm the call takes counts.
+- **A longer one that several routes call, with the same arguments, and that
+  goes on to the same place** is one scene those routes go through (a
+  shared span), once. It stands at the first of the calls that is in no arm
+  of an `if`; where every call is in one, each lays it out.
+- **Any other longer one** is laid out at each call too, the shortest first,
+  while all that is read again stays within a tenth of the story's items
+  (or 400 items, in a short story). A call past that is read as passed over,
+  with its label's length, in the ledger. The short ones are not held back
+  so, and a game that calls many short scenes many times can grow by more
+  than a tenth; they stop where they would double the story (or add 400
+  items), which only labels that call each other over and over come to.
+- **A label's length is its items, or a quarter of its statements and tests**
+  where that is more: a scene of two lines and a hundred lines of counting
+  is as long as one of 25 lines.
+- **A label that is mostly code** (more than 20 statements and tests, with a
+  picture or a sound at most, no line and no menu, in the labels it calls
+  neither) is read at its first call only: one that draws the screen again or
+  runs a game's own hooks is called hundreds of times, and its tests would
+  make a decision of nothing at each.
+- **A label that never returns** (every way through it goes round for ever)
+  is read as a jump where the story calls some label again: nothing after such
+  a call is played. A screen shown on the way whose button may leave in a way
+  the converter does not read (`Return()`, a function, an action of the
+  game's own) counts as coming back.
+- **A label that calls itself**, straight or through others, is read once at
+  each call from outside; the call inside it is passed over, so the story
+  ends.
+- **A scene the called label jumps on to** is part of the call. Where that is
+  more than 100 items, a label the story also comes to by itself is not
+  read again.
+- **What a shown screen's buttons lead to** (a map's rooms) is no part of
+  the call: it is read once, as before.
+
+The first reading of a statement keeps the id it would have if its label
+were called once, and every line outside such calls its number. A later one
+has the first's id and six letters and digits made from the call:
+`line-014-3fa2c1`, `menu-stall-20-3fa2c1`. They come from the name the
+call's `from` clause gives it, else from the label the call is in and which
+of that label's calls of the same scene it is, so a call added or taken away
+somewhere else changes none. The ledger's `items` entry has `"repeats":
+{"of", "call"}`: the item read first and that name. A translation of the
+line is put on each, from the one block or PO entry, and media ship once.
+`kinetic report`, `routes` and `export` read a repeated scene as any other;
+its lines count each time in the reading time.
+
+The ledger's `walk.callsNotRepeated` holds each call that read nothing
+again, or left out for its length showed only an arm no other call takes,
+and the summary's `walk:` line counts them by reason:
+
+- `the label shows nothing`: no line, picture, sound or menu;
+- `the label is already being read: it calls itself`;
+- `reading it again would make the story more than a tenth longer`, with
+  `items`;
+- `the label is mostly code, and shows a picture or a sound at most`;
+- `the label goes on to a place computed when the game runs`: a computed
+  `jump` in it, whose labels cannot be copied;
+- `a screen's button calls it`;
+- `the label is read already`: none of these, where the walk comes to the
+  calls in another order than was planned.
 
 #### Scenes read one after another
 
@@ -2478,16 +2561,15 @@ keyword argument, else the parameter's literal default) and nothing in
 the label's block sets it otherwise: at each call the walk reads the arm
 that call's value picks, and no other (`label scene(n=1):` called with
 `1` and then `n=2` reads the first arm at the first call, the second at
-the second). The walk lays each statement out once, so a later call
-reads only the arm no earlier call read, and goes on after the call
-from the `return` the first call read (docs/plan.md Phase 68 item 14c:
-before, a menu's choice making such a later call stopped there, as at
-content read elsewhere, and the menu stayed linear; an award label
-called with each award's number from the choices that earn it, say).
-`branchDetection` says `skipped
-(each call of label scene takes the arm its n picks: no decision)`, and
-an arm no call's value takes is dropped, `if arm never taken: no call of
-label scene gives n a value it takes`.
+the second). Each call reads its arm, with what the label says around
+the chain ("Labels called again", above); a call not read again reads
+only an arm no earlier call read, and goes on after the call from the
+`return` the first call read (docs/plan.md Phase 68 item 14c).
+`branchDetection` says, once for each arm read so, `skipped (a call of label
+scene takes the arm its n picks (if n == 1:): read in line)`, or for a label
+not read again `skipped (each call of label scene takes the arm its n picks:
+no decision)`. An arm no call's value takes is dropped, `if arm never taken:
+no call of label scene gives n a value it takes`.
 
 Any other chain on a variable a place the converter does not read sets
 (a parameter some call gives an expression too), and one on `_return`,
@@ -5086,6 +5168,9 @@ folder takes that folder's ids for everything that matches:
   bytes changed. A line has no picture and a picture without words has
   no text, so there the type and speaker alone are enough: any line by
   the same speaker in the same place of such a stretch keeps the id.
+- A line a later call of a label reads again ("Labels called again",
+  above) that is not matched so matches by the item it repeats and its
+  call, which both build ledgers name.
 - Then moved content (docs/plan.md Phase 64 item 7b): of the items
   still unmatched on both sides, each whose type, speaker, text and
   picture occur once among the previous folder's unmatched items and
@@ -5339,6 +5424,7 @@ Conditions, above, `screenChoices`: Choices made on a screen, above,
 `followFirst` and `followFirstNearMisses`: Which path to follow first,
 above, `timerLoops` and `timedChoices`: the walk follows labels,
 "Loops a screen's timer ends" and "A timed choice's time-out", above,
+an item's `repeats`: "Labels called again", above,
 the sound's `audioTracks` and video items' `sound`: Shipping the sound,
 below, `transitions` and `speakerNameTags`: Colours and transitions,
 below,

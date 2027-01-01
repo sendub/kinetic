@@ -181,9 +181,8 @@ SCENE = ('label scene(n=1):\n'
 def test_each_call_of_a_label_takes_its_parameters_arm(
         tmp_path: Path) -> None:
     """`label scene(n=1):` called with 1, then `n=2`: no decision; each
-    call reads the arm its value picks, the second only what the first did
-    not read (each statement once). `call scene` with no argument takes
-    the default, 1: nothing left to read. No call gives 3, so `else` is
+    call reads the label whole, with the arm its value picks. `call scene`
+    with no argument takes the default, 1. No call gives 3, so `else` is
     never taken, reported."""
     script = LEAD + (
         '    call scene(1)\n'
@@ -197,12 +196,14 @@ def test_each_call_of_a_label_takes_its_parameters_arm(
     assert ledger.get("conditions", []) == []
     assert texts(manifest) == [
         "Lead.", "In the scene.", "One.", "Out of the scene.", "Between.",
-        "Two.", "The end."]
+        "In the scene.", "Two.", "Out of the scene.",
+        "In the scene.", "One.", "Out of the scene.", "The end."]
     at = f"game/script.rpy:{line_of(script, 'if n == 1')}"
-    (note,) = [d for d in ledger["branchDetection"] if d["source"] == at]
-    assert note["result"] == "skipped"
-    assert "each call of label scene takes the arm its n picks" \
-        in note["reason"]
+    notes = [d for d in ledger["branchDetection"] if d["source"] == at]
+    assert [(d["result"], d["reason"]) for d in notes] == [
+        ("skipped", "a call of label scene takes the arm its n picks "
+                    f"({head}): read in line")
+        for head in ("if n == 1:", "elif n == 2:")]
     else_at = f"game/script.rpy:{line_of(script, 'else:')}"
     (drop,) = [r for r in ledger["report"] if r["source"] == else_at]
     assert drop["reason"].startswith("if arm never taken: no call of label "
@@ -212,6 +213,7 @@ def test_each_call_of_a_label_takes_its_parameters_arm(
 
 def test_a_call_with_a_non_literal_argument_makes_the_reader_pick(
         tmp_path: Path) -> None:
+    """At that call; the first, whose argument is 1, reads its one arm."""
     script = ('default level = 2\n' + LEAD + (
         '    call scene(1)\n'
         '    "Between."\n'
@@ -228,8 +230,10 @@ def test_a_call_with_a_non_literal_argument_makes_the_reader_pick(
         "n is 1", "n is 2", "Otherwise"]
     assert "Many." in texts(manifest)
     at = f"game/script.rpy:{line_of(script, 'if n == 1')}"
-    (note,) = [d for d in ledger["branchDetection"] if d["source"] == at]
-    assert "the reader picks" in note["note"]
+    first, second = [d for d in ledger["branchDetection"]
+                     if d["source"] == at]
+    assert first["result"] == "skipped"
+    assert "the reader picks" in second["note"]
     check_folder(tmp_path, out, manifest)
 
 

@@ -51,8 +51,9 @@ def test_a_choice_calling_a_label_read_before_is_a_route(
         "routes": [("Visit", "You visit.", "Award two.", "continue"),
                    ("Stay", "You stay.", "You stay.", "continue")],
         "continuing": "Stay", "continueAt": "The end."}]
-    assert [d["result"] for d in detection(ledger)] == ["detected",
-                                                        "skipped"]
+    # The chain is read once for each call.
+    assert [d["result"] for d in detection(ledger)] == [
+        "detected", "skipped", "skipped"]
     check_folder(tmp_path, out, manifest)
 
 
@@ -78,11 +79,11 @@ def test_each_choice_calling_it_again_meets_at_the_join(
     check_folder(tmp_path, out, manifest)
 
 
-def test_a_call_from_a_choice_read_again_whole_still_rejoins(
+def test_a_call_from_a_choice_reads_the_label_whole_again(
         tmp_path: Path) -> None:
     """A label with no arm of its own for this call (no argument picking
-    one) is read once: its call is not repeated and the choice goes on
-    after it, as before."""
+    one) is read again whole (docs/plan.md Phase 69 item 9), and the choice
+    goes on after it."""
     out, manifest, _ledger = extract(tmp_path, LEAD + (
         '    call chime\n'
         '    menu:\n'
@@ -98,7 +99,7 @@ def test_a_call_from_a_choice_read_again_whole_still_rejoins(
         '    return\n'))
     assert shape(manifest) == [{
         "after": "A chime.",
-        "routes": [("Visit", "You visit.", "You visit.", "continue"),
+        "routes": [("Visit", "You visit.", "A chime.", "continue"),
                    ("Stay", "You stay.", "You stay.", "continue")],
         "continuing": "Stay", "continueAt": "The end."}]
     check_folder(tmp_path, out, manifest)

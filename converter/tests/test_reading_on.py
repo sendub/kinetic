@@ -241,6 +241,7 @@ def test_a_chain_past_a_lifted_return_whose_join_shows_nothing_is_held(
     check_folder(tmp_path, out, manifest)
 
 
+@pytest.mark.usefixtures("long_scenes")
 def test_a_menu_in_a_linear_chains_last_arm_takes_the_enclosing_join(
         tmp_path: Path) -> None:
     """A chain kept linear (an arm calls a scene that jumps into one read

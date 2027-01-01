@@ -237,6 +237,24 @@ something more of an author.
   docs/extracting.md, "An ending inside a route". **Upgrading:** convert
   the game again, with `--previous`; the end card needs only the new
   player.
+- **A label called again is shown again.** A scene a game calls from
+  several places (a bell, a menu at a shop, a walk home) was read at its
+  first call only, and the later calls showed nothing. Each call now shows
+  it, with the choices, the picture and the music of that place, and a test
+  of the call's own argument goes by that call. A scene of more than 20
+  items that several choices call on their way to the same place is one
+  scene they share. Longer scenes are repeated while they make the game no
+  more than a tenth longer; the calls left out are in the build ledger,
+  each with its reason, and the summary counts them. A label that is mostly
+  code, with no line and no menu, is still read once. A label that never
+  returns is read as a jump, and one that calls itself is read once at each
+  call. The first showing keeps its ids, a later one has ids of its own
+  that stay from one conversion to the next, and a translated line is
+  translated at each. A game that calls many short scenes can come out
+  longer, one by a third.
+  docs/extracting.md, "Labels called again". **Upgrading:** convert the
+  game again, with `--previous` to keep its ids; readers' places, picks and
+  bookmarks stay.
 - **A choice you come to again is asked again.** With Play all routes off,
   a choice in a scene that several routes lead to was passed unasked once
   you had read all its routes by another way in, and Space could then read

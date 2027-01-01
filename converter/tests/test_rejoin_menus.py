@@ -114,6 +114,7 @@ REFUSAL = (LEAD + '    call rest\nlabel ask:\n'
            'label go:\n    "We go."\n    return\n')
 
 
+@pytest.mark.usefixtures("long_scenes")
 @pytest.mark.parametrize("kind", ["caption", "say"])
 def test_a_linear_menu_keeps_its_caption(tmp_path: Path, kind: str) -> None:
     """The refusal menu stays linear: its caption (a say menuitem, its
@@ -406,6 +407,7 @@ def called(after: str = "") -> str:
         'label common:\n    "Common."\n    return\n')
 
 
+@pytest.mark.usefixtures("long_scenes")
 def test_a_label_reached_inside_calls_from_two_routes(tmp_path: Path
                                                       ) -> None:
     """Kiss and Hug, each in a menu of a label a route of the outer menu
@@ -429,6 +431,7 @@ def test_a_label_reached_inside_calls_from_two_routes(tmp_path: Path
     check_folder(tmp_path, out, manifest)
 
 
+@pytest.mark.usefixtures("long_scenes")
 def test_a_route_reading_on_after_its_call_stays_a_rejoin(tmp_path: Path
                                                          ) -> None:
     """Guard: each route reads a line of its own after its call, which
@@ -658,6 +661,7 @@ def jumping(read: str) -> str:
         'label sub:\n    "Sub."\n' + loop)
 
 
+@pytest.mark.usefixtures("long_scenes")
 def test_a_called_label_s_jump_to_content_read_elsewhere(tmp_path: Path
                                                          ) -> None:
     """`sub`, called in route B, jumps to `chat`, read before the menu:
@@ -675,6 +679,7 @@ def test_a_called_label_s_jump_to_content_read_elsewhere(tmp_path: Path
     check_folder(tmp_path, out, manifest)
 
 
+@pytest.mark.usefixtures("long_scenes")
 def test_a_called_label_s_jump_back_into_its_route_goes_on(tmp_path: Path
                                                            ) -> None:
     """Guard: `sub` jumps back to `again`, read in route B before the
@@ -694,6 +699,7 @@ def test_a_called_label_s_jump_back_into_its_route_goes_on(tmp_path: Path
 
 
 
+@pytest.mark.usefixtures("long_scenes")
 def test_a_called_label_s_jump_beside_a_linked_decision(tmp_path: Path
                                                         ) -> None:
     """Route A ends in a nested menu whose choices go on where the outer
@@ -719,6 +725,7 @@ def test_a_called_label_s_jump_beside_a_linked_decision(tmp_path: Path
     check_folder(tmp_path, out, manifest)
 
 
+@pytest.mark.usefixtures("long_scenes")
 def test_a_called_label_s_jump_after_a_join_with_nothing_after_stays_off(
         tmp_path: Path) -> None:
     """Guard: a menu met straight after the first decision's join, whose
@@ -770,6 +777,7 @@ def read_before(meet: str) -> str:
         'label sub:\n    "Sub."\n    jump chat\n')
 
 
+@pytest.mark.usefixtures("long_scenes")
 @pytest.mark.parametrize("meet", ["jump", "fall"])
 def test_a_decision_linked_to_a_linear_menu_goes_on(tmp_path: Path,
                                                     meet: str) -> None:
@@ -794,6 +802,7 @@ def test_a_decision_linked_to_a_linear_menu_goes_on(tmp_path: Path,
     check_folder(tmp_path, out, manifest)
 
 
+@pytest.mark.usefixtures("long_scenes")
 def test_a_called_label_s_jump_after_a_join_with_a_line_of_its_own(
         tmp_path: Path) -> None:
     """A menu met straight after the first decision's join, whose own
@@ -842,6 +851,7 @@ def test_a_say_menuitem_after_the_choices_is_the_prompt(tmp_path: Path
     test_menu_prompts.check(tmp_path, out, manifest)
 
 
+@pytest.mark.usefixtures("long_scenes")
 def test_a_linear_menu_keeps_a_say_menuitem_between_its_choices(
         tmp_path: Path) -> None:
     """The refusal menu, its say menuitem after its first choice, stays
@@ -884,6 +894,7 @@ def waiting(no: str) -> str:
             'label top:\n    "The top."\n    return\n')
 
 
+@pytest.mark.usefixtures("long_scenes")
 def test_a_linear_menu_s_caption_over_a_waiting_visual(tmp_path: Path
                                                         ) -> None:
     """No calls a scene that jumps to `top`, read before the first
@@ -935,6 +946,7 @@ def back_to_menu(sub: str) -> str:
         'label sub:\n    "Sub."\n' + sub)
 
 
+@pytest.mark.usefixtures("long_scenes")
 def test_a_callee_that_always_jumps_back_to_the_menu(tmp_path: Path
                                                      ) -> None:
     """`sub` jumps back to `ask` and never returns: Ren'Py never reads on
@@ -983,6 +995,7 @@ def through_return(a: str = "            call sub\n",
         'label sub2:\n    "S2."\n    jump tail\n')
 
 
+@pytest.mark.usefixtures("long_scenes")
 def test_a_called_label_read_in_another_route_is_a_span(tmp_path: Path
                                                         ) -> None:
     """`chat`, called in route A, and reached in route B from `sub`'s
@@ -1000,6 +1013,7 @@ def test_a_called_label_read_in_another_route_is_a_span(tmp_path: Path
     check_folder(tmp_path, out, manifest)
 
 
+@pytest.mark.usefixtures("long_scenes")
 @pytest.mark.parametrize("first", ["sub", "tail"])
 def test_a_span_past_a_callee_s_return(tmp_path: Path, first: str) -> None:
     """`tail`'s `return` goes back into each route after its call, which
@@ -1021,6 +1035,7 @@ def test_a_span_past_a_callee_s_return(tmp_path: Path, first: str) -> None:
     check_folder(tmp_path, out, manifest)
 
 
+@pytest.mark.usefixtures("long_scenes")
 @pytest.mark.parametrize("variant", ["reads on", "jumps"])
 def test_a_route_past_the_return_reading_on_stays_a_rejoin(
         tmp_path: Path, variant: str) -> None:

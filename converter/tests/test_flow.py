@@ -85,17 +85,20 @@ def test_call_with_arguments_and_from_clause(tmp_path: Path) -> None:
     assert texts(result) == ["One.", "Two.", "Three."]
 
 
-def test_call_used_twice_is_walked_once(tmp_path: Path) -> None:
-    """A called label reached again is not repeated (each statement is one
-    item); the walk goes on after the second call, and counts it."""
+def test_call_used_twice_is_walked_at_each_call(tmp_path: Path) -> None:
+    """A label called again is read again (docs/plan.md Phase 69 item 9);
+    one that shows nothing is not, and the call is counted."""
     game = project(tmp_path, {"script.rpy": (
         'label start:\n    "One."\n    call sub\n    "Three."\n'
-        '    call sub\n    "Four."\n    return\n'
-        'label sub:\n    "Two."\n    return\n')})
+        '    call sub\n    "Four."\n    call count\n    call count\n'
+        '    return\n'
+        'label sub:\n    "Two."\n    return\n'
+        'label count:\n    $ n = 1\n    return\n')})
     result, _parses = walk(game)
-    assert texts(result) == ["One.", "Two.", "Three.", "Four."]
+    assert texts(result) == ["One.", "Two.", "Three.", "Two.", "Four."]
     assert result.walk["callsNotRepeated"] == [
-        {"source": "game/script.rpy:5", "statement": "call sub"}]
+        {"source": "game/script.rpy:8", "statement": "call count",
+         "reason": "the label shows nothing"}]
 
 
 def test_fall_through_between_labels(tmp_path: Path) -> None:

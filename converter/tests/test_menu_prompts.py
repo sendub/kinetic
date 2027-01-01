@@ -496,6 +496,7 @@ def test_a_linear_menu_with_a_caption_after_a_join_keeps_it(tmp_path: Path
     check(tmp_path, out, manifest)
 
 
+@pytest.mark.usefixtures("long_scenes")
 def test_a_linear_menu_that_shows_nothing_keeps_the_line(tmp_path: Path
                                                          ) -> None:
     """Guard: a linear menu whose choices go to content read elsewhere

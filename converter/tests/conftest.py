@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from kinetic_extract import called_again
 from kinetic_extract.media_cache import CACHE_ENV
 from kinetic_extract.media_tools import TEST_DIR_ENV, TOOL_NAMES
 
@@ -61,3 +62,13 @@ def media_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root = tmp_path / "media-cache"
     monkeypatch.setenv(CACHE_ENV, str(root))
     return root
+
+
+@pytest.fixture
+def long_scenes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every label counts as one too long to be read again at each call
+    (kinetic_extract.called_again; docs/plan.md Phase 69 item 9): a short
+    story for what such scenes still do, read at one call only."""
+    monkeypatch.setattr(called_again, "SHORT", 0)
+    monkeypatch.setattr(called_again, "GROWTH", 10 ** 9)
+    monkeypatch.setattr(called_again, "GROWTH_MIN", 0)

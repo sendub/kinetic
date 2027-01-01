@@ -57,6 +57,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -293,6 +294,40 @@ def game_strings(manifest: dict[str, Any]) -> list[GameString]:
     return out
 
 
+def repeated(folder: Path, manifest: dict[str, Any],
+             strings: list[GameString]) -> dict[str, str]:
+    """The strings a later call of a label shows again (docs/extracting.md,
+    "Labels called again"), context -> the first showing's, which has the
+    same text: one PO entry serves both. From the build ledger's `repeats`;
+    a decision's strings by what its routes start at."""
+    try:
+        ledger = json.loads((folder / "build-ledger.json").read_text("utf-8"))
+        items = ledger["items"]
+        of = {name: entry["repeats"]["of"] for name, entry in items.items()
+              if "repeats" in entry}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+    base = {s.context: s.base for s in strings}
+    out = {f"item:{name}": f"item:{first}" for name, first in of.items()}
+    routes = {b["id"]: b.get("routes") or [] for b in
+              manifest.get("branches") or []}
+    starting: dict[Any, str] = {}
+    for name, its in routes.items():
+        for route in its:
+            starting.setdefault(route.get("start"), name)
+    for name, its in routes.items():
+        first = next((starting[of[r["start"]]] for r in its
+                      if of.get(r.get("start")) in starting), None)
+        if first is None or first == name:
+            continue
+        out[f"prompt:{name}"] = f"prompt:{first}"
+        for route in its:
+            out[f"label:{name}/{route.get('id')}"] = \
+                f"label:{first}/{route.get('id')}"
+    return {name: first for name, first in out.items()
+            if name in base and base[name] == base.get(first)}
+
+
 # --- the folder --------------------------------------------------------------
 
 def read_manifest(folder: Path) -> tuple[str, dict[str, Any]]:
@@ -453,7 +488,21 @@ def export_catalog(folder: Path, manifest: dict[str, Any], tag: str,
             "Made by tools/translations.py export; bring it back with",
             "tools/translations.py import GAME_FOLDER THIS_FILE.",
         ])
+    again = repeated(folder, manifest, strings)
+    loc = {s.context: s.loc for s in strings}
+    # A string shown again has its first showing's entry, unless the language
+    # file translates it otherwise.
+    same = {name for name, first in again.items()
+            if _lookup(data, loc[name]) in (None, _lookup(data, loc[first]))}
+    times = Counter(again[name] for name in same)
     for s in strings:
+        if s.context in same:
+            continue
+        if s.context in times:
+            s.comments.append(
+                f"Shown again at {times[s.context]} other place"
+                f"{'s' if times[s.context] != 1 else ''}, with this "
+                "translation.")
         value = _lookup(data, s.loc)
         text = entry_text(value) or ""
         flags = []
@@ -804,6 +853,14 @@ def import_po(folder: Path, po_path: Path, force: bool) -> int:
     result = read_entries(catalog, strings, data, po_path.name)
     for warning in result.warnings:
         print(f"{PROG}: warning: {warning}", file=sys.stderr)
+    # What is shown again takes its first showing's entry, where the file has
+    # none of its own and the language file no other translation.
+    held = {entry.msgctxt for entry in catalog.entries if not entry.obsolete}
+    loc = {s.context: s.loc for s in strings}
+    for name, first in repeated(folder, manifest, strings).items():
+        if name not in held and first in result.picks and _lookup(
+                data, loc[name]) in (None, _lookup(data, loc[first])):
+            result.picks[name] = result.picks[first]
     if result.errors:
         for error in result.errors:
             print(f"{PROG}: error: {error}", file=sys.stderr)

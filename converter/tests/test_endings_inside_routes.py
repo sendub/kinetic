@@ -452,6 +452,7 @@ def test_a_menu_past_a_loop_goes_back_to_it(tmp_path: Path) -> None:
     assert lines(manifest)[("Board", "Sail")][-2:] == ["You sail.", "Dusk."]
 
 
+@pytest.mark.usefixtures("long_scenes")
 def test_a_loop_whose_way_on_comes_to_content_read_before_stays_a_choice(
         tmp_path: Path) -> None:
     """A near miss: what follows the deck falls into the porch, called

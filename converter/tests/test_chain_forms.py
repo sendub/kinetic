@@ -815,6 +815,7 @@ def test_a_copy_of_a_story_variable_is_read(tmp_path: Path) -> None:
     check_folder(tmp_path, out, manifest)
 
 
+@pytest.mark.usefixtures("long_scenes")
 def test_a_decision_in_a_linear_chain_whose_join_shows_nothing_reads_on(
         tmp_path: Path) -> None:
     """A menu in a scene one arm of a chain jumps to, the arm calling a
@@ -954,6 +955,7 @@ def test_a_chain_held_by_a_following_linear_chain_stays_a_decision(
     check_folder(tmp_path, out, manifest)
 
 
+@pytest.mark.usefixtures("long_scenes")
 def test_a_chain_nested_in_a_linear_menus_route_stays_a_decision(
         tmp_path: Path) -> None:
     """A chain in a route of a menu kept linear (a choice rejoins content
@@ -1056,6 +1058,7 @@ def test_a_chain_held_by_a_quiet_chain_goes_back_with_its_route(
     check_folder(tmp_path, out, manifest)
 
 
+@pytest.mark.usefixtures("long_scenes")
 def test_a_chain_holding_a_decision_whose_join_shows_nothing_goes_on(
         tmp_path: Path) -> None:
     """The nested shape above, with a menu inside the chain's first arm

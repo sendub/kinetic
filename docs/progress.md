@@ -15677,7 +15677,44 @@ truthful: an unchecked box means nothing was accepted.
       start without the flag made one; `branches` on Chrome 104 of 104, 6
       and 6; npm test 3,428; check clean. Clones that appeared during a
       first run were not traced; none of six watched starts made one.
-- [ ] Called scenes at each call (item 9).
+- [x] Called scenes at each call (item 9). Before the walk,
+      `called_again.py` writes a copy of a label for each later call, so
+      its lines, menus, tests, picture and music are those of that call.
+      A long scene that several routes call on their way to one place is
+      one scene they share; one that never returns is read as a jump; one
+      that calls itself is read once at each call from outside. The first
+      reading keeps its ids, later ones have ids made from the call, one
+      PO entry serves all, and the build ledger lists each call not
+      repeated with its reason.
+      Decisions taken: at most 20 items is short and always repeated;
+      longer scenes are repeated, the shortest first, up to a tenth of
+      the story or 400 items; a label's length is its items or a quarter
+      of its statements, and one that is mostly code and says nothing is
+      not copied, as copying those made one game's conversion three times
+      as slow; the plan's limit of a tenth holds for long scenes only, as
+      short ones are what Ren'Py shows (one game grows by 32%); the cost
+      limit is twice a game's old processor time and 1.3 times in all.
+      Tests: `test_calls_at_each_place.py` and changed readings in two
+      older files; 37 fail on the old source. 27 older tests relied on a
+      scene called before counting as read and now run with repeating
+      limited, as for long scenes. Subagents (the first two were stopped):
+      67 games, items 1,116,201 to 1,159,670, decisions 38,161 to 46,177,
+      questions 24,251 to 31,663, in a row 20,735 to 20,196; of 990,427
+      places that said a line none lost its words; 59 decisions are no
+      more, 26 of them looked at; cost by instructions 1.30 times over
+      the 22 games measured, one 1.87, the others at most 1.17. Random
+      stories, 200 a setting: 0 misread in 12 settings, 2, 2 and 62 in
+      three with jumps out and ways back (item 17), before 152 to 194; 44
+      walked in the player. Browser-marked tests 1,514 passed and 30
+      failed, the changed older ones, which then passed; the rest 4,261
+      passed, and a timing test passed alone. The full sets were not run
+      again after the last changes, to ledger notes only.
+      Orchestrator: the change read; 438 tests; an invented story
+      converted, walked and read as Ren'Py plays it; diff scanned. Leads:
+      items 9b and 17. Known limits: a long scene the story also comes to
+      by itself is not repeated; a label whose end is shared with an
+      earlier scene can be misread with no ledger entry; endless loops of
+      jumps.
 - [ ] Values around calls (item 9b).
 - [ ] Challenges and their outcomes (item 10).
 - [ ] The fight and the room of activities (item 10b).

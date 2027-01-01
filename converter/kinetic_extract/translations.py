@@ -1104,9 +1104,13 @@ def read_project(game_dir: Path, records: list[Any],
     # its place among the record's parts (an `extend` line is a part of
     # the item before it).
     parts_at: dict[str, tuple[Any, int]] = {}
+    # The same line read again, by a later call of its label (docs/plan.md
+    # Phase 69 item 9): its first reading's place -> each other's.
+    again: list[tuple[tuple[Any, int], tuple[Any, int]]] = []
     for r in records:
         for k, (source, _text) in enumerate(getattr(r, "text_parts", [])):
-            parts_at.setdefault(source, (r, k))
+            if parts_at.setdefault(source, (r, k)) != (r, k):
+                again.append((parts_at[source], (r, k)))
     # A say menuitem's source -> the menu record whose prompt it is.
     prompt_at = {say_key(m.caption_source): m for m in menus
                  if not m.prompt_defaulted and not m.caption_strings
@@ -1178,9 +1182,18 @@ def read_project(game_dir: Path, records: list[Any],
             if _take(block, group, old_english, parts_at, found, stats, tag,
                      prompt_at):
                 stats.kept_stale += 1
+        for (first, k), (r, at) in again:
+            part = found.get(id(first), {}).get(k)
+            if part is not None:
+                found.setdefault(id(r), {}).setdefault(at, part)
         project.strings_used[tag] = _take_strings(records, lang.strings,
                                                   found)
         _assemble(tag, records, found, stats)
+    for m in menus:
+        if m.caption_source and say_key(m.caption_source) in prompt_at:
+            for tag, one in prompt_at[say_key(
+                    m.caption_source)].prompt_translations.items():
+                m.prompt_translations.setdefault(tag, one)
     return project
 
 

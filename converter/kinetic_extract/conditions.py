@@ -2792,6 +2792,10 @@ def _why_left_over(cond: ChainCondition, sets: list[Assignment]) -> str:
 # leaves over that no value takes (docs/plan.md Phase 69 item 5c). Its
 # source is the chain's first line, which is an arm of its own.
 NO_LEFTOVER = "if chain's missing else never taken"
+# How the reports of the arms no value takes start.
+NEVER_TAKEN = ("if arm never taken", NO_LEFTOVER)
+# Why a menu or a chain inside such an arm is no decision.
+DEAD_ARM = "inside an if arm never taken"
 
 
 def never_taken(cond: ChainCondition, places: int, k: int) -> str:
@@ -3060,7 +3064,7 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
                     cond.sources[k], cond.heads[k],
                     "if arm never taken: " + never_taken(cond, places, k)
                     + "; its lines left out"))
-            _dead_records(bodies[k], parsed, "inside an if arm never taken")
+            _dead_records(bodies[k], parsed, DEAD_ARM)
             for column in (bodies, record.choices, record.choice_sources,
                            cond.tests, cond.heads, cond.sources,
                            cond.phrases, cond.drop_when_following):

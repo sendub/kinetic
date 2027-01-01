@@ -120,6 +120,11 @@ Per entry, by `msgctxt`:
   does the same, with a warning;
 - a speaker's msgstr becomes the speaker's entry in `speakers` (a name
   translated to itself is fine);
+- a string a called scene shows again at a later call
+  (docs/extracting.md, "Labels called again"; the build ledger names them)
+  has no entry of its own: the entry of its first showing, whose comment
+  says at how many other places it is shown, translates it at each. One the
+  language file translates otherwise there keeps an entry of its own;
 - an unknown `msgctxt`, an entry with none, and a plural entry are
   skipped with a warning; obsolete entries are ignored;
 - a `msgctxt` given twice, a question of 200 characters or more, a route

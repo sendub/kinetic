@@ -137,7 +137,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import __version__, adapters, assets, chance, conditions
+from . import __version__, adapters, assets, called_again, chance
+from . import conditions
 from . import hook_engine, statement_reading, text_dictionary
 from .interpolation import percent_join
 from . import hints as hints_mod
@@ -476,7 +477,7 @@ def link_questions(result: TimelineResult, hints: hints_mod.Hints,
     # A menu, or an `if` chain the walk made a decision of (by its `if`
     # line; docs/plan.md Phase 68 item 13).
     by_source = {cand["record"].source: cand
-                 for cand in result.branch_candidates
+                 for cand in reversed(result.branch_candidates)
                  if cand.get("record") is not None
                  and (cand["record"].condition is None
                       or cand.get("arms") is not None)}
@@ -2238,6 +2239,10 @@ def build_ledger(result: TimelineResult, reports: list[Report],
         # ignore it.
         entry.update(record.asset_meta)
         items[record.item["id"]] = entry
+        if record.item["id"] in result.repeats:
+            # Read again by a later call of its label: the item it repeats
+            # and the call (docs/plan.md Phase 69 item 9).
+            entry["repeats"] = dict(result.repeats[record.item["id"]])
     ledger: dict[str, Any] = {
         "generatedBy": f"kinetic-extract {__version__}"}
     if projects:
@@ -3057,7 +3062,9 @@ def main(argv: list[str] | None = None) -> int:
             [r.item["id"] for r in result.items if r.skipped],
             args.previous.retired,
             {r.item["id"]: r.text_unformatted for r in result.items
-             if r.text_unformatted is not None and not r.skipped})
+             if r.text_unformatted is not None and not r.skipped},
+            (previous_ids.repeats_in(args.previous.ledger),
+             previous_ids.repeats_in(ledger)))
         ids.apply_manifest(manifest)
         ids.apply_ledger(ledger)
         lang_files = [ids.apply_language(d) for d in lang_files]
@@ -3381,6 +3388,9 @@ def _walk_project(one: _Parsed, args: argparse.Namespace) -> _Episode:
              characters: Any, world: Any) -> tuple[Any, Any, Any, Any]:
         hints_mod.mark_dropped(world, parses)
         hints_mod.mark_versions(hints, parses)
+        # Labels called again, copied for each call (docs/plan.md Phase 69
+        # item 9), before their menus and chains are worded.
+        called_again.expand(parses, args.label, args.also_label)
         # The if chains' kinds and words, before the walk lays them out.
         conditions.prepare(parses, args.base_language,
                            args.condition_names, args.label)
@@ -3504,6 +3514,10 @@ def _mark_episode(n: int, episode: _Episode) -> None:
             track.source,
             source_ref={**track.source.source_ref, "project": n}))
         for old, track in tracks.items()}
+    episode.result.repeats = {
+        prefix_id(f"{tag}-", name): {
+            **one, "of": prefix_id(f"{tag}-", one["of"])}
+        for name, one in episode.result.repeats.items()}
     for record in episode.result.items:
         record.item["id"] = prefix_id(f"{tag}-", record.item["id"])
         if record.audio:
@@ -3579,6 +3593,7 @@ def _join_results(results: list[TimelineResult]) -> TimelineResult:
         joined.source_images += result.source_images
         joined.decoded_sizes += result.decoded_sizes
         joined.audio_tracks |= result.audio_tracks
+        joined.repeats |= result.repeats
         joined.audio_log += result.audio_log
         joined.transitions.add(result.transitions)
         joined.sprites_placed += result.sprites_placed

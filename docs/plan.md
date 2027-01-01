@@ -8939,13 +8939,14 @@ The orchestrator's choices, told to the user or within those decisions:
    value every call of a label gives misread one (a lead of item 5e).
    Tests: extract tests of each and of a recursive call; the corpus count of `calls not
    repeated` and of items added, which may not grow a game by more than a
-   tenth without a note.
+   tenth without a note (short scenes are always repeated and may).
 9b. Values around calls. A call of a label the readable scripts do not hold may set anything, so
    no value is taken as known after it; and a value set from a call asks
    only at tests the story comes to after that line (leads of item 7). An
    early `return` in a label called by a computed name out of a loop is
    looked into, where 22 forks of one game lost their decisions (a lead of
-   item 8b). Tests: extract tests of each.
+   item 8b). A value set inside a label's call of itself, which is passed
+   over, is not lost (a lead of item 9). Tests: extract tests of each.
 10. Challenges and their outcomes. A `call screen` or minigame label
    whose result the caller tests is one decision per call, its routes the
    caller's outcomes, worded from the call's own success and failure
@@ -9039,8 +9040,11 @@ The orchestrator's choices, told to the user or within those decisions:
    misread on invented stories: an empty choice looping to its own menu
    beside one that goes on, hubs in a hub whose choices all go back to
    different menus, and a chance's arm that goes back to a menu or only
-   changes the music (leads of item 8c). What is still
-   wrong becomes an item.
+   changes the music (leads of item 8c). So are a choice that shows nothing
+   and leaves while the others go back, pictures after a way back, and a
+   choice going back to a free-roam menu another route reaches first; and
+   a call whose label shares its end with an earlier scene (leads of item
+   9). What is still wrong becomes an item.
 18. The demo and the guide. `fixtures/showcase-demo` gains a story of two
    overlapping choices with later tests, a pairing and a shared scene, to
    try the routes and the map on. CREATE.md tells an author and a

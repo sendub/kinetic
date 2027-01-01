@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -103,10 +104,13 @@ class AutoVoice:
     say statements, its audio files and the lines asked about."""
 
     def __init__(self, pattern: str, setting_: AutoVoiceSetting,
-                 groups: list[Group], files: AudioFiles) -> None:
+                 groups: list[Group], files: AudioFiles,
+                 written: Callable[[str], str] = str) -> None:
         self.pattern = pattern
         self.setting = setting_
         self.files = files
+        # A line's place as the script has it (kinetic_extract.called_again).
+        self.written = written
         self._groups: dict[str, Group] = {}
         for group in groups:
             # Each say statement of a group of the game's own say
@@ -132,7 +136,7 @@ class AutoVoice:
             # The converter's own line, or one made of a menu's choice or
             # caption text: no say statement's.
             return None
-        group = self._groups.get(source)
+        group = self._groups.get(self.written(source))
         if group is None:
             self.candidates[id(record)] = Candidate(record, [],
                                                     "no identifier")
@@ -196,8 +200,9 @@ def auto_voice_for(parses: list[tuple[str, FileParse]], game_dir: Path,
         return None, found, (parsed, Report(
             found.source, found.statement, NOT_FILLED.format(error=exc)))
     return AutoVoice(found.value, found,
-                     project_groups(game_dir, files_glob), files), found, \
-        None
+                     project_groups(game_dir, files_glob), files,
+                     parses[0][1].again.written if parses[0][1].again
+                     else str), found, None
 
 
 # --------------------------------------------------------------------------

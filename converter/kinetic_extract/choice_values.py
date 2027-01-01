@@ -55,8 +55,8 @@ from typing import Any
 
 from . import conditions
 from .conditions import NEVER, UNKNOWN, Assignment, ChoiceTree
-from .flow import (_post_dominators, _program, called_after, handed_starts,
-                   other_starts)
+from .flow import (COPIES, _post_dominators, _program, called_after,
+                   handed_starts, other_starts)
 from .parser import FileParse
 
 # How many steps all the tests' ways may take together before the rest
@@ -208,6 +208,7 @@ class Ties:
         self._parses = parses
         self._name_sets = name_sets or conditions.NameSets()
         self._places: Any = None
+        self._alone: bytearray | None = None
         self._left = STEPS_MAX
         self._sliced = start_label is not None
         self._ops = ops
@@ -486,6 +487,27 @@ class Ties:
                     can[m] = 1
                     todo.append(m)
         return can
+
+    def copied(self, node: int) -> bool:
+        """Whether a node is in a copy of a label called again
+        (kinetic_extract.called_again)."""
+        return node < len(self._ops) and self._parses[
+            self._ops[node].file][1].relname.endswith(COPIES)
+
+    def by_itself(self) -> bytearray:
+        """The nodes the story comes to in no call; not worked out (all 0)
+        where no label is copied, as only what a copy leads to is asked."""
+        if self._alone is None:
+            self._alone = bytearray(len(self._succ))
+            todo = list(self._starts) if any(
+                parsed.relname.endswith(COPIES)
+                for _rel, parsed in self._parses) else []
+            while todo:
+                n = todo.pop()
+                if not self._alone[n]:
+                    self._alone[n] = 1
+                    todo += self._succ[n]
+        return self._alone
 
     def _straight(self) -> list[int]:
         """Each node's first node on from it (itself included) that a way

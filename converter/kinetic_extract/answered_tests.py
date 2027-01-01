@@ -44,7 +44,7 @@ _HOLDS = {"==": "=", "!=": "<>", "<": "<", "<=": "<=", ">": ">", ">=": ">="}
 _WORD_RE = re.compile(r"[A-Za-z_]\w*")
 _Terms = frozenset[tuple[str, str]]       # each a term and one of its uses
 _Key = tuple[frozenset[int], frozenset[int]]
-_STORY, _JUMPED, _CALLED = -1, -2, -3
+_STORY, _JUMPED, _CALLED, _LEFT = -1, -2, -3, -4
 
 
 class _Unweighed(Exception):
@@ -508,16 +508,20 @@ class Answers:
         node makes them ``before(node, marks)``, going on past it
         ``past(node, marks)`` of those. Read as Ties._arrive reads ways,
         each called label once, for the marks it is called with as what it
-        makes of none and of all of them."""
+        makes of none and of all of them. What the story comes to by itself
+        and copies of a label (kinetic_extract.called_again) jump out to is
+        read once for all of them, not for each."""
         t = self._t
         skip, succ, callees = t._skip, t._succ, t._callees
         all_ = (1 << max(bits, 1)) - 1
         # context -> node -> what comes there: (of none, of all).
         # The story is in the context _STORY, the scenes a screen may jump to
         # from anywhere in _JUMPED (their `return` ends any call), those
-        # called from anywhere in _CALLED.
+        # called from anywhere in _CALLED, what copies jump out to in _LEFT.
         there: dict[int, dict[int, tuple[int, int]]] = {
-            _STORY: {}, _JUMPED: {}, _CALLED: {}}
+            _STORY: {}, _JUMPED: {}, _CALLED: {}, _LEFT: {}}
+        alone = t.by_itself()
+        leaving: set[int] = set()
         ends_any = False
         gives: dict[int, tuple[int, int]] = {}
         users: dict[int, set[tuple[int, int]]] = {}
@@ -552,6 +556,13 @@ class Answers:
                     ) -> tuple[int, int]:
             return entry[0] | got[0] & entry[1], entry[0] | got[1] & entry[1]
 
+        def give(ctx: int, more: tuple[int, int]) -> None:
+            got = meet(gives.get(ctx), more)
+            if got != gives.get(ctx):
+                gives[ctx] = got
+                for user in users.get(ctx, ()):
+                    add(user)
+
         for ctx, roots in ((_STORY, t._starts), (_JUMPED, t.places().jumped),
                            (_CALLED, t.places().called)):
             for n in roots:
@@ -563,19 +574,24 @@ class Answers:
             if self._left < 0:
                 raise _TooFar
             lo, hi = there[ctx][n]
+            if ctx >= 0 and alone[n] and t.copied(ctx):
+                leaving.add(ctx)
+                put(_LEFT, n, (lo, hi))
+                if _LEFT in gives:
+                    give(ctx, gives[_LEFT])
+                continue
             lo, hi = before(n, lo), before(n, hi)
             if t._is_return[n]:
                 if ctx != _STORY:
-                    got = meet(gives.get(ctx), (lo, hi))
-                    if got != gives.get(ctx):
-                        gives[ctx] = got
-                        for user in users.get(ctx, ()):
-                            add(user)
-                        if ctx == _JUMPED and not ends_any:
-                            ends_any = True
-                            for of, at in list(there.items()):
-                                for call in callees.keys() & at.keys():
-                                    add((of, call))
+                    give(ctx, (lo, hi))
+                    if ctx == _LEFT:
+                        for of in leaving:
+                            give(of, gives[_LEFT])
+                    if ctx == _JUMPED and not ends_any:
+                        ends_any = True
+                        for of, at in list(there.items()):
+                            for call in callees.keys() & at.keys():
+                                add((of, call))
                 continue
             if n in callees:
                 if ends_any:
@@ -600,6 +616,10 @@ class Answers:
         changed = True
         while changed:
             changed = False
+            for ctx in leaving & brought.keys():
+                got = meet(brought.get(_LEFT), brought[ctx])
+                if got != brought.get(_LEFT):
+                    brought[_LEFT], changed = got, True
             for entry, sites in users.items():
                 for ctx, n in sites:
                     if ctx not in brought:

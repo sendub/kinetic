@@ -169,7 +169,8 @@ WalkLines, the coverage report's facts (kinetic_extract.coverage).
 
 from __future__ import annotations
 
-from collections import deque
+from bisect import bisect_right
+from collections import Counter, deque
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -195,6 +196,11 @@ _STORY_KINDS = frozenset({"dialogue", "visual", "video", "pause"})
 # Events that show no item but leave another picture or sound behind.
 _CHANGES = frozenset({"hide", "stop-movie", "audio"})
 NOT_REACHED = "not reached from label {start}"
+# Why a call is not read again where kinetic_extract.called_again says no more.
+READ_ALREADY = "the label is read already"
+# What a file of labels called again has after its script's name, and a label
+# in one after its own (kinetic_extract.called_again).
+COPIES = "~"
 NOT_WALKED = ("not reached: no path of the walk reaches it (what comes "
               "before it in its label jumps, calls or returns elsewhere)")
 NOT_LAID_OUT = ("inside a block the walk does not read (an if chain not "
@@ -272,6 +278,8 @@ class _Op:
     # as its own: the arm of a chain straight after the menu that it takes
     # (docs/plan.md Phase 69 item 6; kinetic_extract.straight_after).
     own: dict[int, list[tuple[int, int]]] = field(default_factory=dict)
+    # The statement a `call` op was made of (kinetic_extract.called_again).
+    step: Any = None
 
 
 class _Cont:
@@ -414,6 +422,8 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
             blocks.setdefault(name, (head, block, rel))
     bound: dict[tuple[str, str], list[FlowStep]] = {}
     screen_forks: set[int] = set()
+    # Each list of a shown screen's jumps -> the label it is written at.
+    buttons: dict[tuple[int, ...], str] = {}
     pending: list[tuple[int, list[list[FlowStep]] | list[list[Event]]]] = []
 
     def add(step: FlowStep, f: int, event: Event | None = None) -> None:
@@ -444,8 +454,27 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
                 # A timer whose time-out is a menu's route (add_timeouts).
                 actions = [a for a in actions if a.source != taken]
             alternatives = [[a] for a in actions] + [[]]
+            if parses[f][1].relname.endswith(COPIES):
+                # A map shown in a label called again: its buttons' jumps are
+                # written once for all the copies.
+                jumps = [[a] for a in actions if a.kind == "jump"]
+                if len(jumps) > 1:
+                    alternatives = [[a] for a in actions
+                                    if a.kind != "jump"] + [[FlowStep(
+                                        "buttons", step.source,
+                                        step.statement, step.target,
+                                        alternatives=jumps)], []]
             kind = "fork" if actions else "goto"
             if actions:
+                screen_forks.add(len(ops))
+        if kind == "buttons":
+            jumps_to = tuple(id(jump) for jump, in alternatives)
+            kind, target = "jump", buttons.get(jumps_to)
+            if target is None:
+                kind = "fork"
+                name = f"{step.target}{COPIES}buttons{len(buttons)}"
+                buttons[jumps_to] = name
+                labels[name] = len(ops)
                 screen_forks.add(len(ops))
         if kind == "fork" and (step.menu is not None
                                or step.pick is not None):
@@ -458,8 +487,9 @@ def _program(parses: list[tuple[str, FileParse]], sets: bool = False,
                        menu=step.menu if kind == "fork" else None,
                        pick=step.pick if kind == "fork" else None,
                        heads=list(step.heads) if kind == "fork" else [],
-                       bare=step.bare, screen=len(ops) in screen_forks,
-                       calls=calls))
+                       bare=step.bare, screen=len(ops) in screen_forks
+                       and step.kind != "buttons",
+                       calls=calls, step=step))
 
     def add_event(event: Event, f: int) -> None:
         if event.kind == "set" or event.kind == "assign":
@@ -2672,10 +2702,38 @@ def computed_pattern(statement: str) -> re.Pattern[str] | None:
     return re.compile(head + ".*".join(parts) + tail)
 
 
+def _taken_arms(ops: list[_Op], visited: bytearray,
+                parsed_of: list[FileParse],
+                copies: Any) -> set[tuple[str, bool]]:
+    """The arms of the `if` chains some reading of their label takes, where
+    labels are read at each call (kinetic_extract.called_again): each arm's
+    place in the script, and whether it is the case no arm tests. An arm one
+    call's value leaves out may be another's."""
+    labels: dict[int, tuple[list[int], list[bool]]] = {}
+    for n, op in enumerate(ops):
+        if op.kind == "label":
+            lines, read = labels.setdefault(op.file, ([], []))
+            lines.append(_line(op.source)[1])
+            read.append(bool(visited[n]))
+    taken: set[tuple[str, bool]] = set()
+    for file, (lines, read) in labels.items():
+        for record in parsed_of[file].menus:
+            cond = record.condition
+            at = bisect_right(lines, _line(record.source)[1]) - 1
+            if cond is None or at < 0 or not read[at] \
+                    or record.skip_reason == conditions.DEAD_ARM:
+                continue
+            over = cond.leftover()
+            taken.update((copies.written(source), k == over)
+                         for k, source in enumerate(cond.sources))
+    return taken
+
+
 def _walk_lines(ops: list[_Op], labels: dict[str, int],
                 visited: bytearray, cands: dict[int, list[int]],
                 parsed_of: list[FileParse], literals: set[str],
-                computed: list[str], tied: set[str]) -> WalkLines:
+                computed: list[str], tied: set[str],
+                dropped: set[int]) -> WalkLines:
     """WalkLines from the walk's program (docs/plan.md Phase 68 item 5).
     A label leads to a line when the program's flow goes there from it
     (a jump, a computed jump to a candidate, a call's return, a menu's
@@ -2691,7 +2749,7 @@ def _walk_lines(ops: list[_Op], labels: dict[str, int],
     (``nothing jumps to it``), or only itself (``loop with no literal
     entry``); else as a label leading to it, named as its entry; else
     it is in a loop no label outside leads into (``loop with no literal
-    entry``)."""
+    entry``). The ops ``dropped`` are left out of it all."""
     from .coverage import (COMPUTED_NAME, ENTRY, LOOP, NOT_WALKED_LABEL,
                            NO_JUMP, OBJECT, SCREEN_ACTION)
     exit_ = len(ops)
@@ -2731,6 +2789,8 @@ def _walk_lines(ops: list[_Op], labels: dict[str, int],
     says: dict[str, tuple[bool, bool, str | None]] = {}
     steps: dict[str, tuple[bool, bool, str | None]] = {}
     for n, op in enumerate(ops):
+        if n in dropped:
+            continue
         if op.kind == "emit" and op.event is not None \
                 and op.event.kind == "dialogue":
             key, table = say_key(op.source, op.event.paragraph), says
@@ -3005,6 +3065,8 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             back_at[name] = len(ops)
             ops.append(_Op("back", ops[labels[name]].file, target=name))
     parsed_of = [parsed for _rel, parsed in parses]
+    # The labels called again (kinetic_extract.called_again).
+    copies = parsed_of[0].again if parsed_of else None
     in_order = sorted(labels.items(), key=lambda kv: kv[1])
     literals: set[str] = set().union(*(p.literals for p in parsed_of))
     # The chains read in the menus straight before them, and the program
@@ -3288,6 +3350,12 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 out["unfollowed"].append({
                     "source": op.source, "statement": op.statement,
                     "reason": reason})
+
+        def left_out(op: _Op) -> bool:
+            """Whether this call is not read again for its label's length
+            (kinetic_extract.called_again)."""
+            return copies is not None and copies.why(
+                copies.written(op.source), op.target or "")[1] is not None
 
         def unread_arms(label: str, callee: Bind) -> list[int]:
             """At a call of ``label`` already walked: the first op of each
@@ -4288,17 +4356,18 @@ def follow_labels(parses: list[tuple[str, FileParse]],
         def effective_endings(fork: int, plans: dict[int, dict[str, Any]],
                               classes: dict[tuple[int, int], str],
                               reached: list[set[int]],
+                              returning: list[tuple[list[int], list[int]]],
                               failed: set[int]) -> list[set[str]]:
             """Each choice's endings with its rejoins into planned shared
             tails taken out (``reached``: the ops each choice's rejoins
             reach) and, for a route reaching one, how that tail ends for
             it. A way back to this menu that a choice of a menu nested in
             it goes back by (going_back; docs/plan.md Phase 63 item 9) is
-            taken out too, unless that choice's claim ``failed`` (the
-            path ends' indexes): the nested route goes back, and this
-            route ends as its other paths do."""
+            taken out too (``returning``: each choice's going_ways), unless
+            that choice's claim ``failed`` (the path ends' indexes): the
+            nested route goes back, and this route ends as its other paths
+            do."""
             out = []
-            depth = menus[fork]["depth"]
             for k, endings in enumerate(menus[fork]["endings"]):
                 got = set(endings)
                 if reached[k] and all(x in plans for x in reached[k]):
@@ -4308,18 +4377,10 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                     got |= {classify(*plans[x]["end"], fork)
                             for x in reached[k]
                             if not plans[x]["story"]} - {"other"}
-                backs = [r for r in menus[fork]["ends"][k]
-                         if ends_log[r]["got"].get(depth) == "menu"]
-                claims = [r for r in backs if claims_back(r)]
-                if claims and all(
-                        ends_log[r].get("back") == depth and r not in failed
-                        and (claims_back(r) or from_join(r))
-                        for r in backs):
+                backs, met = returning[k]
+                if backs and failed.isdisjoint(backs):
                     got.discard("menu")
-                met = [r for r in menus[fork]["ends"][k]
-                       if ends_log[r]["got"].get(depth) == "join"]
-                if met and "exit" in got and all(
-                        claims_back(r) and r not in failed for r in met):
+                if met and "exit" in got and failed.isdisjoint(met):
                     # So is one to where this menu's choices meet, when
                     # that is the way back a choice around it takes (docs/
                     # plan.md Phase 69 item 8c).
@@ -4328,6 +4389,17 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                     got.add(classes[(fork, k)])
                 out.append(got)
             return out
+
+        def going_ways(depth: int, backs: list[int], met: list[int]
+                       ) -> tuple[list[int], list[int]]:
+            """Of a choice at ``depth``: its path ends that come back to its
+            menu (``backs``), and those that come to its join (``met``),
+            each none unless a nested menu's choice goes back by them all."""
+            if not (any(map(claims_back, backs)) and all(
+                    ends_log[r].get("back") == depth
+                    and (claims_back(r) or from_join(r)) for r in backs)):
+                backs = []
+            return backs, met if all(map(claims_back, met)) else []
 
         def claims_back(r: int) -> bool:
             """Whether path end ``r`` goes back to an enclosing decision
@@ -4439,20 +4511,29 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             # (effective_endings): no path end changes while the region
             # is resolved.
             reached: dict[int, list[set[int]]] = {}
+            returning: dict[int, list[tuple[list[int], list[int]]]] = {}
             for f in menus_in:
                 d = menus[f]["depth"]
-                reached[f] = []
+                reached[f], returning[f] = [], []
                 for ends in menus[f]["ends"]:
                     xs: set[int] = set()
+                    to_menu: list[int] = []
+                    to_join: list[int] = []
                     for r in ends:
                         rec = ends_log[r]
                         got = rec["got"]
-                        if got.get(d) == "rejoin":
+                        how = got.get(d)
+                        if how == "rejoin":
                             xs.add(rec["n"])
                             if r not in deepest:
                                 deepest[r] = max(dd for dd, g in got.items()
                                                  if g == "rejoin")
+                        elif how == "menu":
+                            to_menu.append(r)
+                        elif how == "join":
+                            to_join.append(r)
                     reached[f].append(xs)
+                    returning[f].append(going_ways(d, to_menu, to_join))
             groups: dict[int, list[int]] = {}
             for r in sorted(deepest):
                 groups.setdefault(ends_log[r]["n"], []).append(r)
@@ -4507,7 +4588,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 classes = {fk: cls for plan in plans.values()
                            for fk, cls in plan["routes"].items()}
                 eff = {f: effective_endings(f, plans, classes, reached[f],
-                                            failed)
+                                            returning[f], failed)
                        for f in menus_in}
                 reasons = judge_region(menus_in, bad, eff)
                 linear = {f for f in menus_in if reasons[f]}
@@ -5415,13 +5496,14 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                         to = target_of(op)
                         callee = call_bind(op)
                         if to is not None and visited[to]:
-                            if final:
-                                out["not_repeated"].append({
-                                    "source": op.source,
-                                    "statement": op.statement})
                             # Item 9k: the arms this call's arguments pick
                             # that no earlier call read.
                             arms = unread_arms(op.target or "", callee)
+                            if final and (not arms or left_out(op)):
+                                out["not_repeated"].append({
+                                    "source": op.source,
+                                    "statement": op.statement,
+                                    "label": op.target})
                             if arms:
                                 push_calls(
                                     (n + 1, stops, -1, ctx, floor, None,
@@ -5717,6 +5799,22 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             lay_out_spans(events, moves)
         return out
 
+    def meets(goes_to: list[list[int]]) -> list[int]:
+        """_post_dominators of ``goes_to``. A call read as a jump
+        (kinetic_extract.called_again) that never gets to the story's end, as
+        where the player roams for good, counts as an end of it: else no choice
+        on such a way would have a place where it meets the others."""
+        ipdom = _post_dominators(goes_to)
+        lost = [] if copies is None or not copies.gone else [
+            n for n, op in enumerate(ops) if op.kind == "jump"
+            and ipdom[n] == -1 and copies.written(op.source) in copies.gone]
+        if not lost:
+            return ipdom
+        goes_to = list(goes_to)
+        for n in lost:
+            goes_to[n] = goes_to[n] + [exit_]
+        return _post_dominators(goes_to)
+
     owner = _owners(ops, straight.held_by)
     back_jumps = _back_jumps(ops, labels, parsed_of, way_end, way_to_menu,
                              owner)
@@ -5733,7 +5831,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
     first = bytearray(exit_)
     # Each op's next ops, as ``ipdom`` is made from (run's gets_to).
     goes_to = _successors(ops, labels, {}, back_jumps)
-    run([(labels[start], frozenset(), -1)], {}, _post_dominators(goes_to),
+    run([(labels[start], frozenset(), -1)], {}, meets(goes_to),
         first, False)
     # 2. Each computed jump or call's candidates. The labels named by a
     # string literal anywhere in the game's code that literal flow does
@@ -5861,7 +5959,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
     for _round in range(len(dynamic_ops) + 1):
         cands, share = candidates()
         goes_to = _successors(ops, labels, cands, back_jumps)
-        ipdom = _post_dominators(goes_to)
+        ipdom = meets(goes_to)
         trial = bytearray(exit_)
         reached = set(run(entries, cands, ipdom, trial, False)["sites"])
         # A label a computed jump of label flow may make is that jump's
@@ -5948,6 +6046,43 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                             "candidates": len(cands.get(site, [])),
                             "own": share.get(site, 0), "walked": got})
 
+    # A line, a menu or a test only a call's own reading of its label comes to
+    # (kinetic_extract.called_again) is read. What no copy of its label holds,
+    # an arm no call's value takes, is no part of the program (``dropped``).
+    dropped: set[int] = set()
+    # Each `if` chain's arms some reading takes: (the arm's place, whether it
+    # is the case no arm tests).
+    taken: set[tuple[str, bool]] = set()
+    if copies is not None and copies.files:
+        ours = {n for n, op in enumerate(written)
+                if parsed_of[op.file].relname in copies.files}
+        told = {(op.kind, copies.written(op.source)) for n in ours
+                if visited[n] for op in (written[n],)}
+        read = bytearray(bool(visited[n]) or (op.kind, op.source) in told
+                         for n, op in enumerate(written)) \
+            + visited[len(written):]
+        held = {copies.written(written[n].source) for n in ours}
+        copied = {f"{rel}:{line}" for lines in copies.places.values()
+                  for rel, line, _key in lines} - held
+        dropped = {n for n, op in enumerate(written)
+                   if not read[n] and op.source in copied}
+        taken = _taken_arms(written, visited, parsed_of, copies)
+        once: dict[tuple[str, str], dict[str, Any]] = {}
+        for entry in not_repeated:
+            source = copies.written(entry["source"])
+            once.setdefault((source, entry["statement"]),
+                            {**entry, "source": source})
+        not_repeated = list(once.values())
+    else:
+        ours, read = set(), visited
+    for entry in not_repeated:
+        label = entry.pop("label")
+        why, items = (READ_ALREADY, None) if copies is None \
+            else copies.why(entry["source"], label)
+        entry["reason"] = why
+        if items is not None:
+            entry["items"] = items
+
     start_desc = f"label {start}" if start_label is None \
         else f"--label {start}"
     reached: list[str] = []
@@ -5964,13 +6099,17 @@ def follow_labels(parses: list[tuple[str, FileParse]],
     hub_spans: dict[int, list[tuple[int, bool]]] = {}
     unread: list[tuple[int, int]] = []
     for n, op in enumerate(written):
+        if n in ours or n in dropped:
+            continue
         if op.kind == "end":
             current = None
             continue
-        if visited[n]:
+        if read[n]:
             file_reached[op.file] = True
         if op.kind == "label" and op.event is not None:
             name = op.event.name or ""
+            if copies is not None and name in copies.names:
+                continue
             rel, line = _line(op.source)
             # A screen hub's labels (kinetic_extract.hubs): its own copies
             # sit at the file's end, and the labels it read into them
@@ -5978,14 +6117,14 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             hub_read = name in parsed_of[op.file].hub_labels
             if "~" not in name:
                 spans.setdefault(parses[op.file][0], []).append(
-                    (line, bool(visited[n]) or hub_read))
+                    (line, bool(read[n]) or hub_read))
                 hub_spans.setdefault(op.file, []).append(
-                    (line, hub_read and not visited[n]))
+                    (line, hub_read and not read[n]))
             file_story[op.file] = True
-            if labels.get(name) != n or hub_read and not visited[n]:
+            if labels.get(name) != n or hub_read and not read[n]:
                 current = None
                 continue
-            if visited[n]:
+            if read[n]:
                 reached.append(name)
                 current = None
             else:
@@ -5996,7 +6135,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
         elif op.kind == "emit" and op.event is not None:
             if op.event.kind in _STORY_KINDS:
                 file_story[op.file] = True
-            if op.event.kind == "dialogue" and not visited[n]:
+            if op.event.kind == "dialogue" and not read[n]:
                 unread.append((op.file, _line(op.source)[1]))
                 if current is not None:
                     current["lines"] += 1
@@ -6012,7 +6151,7 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                        if file_story[f] and not file_reached[f]]
 
     def in_unreached_label(source: str) -> bool:
-        rel, line = _line(source)
+        rel, line = _line(copies.written(source) if ours else source)
         last = None
         for label_line, was_reached in spans.get(rel, []):
             if label_line > line:
@@ -6027,7 +6166,10 @@ def follow_labels(parses: list[tuple[str, FileParse]],
         for rep in parsed.reports[parsed.story_reports_from:]:
             if in_unreached_label(rep.source):
                 reports_dropped += 1
-            else:
+            elif not (taken and copies is not None
+                      and rep.reason.startswith(conditions.NEVER_TAKEN)
+                      and (copies.written(rep.source), rep.reason.startswith(
+                          conditions.NO_LEFTOVER)) in taken):
                 keep.append(rep)
         parsed.reports[:] = keep
         # The statements the statement hook converted, counted where the
@@ -6075,13 +6217,17 @@ def follow_labels(parses: list[tuple[str, FileParse]],
     names = [u["label"] for u in unreached]
     shown = ", ".join(names[:20]) + (f" and {len(names) - 20} more"
                                      if len(names) > 20 else "")
+    count = Counter(entry["reason"] for entry in not_repeated)
+    reasons = "; ".join(f"{count[why]} {why}" for why in sorted(
+        count, key=lambda why: (-count[why], why)))
     summary = [
         f"walk: from {start_desc}; labels reached {len(reached)}, "
         f"unreached {len(unreached)}" + (f" ({shown})" if names else "")
         + f"; lines unreached {lines_unreached}",
         f"walk: scripts unreached {len(files_unreached)}"
         + (f" ({', '.join(files_unreached)})" if files_unreached else "")
-        + f"; rejoins {rejoins}; calls not repeated {len(not_repeated)}; "
+        + f"; rejoins {rejoins}; calls not repeated {len(not_repeated)}"
+        + (f" ({reasons})" if reasons else "") + "; "
         f"jumps and calls not followed {len(unfollowed)}",
     ]
     if dynamic:
@@ -6115,9 +6261,9 @@ def follow_labels(parses: list[tuple[str, FileParse]],
     tied_names = {ops[n].event.name for d in dynamic_ops
                   for n in [*own_of[d], *tied[d]]
                   if ops[n].event is not None and ops[n].event.name}
-    lines = _walk_lines(written, written_labels, visited, cands, parsed_of,
+    lines = _walk_lines(written, written_labels, read, cands, parsed_of,
                         literals, [ops[d].statement for d in dynamic_ops],
-                        tied_names)
+                        tied_names, dropped)
     walk = Walk(events, record, summary, lines, straight.chains)
     no_way = _with_no_way_on(walk)
     if not early or at_most is not None and no_way - len(early) > at_most:

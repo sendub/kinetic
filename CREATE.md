@@ -430,7 +430,10 @@ Ren'Py runs the story in and what Ren'Py draws:
   follows `jump`, `call` (coming back at its `return`) and the fall
   from the end of a label into the next one in the same file, taking
   each statement once: a scene two paths share is read once, and the
-  second path rejoins it there. Scripts in subfolders of `game/` are
+  second path rejoins it there. A label called again is shown again,
+  as the game does (docs/extracting.md, "Labels called again"); the
+  summary counts the calls that show nothing more, by reason. Scripts
+  in subfolders of `game/` are
   read, as Ren'Py loads them, `tl/` aside. Labels the walk never
   reaches are reported, not emitted: the summary's `walk:` lines count
   them, naming up to 20 with the lines of dialogue they hold, and the

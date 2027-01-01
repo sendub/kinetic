@@ -2715,6 +2715,10 @@ class FileParse:
     # The labels a `config.label_overrides` entry replaces and none plays
     # (docs/plan.md Phase 68 item 16c): no jump or call reaches them.
     replaced_labels: frozenset[str] = frozenset()
+    # The copies of labels called again (kinetic_extract.called_again.
+    # Copies; docs/plan.md Phase 69 item 9), on the project's first file,
+    # None before they are made.
+    again: Any = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True, slots=True)

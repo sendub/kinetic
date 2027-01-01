@@ -25,7 +25,10 @@ ids wherever its content matches:
   speaker alone. Then content moved to another place (`_moved`, Phase
   64 item 7b): of the items still unmatched on both sides, those whose
   key is unique among OLD's unmatched items and among NEW's are
-  matched; a key that repeats on either side stays unmatched.
+  matched; a key that repeats on either side stays unmatched. Before
+  that, an item a later call of a label reads again (kinetic_extract
+  .called_again) takes the item of the same call of the same statement,
+  as both ledgers' `repeats` name them.
 - Decisions: by their `after` item, else by the route starts most of
   their routes share. Routes and shared spans of a matched decision:
   by their first item, else by label (routes, in its text_key form)
@@ -342,15 +345,33 @@ def align(a: Sequence[Hashable], b: Sequence[Hashable]
     return pairs
 
 
+# What a later call of a label reads again: the item's id -> (the id of the
+# item it repeats, the call), the build ledger's `items[id].repeats`.
+Repeats = dict[str, tuple[str | None, str]]
+
+
+def repeats_in(ledger: Any) -> Repeats:
+    """The items a build ledger says a later call reads again."""
+    items = ledger.get("items") if isinstance(ledger, dict) else None
+    if not isinstance(items, dict):
+        return {}
+    return {name: (entry["repeats"].get("of"), entry["repeats"].get("call"))
+            for name, entry in items.items() if isinstance(entry, dict)
+            and isinstance(entry.get("repeats"), dict)}
+
+
 def match_items(old: Sequence[dict[str, Any]], new: Sequence[dict[str, Any]],
-                unformatted: dict[str, str] | None = None
+                unformatted: dict[str, str] | None = None,
+                repeats: tuple[Repeats, Repeats] = ({}, {})
                 ) -> tuple[dict[int, int], set[int], set[int]]:
     """New item index -> old item index for every matched item; the new
     indices matched loosely (`_loose`) in equal gaps; and those matched
     out of story order (`_moved`). ``unformatted``: new item id -> its
     text as a converter before 1.22.0 showed it, its `%(name)s` fields
     as written (docs/plan.md Phase 67 item 9b), the key it matches on
-    where OLD holds that text and not the text now."""
+    where OLD holds that text and not the text now. ``repeats``: what a
+    later call of a label reads again, in OLD and in NEW (repeats_in): one
+    not matched in order takes the item of the same call."""
     old_keys = [item_key(i) for i in old]
     new_keys = [item_key(i) for i in new]
     if unformatted:
@@ -372,6 +393,18 @@ def match_items(old: Sequence[dict[str, Any]], new: Sequence[dict[str, Any]],
                 if _loose(old[i0 + k], new[j0 + k]):
                     matched[j0 + k] = i0 + k
                     loose.add(j0 + k)
+    was, now = repeats
+    if was and now:
+        via = {new[j]["id"]: old[i]["id"] for j, i in matched.items()}
+        taken = set(matched.values())
+        held = {was[item["id"]]: i for i, item in enumerate(old)
+                if item["id"] in was and i not in taken}
+        for j, item in enumerate(new):
+            if j not in matched and item["id"] in now:
+                of, call = now[item["id"]]
+                i = held.pop((via.get(of), call), None)
+                if i is not None:
+                    matched[j] = i
     moved = _moved(old_keys, new_keys, matched)
     matched.update(moved)
     return matched, loose, set(moved)
@@ -634,6 +667,9 @@ class IdMap:
         `coverage`'s placed lines."""
         items = ledger.get("items", {})
         for entry in items.values():
+            again = entry.get("repeats")
+            if again:
+                again["of"] = self.item(again["of"])
             notes = entry.get("notes")
             if isinstance(notes, list):
                 notes[:] = [self.rewrite_text(n) for n in notes]
@@ -829,20 +865,22 @@ def _enclosing(manifest: dict[str, Any]) -> dict[str, list[str]]:
 def match(new: dict[str, Any], old: dict[str, Any],
           extra_items: Iterable[str] = (),
           retired: Retired | None = None,
-          unformatted: dict[str, str] | None = None) -> IdMap:
+          unformatted: dict[str, str] | None = None,
+          repeats: tuple[Repeats, Repeats] = ({}, {})) -> IdMap:
     """The ids the new manifest's items, decisions, routes, spans and
     chapters take from the previous manifest `old`, and the chapters of
     `old` that carry over. `extra_items` are item ids outside the
     manifest (items the converter dropped, which the build ledger still
     lists): they keep their ids unless one is taken. `retired` are the
     ids earlier conversions used that `old` lacks: no new id is one.
-    `unformatted`: the lines' texts with `%(name)s` fields as written
-    (match_items)."""
+    `unformatted`: the lines' texts with `%(name)s` fields as written, and
+    `repeats` what `old` and `new` read again (match_items)."""
     ids = IdMap()
     retired = retired if retired is not None else Retired()
     extra_items = list(extra_items)
     new_items, old_items = new.get("items", []), old.get("items", [])
-    found, loose, moved = match_items(old_items, new_items, unformatted)
+    found, loose, moved = match_items(old_items, new_items, unformatted,
+                                     repeats)
     ids.reworded = len(loose)
     ids.moved = len(moved)
     old_branches, new_branches = _branches(old), _branches(new)

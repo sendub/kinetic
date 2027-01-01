@@ -351,6 +351,33 @@ def test_a_screen_parameter_names_the_label(tmp_path: Path) -> None:
                                                     "timer_jump")
 
 
+def test_a_time_out_to_a_scene_called_before_is_a_route(tmp_path: Path
+                                                         ) -> None:
+    """The time-out's label is called before the menu: a short scene is read
+    again at each call (docs/plan.md Phase 69 item 9), so the time-out is a
+    route of its own, which ends the story at the label's `return`."""
+    _out, manifest, ledger = extract(tmp_path, countdown() + LEAD + (
+        '    call too_slow\n'
+        '    $ timer_jump = "too_slow"\n'
+        '    show screen countdown\n'
+        '    menu:\n'
+        '        "Duck":\n            hide screen countdown\n'
+        '            "You ducked."\n'
+        '        "Run":\n            hide screen countdown\n'
+        '            "You ran."\n'
+        '    "You both made it."\n    return\n'
+        'label too_slow:\n    "You hesitated."\n    return\n'))
+    (found,) = shape(manifest)
+    assert found["routes"] == [
+        ("Duck", "You ducked.", "You ducked.", "continue"),
+        ("Run", "You ran.", "You ran.", "continue"),
+        ("(Let the time run out)", "You hesitated.", "You hesitated.",
+         "ending")]
+    assert found["continueAt"] == "You both made it."
+    assert "timedChoices" in ledger
+
+
+@pytest.mark.usefixtures("long_scenes")
 def test_a_time_out_that_would_leave_the_menu_linear_is_dropped(
         tmp_path: Path) -> None:
     """The time-out's label is read before the menu: with the time-out
@@ -390,6 +417,7 @@ def test_a_time_out_that_would_leave_the_menu_linear_is_dropped(
         "rejoins content read at game/script.rpy:")
 
 
+@pytest.mark.usefixtures("long_scenes")
 def test_a_one_choice_menu_its_time_out_would_leave_linear(
         tmp_path: Path) -> None:
     """The time-out's label is read before the quick-time event: the

@@ -321,7 +321,9 @@ def run_match(args: argparse.Namespace) -> int:
     manifest = copy.deepcopy(after.manifest)
     ids = previous_ids.match(manifest, before.manifest,
                              extra_items(manifest, after.ledger),
-                             before.retired)
+                             before.retired, None,
+                             (previous_ids.repeats_in(before.ledger),
+                              previous_ids.repeats_in(after.ledger)))
     record = map_record(ids, manifest, old, new)
     lines = ids.summary_lines(old)
     story_old = before.manifest.get("storyId")

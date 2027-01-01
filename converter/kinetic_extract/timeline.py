@@ -149,7 +149,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import chance, conditions, interpolation, motion, parser, sprites
+from . import (called_again, chance, conditions, interpolation, motion,
+               parser, sprites)
 from .audio_cues import (AudioFiles, AudioLog, AudioTrack, CueWalker,
                          NoFrameSound, collapse_copies, frame_sound)
 from .flow import (add_timeouts, choice_marker, follow_labels, settle_straight,
@@ -833,6 +834,9 @@ class TimelineResult:
     # The game's screen size the scripts set (`gui.init`), else None: the
     # pixels sprites' int positions count in.
     screen_size: tuple[int, int] | None = None
+    # Each item a later call of its label reads again -> its first
+    # reading's id and what names the call (kinetic_extract.called_again).
+    repeats: dict[str, dict[str, str]] = field(default_factory=dict)
 
     def _next_id(self, slug: str) -> str:
         """``slug`` then the item's place, within the 64-character id
@@ -2068,6 +2072,9 @@ def build_timeline(parses: list[tuple[str, FileParse]],
     # timed choices' time-outs (docs/plan.md Phase 68 item 1b).
     add_timeouts(parses, start_label)
     chance.settle(parses)
+    # Labels called again, copied for each call (docs/plan.md Phase 69
+    # item 9), unless the CLI did.
+    copies = called_again.expand(parses, start_label, also_labels)
     conditions.prepare(parses)
     # A time-out kept only where its menu stays a decision (Phase 68 item
     # 1b): a trial walk, before the values are worked out.
@@ -8782,4 +8789,6 @@ def build_timeline(parses: list[tuple[str, FileParse]],
 
     if not result.items and start_label is None and max_items is None:
         raise SystemExit("kinetic-extract: script produced no items")
+    called_again.restore(result, copies, ID_MAX)
+    called_again.merge(parses, copies)
     return result
