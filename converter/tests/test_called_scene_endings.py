@@ -247,15 +247,7 @@ def test_scenes_that_are_chains_keep_their_decisions(tmp_path: Path) -> None:
     assert after == "The last door."
 
 
-@pytest.mark.parametrize("project_script", [BY_NAME, BY_CODE],
-                         ids=["computed", "code"])
-def test_a_return_inside_a_route_that_reads_on_in_the_scene(
-        tmp_path: Path, project_script: str) -> None:
-    """The outer decisions go on in their scene, as ones with no `return`
-    in them do. An inner one's ways part for good, one to the scene's rest
-    and one past it, which no route can show: it stays a decision, its
-    early `return` an ending."""
-    knock = '''    menu:
+KNOCK = '''    menu:
         "Knock?"
         "Knock":
             "You knock."
@@ -270,12 +262,23 @@ def test_a_return_inside_a_route_that_reads_on_in_the_scene(
             "You pass by."
     "The door is shut."
 '''
-    ring = knock.replace("nock", "nock again").replace(
-        "You run", "You run off").replace("You wait", "You wait more").replace(
-        "You pass by", "You pass it by").replace("is shut", "opens")
-    script = project_script.replace(
-        '    "The first door."\n', '    "The first door."\n' + knock + ring)
-    got = ways(convert(tmp_path, script))
+RING = KNOCK.replace("nock", "nock again").replace(
+    "You run", "You run off").replace("You wait", "You wait more").replace(
+    "You pass by", "You pass it by").replace("is shut", "opens")
+
+
+def knocking(script: str) -> str:
+    return script.replace('    "The first door."\n',
+                          '    "The first door."\n' + KNOCK + RING)
+
+
+def test_a_return_inside_a_route_that_reads_on_in_the_scene(
+        tmp_path: Path) -> None:
+    """In a scene the game's code calls, the outer decisions go on in their
+    scene, as ones with no `return` in them do. An inner one's ways part
+    for good, one to the scene's rest and one past it: it stays a decision,
+    its early `return` an ending."""
+    got = ways(convert(tmp_path, knocking(BY_CODE)))
     for lines, after in (
             (("You knock.", "You pass by.", "You wait."),
              "The door is shut."),
@@ -285,6 +288,30 @@ def test_a_return_inside_a_route_that_reads_on_in_the_scene(
     assert got["You run."] == ("ending", "The door is shut.")
     assert got["You run off."] == ("ending", "The door opens.")
     assert got["No time, sorry."] == ("continue", "The second door.")
+
+
+def test_a_return_inside_a_route_of_a_scene_called_by_a_computed_name(
+        tmp_path: Path) -> None:
+    """The one that returns goes on at the next scene, and so do the rest,
+    past what they share of this one (docs/plan.md Phase 69 item 9b)."""
+    manifest = convert(tmp_path, knocking(BY_NAME))
+    got = ways(manifest)
+    for line in ("You knock.", "You run.", "You wait.", "You pass by.",
+                 "You knock again.", "You run off.", "You wait more.",
+                 "You pass it by.", "No time, sorry."):
+        assert got[line] == ("continue", "The second door."), line
+    text = {i["id"]: i.get("text") for i in manifest["items"]}
+    then = {text[r["start"]]: r.get("then") for b in manifest["branches"]
+            for r in b["routes"]}
+    spans = {s["id"]: (text[s["start"]], text[s["end"]])
+             for b in manifest["branches"] for s in b.get("sharedHolding", [])}
+    assert then["You run."] is then["You run off."] is None
+    for lines, span in (
+            (("You wait.", "You pass by."), ("The door is shut.",
+                                             "Sit down.")),
+            (("You wait more.", "You pass it by."), ("The door opens.",
+                                                     "Sit down."))):
+        assert {spans[then[line]] for line in lines} == {span}
 
 
 def test_only_a_label_every_jump_calls_comes_back() -> None:

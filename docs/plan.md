@@ -9005,7 +9005,8 @@ The orchestrator's choices, told to the user or within those decisions:
    `kinetic check --until` span does not report an item that a route
    turned back short of and reads only at the very end. A route that
    jumps to a label the build lacks keeps its decision, ends there and is
-   reported; a linked folder's files are found; `config.screen_width` and `config.screen_height` have the
+   reported, and the `if`s around such a jump are decisions as elsewhere (a
+   lead of item 9b); a linked folder's files are found; `config.screen_width` and `config.screen_height` have the
    values `gui.init` sets; a translucent colour shown over a picture is
    drawn; two motions on one picture are both applied, in order. The end
    card and `u` find unseen items without checking each against every
@@ -9044,7 +9045,11 @@ The orchestrator's choices, told to the user or within those decisions:
    and leaves while the others go back, pictures after a way back, and a
    choice going back to a free-roam menu another route reaches first; and
    a call whose label shares its end with an earlier scene (leads of item
-   9). What is still wrong becomes an item.
+   9); and an early `return` a choice jumps to in a label called by a
+   computed name, a default that no arm takes, ignored where every other
+   value takes one arm, a label straight after an endless loop, read as if
+   the loop fell into it, and an `if` whose arm only returns, read in a
+   row (leads of item 9b). What is still wrong becomes an item.
 18. The demo and the guide. `fixtures/showcase-demo` gains a story of two
    overlapping choices with later tests, a pairing and a shared scene, to
    try the routes and the map on. CREATE.md tells an author and a

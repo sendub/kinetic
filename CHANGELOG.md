@@ -255,6 +255,22 @@ something more of an author.
   docs/extracting.md, "Labels called again". **Upgrading:** convert the
   game again, with `--previous` to keep its ids; readers' places, picks and
   bookmarks stay.
+- **Nothing is taken as known after a call nobody can read.** A label the
+  scripts do not hold, or one called by a name the converter cannot tell,
+  may set anything, so a test after such a call now asks. Before, it went
+  by the last choice or value the converter had seen. What a label that
+  calls itself sets is asked for in the same way. And a value set from a
+  function or a screen's answer (`$ x = look()`) is unknown from that line
+  on only: a test before it follows its choice instead of asking.
+  docs/extracting.md, "Conditions". **Upgrading:** convert the game again,
+  with `--previous` to keep its ids.
+- **Leaving a scene early is no ending when a loop called it.** A scene
+  called by a computed name (`call expression handler`) whose choice or
+  `if` arm shows a line and returns from inside another route goes on with
+  the story. Before, that route was an ending, or the test was no decision
+  and its lines were read in a row. docs/extracting.md, "Scenes that return
+  early". **Upgrading:** convert the game again, with `--previous` to keep
+  its ids.
 - **A choice you come to again is asked again.** With Play all routes off,
   a choice in a scene that several routes lead to was passed unasked once
   you had read all its routes by another way in, and Space could then read

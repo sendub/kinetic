@@ -775,7 +775,8 @@ Ren'Py runs the story in and what Ren'Py draws:
   collection sets a literal there. A chain on its own label's parameter
   whose every call gives a literal is no decision: each call reads the
   arm its value picks. A chain testing one variable the converter
-  cannot read (a roll, `renpy.input`, `_return`, a function's result)
+  cannot read (a roll, `renpy.input`, `_return`, a function's result),
+  or that a label missing from the scripts may have set just before,
   is a decision the reader picks, and `kinetic report` says why. A test
   on a setting (a content toggle in `persistent`, `renpy.variant`) is
   read as the story runs it with the setting settled: the hints file's

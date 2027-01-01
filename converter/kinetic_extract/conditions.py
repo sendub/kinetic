@@ -2306,6 +2306,12 @@ def classify(cond: ChainCondition, sets: list[Assignment],
         cond.unread = name_sets.why(var, True)
         if cond.unread is not None:
             ties = None
+    if ties is not None and not cond.unread:
+        # A call before it whose label is not read may have set it
+        # (docs/plan.md Phase 69 item 9b).
+        cond.unread = ties().unseen_before(cond.record, var, sets)
+        if cond.unread is not None:
+            ties = None
     count = len(cond.tests)
     cond.drop_when_following = [False] * count
     cond.phrases = [("otherwise",)] * count
@@ -2616,7 +2622,8 @@ def pick(cond: ChainCondition, values: list[Any]) -> list[int]:
 
 
 def named(cond: ChainCondition, variables: dict[str, list[Assignment]],
-          name_sets: NameSets) -> list[int]:
+          name_sets: NameSets, ties: Callable[[], Any] | None = None
+          ) -> list[int]:
     """Word a chain named whole (named_chain): kind ``words``, each arm
     its test, an `else` its phrase there or "Otherwise"; no arm written is
     dropped, as the converter does not weigh such tests (item 9p), but the
@@ -2635,6 +2642,10 @@ def named(cond: ChainCondition, variables: dict[str, list[Assignment]],
     if cond.left_over is None:
         cond.left_over = next(filter(None, map(name_sets.why, cond.reads)),
                               None)
+    if cond.left_over is None and ties is not None:
+        cond.left_over = next(filter(None, (
+            ties().unseen_before(cond.record, var, sets_of(var, variables))
+            for var in cond.reads)), None)
     if cond.left_over is not None:
         return []
     names = " and ".join(cond.reads)
@@ -3339,7 +3350,7 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
                 if isinstance(values, str):
                     cond.unread, values = values, None
                 if cond.named is not None:
-                    dead = named(cond, every, name_sets)
+                    dead = named(cond, every, name_sets, ties)
                 elif values is not None:
                     dead = pick(cond, values)
                 else:

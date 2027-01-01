@@ -150,6 +150,9 @@ class Copies:
     long: dict[str, int] = field(default_factory=dict)
     # The calls (their sources) of labels that never return, read as jumps.
     gone: set[str] = field(default_factory=set)
+    # Each call passed over as its label is being read (UNDER_WAY), by its
+    # source in the copy it stands in, of a label that shows something.
+    itself: set[str] = field(default_factory=set)
 
     _place_re: tuple[int, re.Pattern[str]] | None = None
 
@@ -914,6 +917,14 @@ def expand(parses: list[tuple[str, FileParse]],
                 long, -above.depth if above is not None else 0, found, step,
                 region, above, key, under))
 
+    def pass_over(step: FlowStep) -> None:
+        """Leave out a call of a label being read."""
+        copies.left[copies.written(step.source)] = UNDER_WAY, None
+        region = story.region(copies.names.get(
+            step.target or "", step.target or ""), step.statement)
+        if region is None or not region.quiet:
+            copies.itself.add(step.source)
+
     # The scripts' own calls, sent to their copies once no more are made of
     # the labels they stand in.
     moves: list[tuple[FlowStep, str]] = []
@@ -932,7 +943,7 @@ def expand(parses: list[tuple[str, FileParse]],
             copies.left[op.source] = SCREEN, None
             continue
         if op.target in under:
-            copies.left[op.source] = UNDER_WAY, None
+            pass_over(op.step)
             continue
         offer(op.step, None, keys.of(op.step), under)
     while waiting:
@@ -962,7 +973,7 @@ def expand(parses: list[tuple[str, FileParse]],
             if again is not None or target in one.under:
                 if again is not None:
                     moves.append((inner, again.names[target]))
-                copies.left[copies.written(inner.source)] = UNDER_WAY, None
+                pass_over(inner)
                 continue
             offer(inner, one, f"{key}/{target}:{order[target]}")
     _move_sites(parses, moves)

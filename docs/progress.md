@@ -15715,7 +15715,36 @@ truthful: an unchecked box means nothing was accepted.
       by itself is not repeated; a label whose end is shared with an
       earlier scene can be misread with no ledger entry; endless loops of
       jumps.
-- [ ] Values around calls (item 9b).
+- [x] Values around calls (item 9b). After a call of a label the scripts
+      do not hold, or of a name that cannot be told, no value the scripts
+      set is known until a line or a choice on every way sets it again;
+      constants and values nothing sets stay known, and a `call screen`
+      counts only through its actions. A value set from a call is unknown
+      from that line on, no longer before it. What a label sets is
+      unknown after its call of itself. An early `return` in a label
+      called by a computed name goes on with the story where it stands in
+      the choices' own lines.
+      Decisions taken: no bound on calls that cannot be read, as the two
+      games with most such calls gain 84 questions of 2,155 and 53 of 378;
+      where the search runs out of steps, any such call that leads to the
+      test counts; `_return` still always asks; `[name]` fields keep the
+      value worked out before such a call.
+      Tests: `test_values_around_calls.py` (31) and two files changed; 21
+      of 45 fail on the old source. Subagent: 67 games, questions 31,663
+      to 31,922, decisions 46,177 to 46,297, in a row 20,196 to 20,112;
+      144 tests that followed an earlier choice now ask, 4 stopped
+      asking; 8 forks are decisions no more, all traced. Of 35 lost forks
+      listed from one game 28 ask, before 2. Its first rule for early
+      returns cost one game 78 decisions; the count showed it, and the
+      rule was narrowed. Random stories misread, of 200: a missing label
+      133 to 4, a name not told 142 to 4, calls of itself 15 to 4, loops
+      with early returns 19 to 2, all mixed 74 to 8; 35 walked in the
+      player. Cost by instructions no higher in all.
+      Orchestrator: the change read; the whole of `run_pytest.py` on the
+      final code, 4,262 and 1,588 passed; an invented story converted and read as
+      Ren'Py plays it; diff scanned. Leads: items 16 and 17. Known limit:
+      in scenes the game's own code calls, an early `return` inside a
+      route is still an ending.
 - [ ] Challenges and their outcomes (item 10).
 - [ ] The fight and the room of activities (item 10b).
 - [ ] Lines the game's code says (item 11).

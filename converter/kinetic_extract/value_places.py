@@ -144,12 +144,16 @@ COMPARED, HELD = "compared", "held"
 @dataclass
 class Spots:
     """The program's nodes a value may change at (coming to one, it may
-    have), and those from which on it may at any time."""
+    have), and those from which on it may at any time. ``missed``: some line
+    that sets it is in a scene no way of the story comes to, or run by none
+    (of_lines: a function nothing calls, a line run as the game starts)."""
 
     nodes: set[int] = field(default_factory=set)
     lasting: set[int] = field(default_factory=set)
+    missed: bool = False
 
     def add(self, other: "Spots") -> None:
+        self.missed = self.missed or other.missed
         self.nodes |= other.nodes
         self.lasting |= other.lasting
 
@@ -572,7 +576,7 @@ class Places:
                     or (t._ops[at].event is None or t._ops[at].event.name
                         not in t._gallery)) for n in nodes - out):
                 raise _AnyTime
-        return Spots(out)
+        return Spots(out, missed=out != nodes)
 
     def _from_anywhere(self) -> tuple[list[int], list[int]]:
         """The first steps of the scenes ``jumped`` and ``called`` hold."""
@@ -792,8 +796,10 @@ class Places:
         `len(jars)`, `flags['met']`), read as ``use``, may change."""
         return self.ask((term, use), lambda: self._term(term, use))
 
-    def of_lines(self, sources: Iterable[str]) -> Spots | None:
-        """Where the lines ``sources`` run."""
+    def of_lines(self, sources: Iterable[str], var: str | None = None
+                 ) -> Spots | None:
+        """Where the lines ``sources`` run; those of a label's parameter
+        ``var`` among them where the label starts and ends."""
         sources = tuple(sources)
 
         def ask() -> Spots:
@@ -802,12 +808,24 @@ class Places:
                 at = self.line(source)
                 if at is None:
                     raise _AnyTime
-                out.add(self._runs_at(
+                if source in given:
+                    continue
+                got = self._runs_at(
                     _Mention(at, False, True, False, False, False), False,
-                    set()))
+                    set())
+                out.add(got)
+                out.missed = out.missed or not (got.nodes or got.lasting)
+            for label in labels:
+                self._parameter(label, out)
             return out
 
-        return self.ask(("lines", sources), ask)
+        given = {a.source for a in self._variables.get(var or "", ())
+                 if a.op in ("parameter", "argument")}
+        labels = [] if given.isdisjoint(sources) else [
+            label for parsed in self._parses
+            for label, params in parsed.label_params.items()
+            if any(p.name == var for p in params)]
+        return self.ask(("lines", sources, *labels), ask)
 
     def _term(self, term: str, use: str) -> Spots:
         try:
@@ -820,9 +838,24 @@ class Places:
             if base is not None and conditions.is_dict(
                     base[0], self._variables):
                 self._item(term, base[0], use, out)
+                self._unseen([term], out)
                 return out
         self._expression(node, use, out)
+        self._unseen({name for part in ast.walk(node)
+                      if isinstance(part, (ast.Name, ast.Attribute))
+                      and (name := conditions._variable(part)[0])}, out)
         return out
+
+    def _unseen(self, names: Iterable[str], out: Spots) -> None:
+        """The calls whose label is not read, past which one of ``names``
+        may be anything (choice_values.Ties.unseen)."""
+        nodes = out.nodes | out.lasting
+        for name in names:
+            for n in self._t.unseen(name, conditions.sets_of(
+                    name, self._variables), nodes):
+                # After it too: a question in a label that calls itself is
+                # not asked again at the call inside.
+                out.nodes |= {n, n + 1}
 
     def _expression(self, node: ast.AST, use: str, out: Spots) -> None:
         if isinstance(node, ast.Constant):

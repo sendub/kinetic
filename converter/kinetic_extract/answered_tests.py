@@ -339,7 +339,8 @@ class Answers:
             got = None
             if (_WORD_RE.fullmatch(name) or conditions.item_name(
                     ast.parse(name, mode="eval").body, self._variables)) \
-                    and self._name_sets.why(name) is None:
+                    and self._name_sets.why(name) is None \
+                    and not self._t.unseen_sets(name):
                 numbers = {0} | {v for v in against
                                  if conditions._whole(v)}
                 try:

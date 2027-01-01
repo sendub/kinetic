@@ -44,13 +44,9 @@ LEAVING = ["The first door.", "No time, sorry.", "The second door.",
            "Bye, then.", "The third door.", "It is late."]
 
 
-@pytest.mark.parametrize(("script", "picks", "last"), [
-    (endings.BY_SCREEN, [1, 1, 1], "Afterwards."),
-    (endings.BY_NAME, [1, 1], "Afterwards."),
-    (endings.BY_CODE, [1, 1], "The last door."),
-], ids=["screen", "computed", "code"])
-def test_a_reader_leaving_early_reads_on(
-        tmp_path: Path, script: str, picks: list[int], last: str) -> None:
+def read_on(tmp_path: Path, script: str, picks: list[int], last: str
+            ) -> list[str | None]:
+    """The lines a reader who picks those rows is shown, up to ``last``."""
     _walk_in_line(endings.project(tmp_path, script), tmp_path)
     play, read = tmp_path / "play", tmp_path / "read.mjs"
     read.write_text(READ, encoding="utf-8")
@@ -64,9 +60,30 @@ def test_a_reader_leaving_early_reads_on(
     assert got["errors"] == []
     manifest = json.loads((play / "manifest.json").read_text("utf-8"))
     text = {i["id"]: i.get("text") for i in manifest["items"]}
-    shown = [text[i] for i in got["shown"]]
+    return [text[i] for i in got["shown"]]
+
+
+@pytest.mark.parametrize(("script", "picks", "last"), [
+    (endings.BY_SCREEN, [1, 1, 1], "Afterwards."),
+    (endings.BY_NAME, [1, 1], "Afterwards."),
+    (endings.BY_CODE, [1, 1], "The last door."),
+], ids=["screen", "computed", "code"])
+def test_a_reader_leaving_early_reads_on(
+        tmp_path: Path, script: str, picks: list[int], last: str) -> None:
+    shown = read_on(tmp_path, script, picks, last)
     start = shown.index(LEAVING[0])
     assert shown[start:] == [*LEAVING, last]
+
+
+def test_a_reader_leaving_from_inside_a_route_reads_on(tmp_path: Path
+                                                       ) -> None:
+    """A choice inside another's goes past its scene to the next (docs/
+    plan.md Phase 69 item 9b)."""
+    shown = read_on(tmp_path, endings.knocking(endings.BY_NAME),
+                    [1, 1, 1], "The second door.")
+    start = shown.index(LEAVING[0])
+    assert shown[start:] == [LEAVING[0], "You knock.", "You run.",
+                             "The second door."]
 
 
 def test_true_endings_are_all_shown(tmp_path: Path) -> None:

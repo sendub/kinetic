@@ -1289,7 +1289,8 @@ and the page of NVL text are those of the call.
   game's own) counts as coming back.
 - **A label that calls itself**, straight or through others, is read once at
   each call from outside; the call inside it is passed over, so the story
-  ends.
+  ends. What the label sets is not known after that call ("Values around
+  calls" in "Conditions", below).
 - **A scene the called label jumps on to** is part of the call. Where that is
   more than 100 items, a label the story also comes to by itself is not
   read again.
@@ -1377,8 +1378,8 @@ goes back to nothing. A scene the code both calls and jumps to counts as
 jumped to.
 
 It also stays `"ending"` in one case where the story goes on. In a scene
-of the last two kinds, a decision inside a route may have one way that
-returns and another that reads on in the scene, past the route:
+of the last kind, a decision inside a route may have one way that returns
+and another that reads on in the scene, past the route:
 
     label back_door:
         if late:
@@ -1395,6 +1396,14 @@ A decision goes on at one place, and these ways share none a reader could
 go on at: "You run." skips "The door is shut.", which the outer decision's
 routes both read. The inner decision is kept, so the reader still chooses,
 and "Run" is the ending.
+
+In a scene of the third kind, one called by a computed name, as a loop
+calls the handler of whatever was clicked, "Run" goes on at the next label
+read at that call (docs/plan.md Phase 69 item 9b). So do the other two
+routes, past "The door is shut.", a shared span of the outer decision, as
+when the scene is called by its own name. The `return` has to stand in
+the routes' own lines: a decision some route jumps to, out of one whose ways
+go on inside the scene, is as in the last kind.
 
 #### An ending inside a route
 
@@ -2404,6 +2413,34 @@ What the decision is depends on where the variable is set:
   place. `SetVariable ("x", 1)`, with a space before the bracket, is read
   as without one.
 
+  **Values around calls** (docs/plan.md Phase 69 item 9b). A `call` of a
+  label the readable scripts do not hold, or of a computed name the
+  converter cannot tell (`call expression "scene_" + str(n)`), runs lines
+  nobody has read: after it no variable the scripts set is known, until a
+  line, or a choice of a menu, on every way sets it again. A test there
+  asks, and `readerPicks` says `x may be set by label back_room, which the
+  scripts do not hold, called at game/script.rpy:40` or `x may be set by
+  the label called at game/script.rpy:40, whose name is not known`. A
+  second test after it follows the first's answer. What no line sets (a
+  `define`, a `default` never changed) stays known, and a test before the
+  call is read as if the call were not there. A `call screen` changes only
+  what its actions may set.
+
+  A value set from a call (`$ x = look()`, `$ x =
+  renpy.call_screen("board")`, `$ x = _return`) is unknown from that line
+  on, not from the start: a test the story comes to first follows its menu
+  or is read in line, and one after a line that sets the value again knows
+  it. A function's own line is read where the function is called. Where the
+  converter finds no such place, the value may be set at any time, and
+  every test of it asks.
+
+  A label's call of itself is passed over ("Labels called again", above),
+  and its menus are not shown again, so after it what the label sets is
+  not known: `x may be set by the call at game/script.rpy:52 of the label
+  it is in`. The `[name]` fields in a line do not go by these rules: one
+  worked out before such a call keeps its value after it ("Variables in
+  text", below).
+
   **A question answered once** (docs/plan.md Phase 69 item 5e;
   `kinetic_extract/answered_tests.py`). A chain that asks, for whatever
   reason (a value from a function, a roll, a test named whole), says
@@ -2448,6 +2485,8 @@ What the decision is depends on where the variable is set:
   - `call screen` of a screen with a button that does so, by itself or
     through `use`. From a `show screen` on it may at any time, and so may a
     screen Ren'Py shows itself (`quick_menu`, `preferences`);
+  - a call whose label is not read, of any variable a line sets ("Values
+    around calls", above);
   - for a label's parameter, the label and each `return` of its call, and
     for `_return` every call, `return` and `call screen`;
   - for an attribute (`pal.oil`), every line that sets an attribute of that

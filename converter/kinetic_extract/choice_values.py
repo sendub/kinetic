@@ -104,7 +104,12 @@ class _Sets:
     the variable was at the first step and so much more (_BEFORE: 0 more).
     ``lost``: the nodes past a line that may set a dictionary's part to
     anything; ``left_out``: the values of lines no way of the story comes
-    to, a gallery's aside."""
+    to, a gallery's aside. ``clouds``: the nodes that, come to, leave the
+    variable anything, where lines that set it in a way the converter does
+    not read may have run; a line or a call that does is in ``at``, its
+    value UNKNOWN. ``unseen``: why it is so past each call whose label the
+    converter does not read (Ties.unseen). ``partly``: whether it has any
+    such value, which a variable with none is not asked (_lost_at)."""
 
     at: dict[int, tuple[int, bool]] = field(default_factory=dict)
     gives: list[tuple[Any, str | None]] = field(default_factory=list)
@@ -114,6 +119,9 @@ class _Sets:
     more: dict[int, int] = field(default_factory=lambda: {0: 0})
     lost: bytearray | None = None
     left_out: list[Any] = field(default_factory=list)
+    clouds: set[int] = field(default_factory=set)
+    unseen: dict[int, str] = field(default_factory=dict)
+    partly: bool = False
     _bits: dict[tuple[str, Any], int] = field(default_factory=dict)
     _sums: dict[tuple[int, int], int] = field(default_factory=dict)
     _mores: int = _BEFORE
@@ -155,6 +163,10 @@ class _Sets:
     def unknown(self) -> int:
         """The fact that the variable may be anything."""
         return 1 << self._bit("any", None)
+
+    def itself(self) -> int:
+        """The same for a call of the label it is in (Ties.unseen)."""
+        return 1 << self._bit("itself", None)
 
     def _bit(self, kind: str, value: Any) -> int:
         if kind == "more" and not value:
@@ -410,6 +422,22 @@ class Ties:
         self._to_label: dict[int, list[int]] = {}
         self._place: list[int] | None = None
         self._still: dict[frozenset[int], bytearray] = {}
+        # The story's calls of a label the scripts do not hold, of one whose
+        # name cannot be told, and of one being read (Ties.unseen); what
+        # each label reads (_read_in).
+        again = parses[0][1].again if parses else None
+        itself = again.itself if again is not None else frozenset()
+        calls = [n for n in self._callees if self._story[n]]
+        self._missing = [n for n in calls if ops[n].target is not None
+                         and ops[n].target not in labels]
+        self._untold = [n for n in calls if ops[n].target is None
+                        and labels.keys().isdisjoint(
+                            [*ops[n].candidates, *ops[n].made])]
+        self._passed_over = [n for n in calls if ops[n].source in itself
+                             and self._callees[n]]
+        self._inner: dict[int, bytearray] = {}
+        self._own: dict[int, bool] = {}
+        self._past_call: dict[int, bytearray] = {}
 
     def places(self) -> Any:
         """Where the values any test reads may change
@@ -521,6 +549,7 @@ class Ties:
             while out[n] == -2:
                 kind = self._ops[n].kind if n < len(self._ops) else ""
                 if kind in ("fork", "call", "set") or self._is_return[n] \
+                        or kind == "goto" and self._ops[n].statement \
                         or n in self._alt_of or len(self._succ[n]) != 1 \
                         or (n, self._succ[n][0]) in self._supposed:
                     out[n] = n
@@ -630,6 +659,8 @@ class Ties:
         inside, leading = known.inside, known.leading
         moves = {} if plain else known.at
         adds = {} if plain else known.adds
+        clouds = frozenset() if plain else known.clouds
+        itself = known.itself() if self._passed_over and known.unseen else 0
         parts = frozenset() if frm is None else self._parting(var, known)
         # A counter's nodes are read by their place in the story, so that a
         # place where ways meet is read once all of them are there.
@@ -646,6 +677,8 @@ class Ties:
             node = skip[node]
             if node < 0 or not more or not leading[node]:
                 return
+            if node in clouds:
+                more = known.unknown()
             have = facts[ctx].get(node, 0)
             if have | more == have:
                 return
@@ -706,8 +739,14 @@ class Ties:
                         users[entry] = set()
                         put(entry, entry, _BEFORE)
                     users[entry].add((ctx, n))
-                    after |= known.through(gives.get(entry, 0), got)
-                put(ctx, n + 1, after)
+                    back = known.through(gives.get(entry, 0), got)
+                    if itself and self._own_name(n, entry):
+                        # A name not told is not taken to be that of the
+                        # label the call is in.
+                        back &= ~itself
+                    after |= back
+                put(ctx, n + 1, known.past(n, after)
+                    if n in moves and after else after)
                 continue
             if n in moves or n in adds:
                 got = known.past(n, got)
@@ -1065,8 +1104,7 @@ class Ties:
             return None
         if starts:
             out.gives[1] = (starts[0].literal(), starts[0].source)
-            if out.gives[1][0] is UNKNOWN:
-                return None
+        unread: list[str] = []
         for a in sets:
             if a.op in ("default", "define"):
                 continue
@@ -1074,8 +1112,14 @@ class Ties:
             weak = self._block_at(a.source) if item else [
                 n for n, source in self._loose.get(var, ())
                 if source == a.source]
+            if a.op in ("parameter", "argument"):
+                unread.append(a.source)
+                continue
             if not strong and not weak:
                 if (var, a.source) in self._replayed:
+                    continue
+                if not item and a.unread() is not None:
+                    unread.append(a.source)
                     continue
                 at = self._labels.get(a.scope or "")
                 if at is None or self._story[at] or self._any_time[at]:
@@ -1102,9 +1146,10 @@ class Ties:
                 unsure.update(n for n in nodes if n not in strong)
                 continue
             if value is UNKNOWN:
-                return None
-            bit = 1 << len(out.gives)
-            out.gives.append((value, a.source))
+                bit = out.unknown()
+            else:
+                bit = 1 << len(out.gives)
+                out.gives.append((value, a.source))
             for n in nodes:
                 # A block of Python may set it on more lines than one.
                 had = 0 if n in strong else out.at.get(n, (0, True))[0]
@@ -1116,14 +1161,103 @@ class Ties:
             out.gives.append((UNKNOWN, None))
         if self.set_before(var, sets):
             out.gives[1] = (UNKNOWN, None)
+        if unread and not self._unread(var, unread, out):
+            return None
         if out.adds and out.at.keys() & out.adds.keys():
             return None   # two of its lines on one: their order is not read
+        out.unseen = self.unseen(var, sets, {
+            *out.at, *out.adds, *out.clouds})
+        out.partly = bool(unread or out.unseen) or any(
+            a.op not in ("parameter", "argument")
+            and a.literal() is UNKNOWN for a in sets)
+        for n in out.unseen:
+            out.at[n] = (out.itself() if n in self._passed_over
+                         else out.unknown(), False)
         ends = [*out.at, *out.adds, *self._tests.get(var, ())]
         out.inside = self._leading_to(ends, False)
         out.leading = self._leading_to(self._tests.get(var, ()), True)
         if lost:
-            out.lost = self._after(lost)
+            after = self._after(lost)
+            out.lost = after if out.lost is None else bytearray(
+                map(max, out.lost, after))
         return out
+
+    def _unread(self, var: str, sources: list[str], out: _Sets) -> bool:
+        """Have the ways read where lines the program does not hold (a
+        function's, a screen's, a label's parameter) may leave ``var``
+        anything (kinetic_extract.value_places); False where that may be at
+        any time, or is not found."""
+        spots = self.places().of_lines(sources, var)
+        if spots is None:
+            return False
+        if spots.missed:
+            # It may have missed a way, or the line gives it its start.
+            out.left_out.append(UNKNOWN)
+            out.gives[1] = (UNKNOWN, None)
+        for n in spots.nodes:
+            m = self._skip[n]
+            if m == n and not self._is_return[n] and n not in self._alt_of:
+                out.adds.pop(n, None)
+                out.at[n] = (out.at.get(n, (0, True))[0] | out.unknown(),
+                             out.at.get(n, (0, True))[1])
+            elif m >= 0:
+                out.clouds.add(m)
+        if spots.lasting:
+            out.lost = self._after(sorted(spots.lasting))
+        return True
+
+    # -- calls whose label is not read --------------------------------------
+
+    def unseen(self, var: str, sets: list[Assignment], nodes: set[int]
+               ) -> dict[int, str]:
+        """The calls of the story past which ``var``, set by ``sets`` at the
+        steps ``nodes``, may be anything, each with why (docs/plan.md Phase
+        69 item 9b): of a label the scripts do not hold, of one whose name
+        cannot be told, and of a label being read, which the walk passes
+        over, where that sets it. None of a variable no line sets."""
+        out: dict[int, str] = {}
+        sets = [a for a in sets if a.op not in ("default", "define")]
+        if not sets:
+            return out
+        for n in self._missing:
+            out[n] = (f"{var} may be set by label {self._ops[n].target}, "
+                      f"which the scripts do not hold, called at "
+                      f"{self._ops[n].source}")
+        for n in self._untold:
+            out[n] = (f"{var} may be set by the label called at "
+                      f"{self._ops[n].source}, whose name is not known")
+        for n in self._passed_over:
+            if any(self._read_in(entry)[m] for entry in self._callees[n]
+                   for m in nodes):
+                out[n] = (f"{var} may be set by the call at "
+                          f"{self._ops[n].source} of the label it is in")
+        return out
+
+    def _read_in(self, entry: int) -> bytearray:
+        """The steps the label at ``entry`` leads to, but through a name
+        not told."""
+        read = self._inner.get(entry)
+        if read is None:
+            read = self._inner[entry] = self._closure(
+                [entry], (len(self._succ) - 1,))
+        return read
+
+    def _own_name(self, call: int, entry: int) -> bool:
+        """Whether ``entry`` stands for the labels a name not told may be
+        of, and the call is in one of them."""
+        if entry != len(self._succ) - 1:
+            return False
+        if call not in self._own:
+            self._own[call] = any(
+                self._read_in(to)[call] for to in self._succ[entry])
+        return self._own[call]
+
+    def unseen_sets(self, var: str) -> bool:
+        """Whether a call of the story whose label is not read may set
+        ``var``."""
+        sets = conditions.sets_of(var, self._assigned)
+        return bool((self._missing or self._untold)
+                    and self.unseen(var, sets, set()))
 
     def _left_by(self, a: Assignment) -> Any:
         """The value a line no way of the story comes to sets; NEVER for
@@ -1216,10 +1350,50 @@ class Ties:
         try:
             known = self._sets_of(var, sets)
             return known is not None and known.gives[1][1] is not None \
+                and known.gives[1][0] is not UNKNOWN \
                 and self._ways(var, frozenset(), None, at) == _START \
                 and bool(self._holders(known.at))
         except _TooLarge:
             return False
+
+    def unseen_before(self, record: Any, var: str, sets: list[Assignment]
+                      ) -> str | None:
+        """Why ``var`` may be anything at the chain ``record`` for a call
+        on a way to it whose label is not read (Ties.unseen); else None.
+        Where the ways are not followed, or take too many steps, any such
+        call that leads to the chain counts."""
+        if not (self._missing or self._untold or self._passed_over):
+            return None
+        at = self._at(record)
+        if at is None:
+            return None
+        try:
+            known = self._sets_of(var, sets)
+            if known is not None and not (
+                    known.unseen and self._ways(
+                        var, frozenset(), None, at)
+                    & (known.unknown() | known.itself())):
+                return None
+        except _TooLarge:
+            known = None
+        calls = known.unseen if known is not None else self.unseen(
+            var, sets, {n for a in sets for n in (
+                *self._sources.get(a.source, ()),
+                *self._block_at(a.source))})
+        return next((why for n, why in calls.items()
+                     if self._comes(n, at)), None)
+
+    def _comes(self, call: int, at: int) -> bool:
+        """Whether a way from past the call leads to ``at``."""
+        if call not in self._past_call:
+            left, self._left = self._left, MORE_STEPS_MAX
+            try:
+                self._past_call[call] = self._after([call])
+            except _TooLarge:
+                self._past_call[call] = bytearray([1]) * len(self._succ)
+            finally:
+                self._left = left
+        return bool(self._past_call[call][at])
 
     def set_before(self, var: str, sets: list[Assignment]) -> bool:
         """Whether a line that sets ``var`` may have run before the
@@ -1273,7 +1447,8 @@ class Ties:
 
         def ask() -> set[int] | None:
             known = self._sets_of(var, sets)
-            if known is None or not self._whole(known):
+            if known is None or not self._whole(known) \
+                    or not without and self._lost_at(var, known, at):
                 return None
             values = [value for value, _s in _given(known, self._ways(
                 var, without, None, at, frm=_From(None, without)
@@ -1355,9 +1530,17 @@ class Ties:
             known = self._sets_of(var, sets)
             return None if known is None \
                 or not self._by_values(var, sets, known) \
+                or self._lost_at(var, known, at) \
                 else self._tie(at, var, sets, arm_of, self._start)
 
         return got or self._more(ask, "ties", var)
+
+    def _lost_at(self, var: str, known: _Sets, at: int) -> bool:
+        """Whether a value no line says comes to the fork ``at`` on some
+        way: what the values allow is not asked then."""
+        return known.partly and any(
+            value is UNKNOWN for value, _s in _given(
+                known, self._ways(var, frozenset(), None, at)))
 
     def _by_values(self, var: str, sets: list[Assignment], known: _Sets
                    ) -> bool:

@@ -315,6 +315,9 @@ class TieChecks:
             for n in spots.nodes:
                 if t._skip[n] >= 0:
                     self._shaken.setdefault(t._skip[n], []).append(var)
+        for var in sorted(self._read - self._never):
+            for n in t.unseen(var, self._sets_of(var), set()):
+                self._shaken.setdefault(n, []).append(var)
 
     def _play(self, play: int, n: int, taken: dict[int, int],
               chance: random.Random) -> int:

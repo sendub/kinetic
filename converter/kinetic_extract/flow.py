@@ -3638,7 +3638,11 @@ def follow_labels(parses: list[tuple[str, FileParse]],
             chain's. So does one inside a choice (``around``, those open
             in the scene) of a menu that meets inside the scene: its ways
             meet there, or nowhere the reader could go on at (docs/plan.md
-            Phase 68 item 16g)."""
+            Phase 68 item 16g). But the choices of a menu in a computed
+            call with a `return` in their own lines (``leaves``), as those
+            around it have then, meet there as after any other call: what
+            the others read before it is a scene they share (docs/plan.md
+            Phase 69 item 9b)."""
             at = [c.task[0] for c in ups]
             if meets_of["of"] is not ipdom:
                 meets_of.update({"of": ipdom, "meets": {}, "shut": {
@@ -3665,11 +3669,14 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 far = join, 0
             if not ups or far[1] < len(ups) or not reads_next(ups[-1]):
                 return far
+            apart = any(menu_joins.get(f) != far[0] for f, _k, _s in around)
+            if n in leaves and not apart \
+                    and ops[ups[-1].task[0]].kind != "back":
+                return far
             near = _menu_join(ops, n, ipdom, within, at[:-1], back, meet,
                               asked_before, ends_story)
-            if any(menu_joins.get(f) != far[0] for f, _k, _s in around) \
-                    or near[0] >= 0 and (near[1] or all(
-                        gets_to(alt, near[0], n) for alt in ops[n].alts)):
+            if apart or near[0] >= 0 and (near[1] or all(
+                    gets_to(alt, near[0], n) for alt in ops[n].alts)):
                 return near
             return far
 
@@ -5827,6 +5834,13 @@ def follow_labels(parses: list[tuple[str, FileParse]],
                 for m in range(lo, hi + 1):
                     if within[m] < 0:
                         within[m] = n
+    # The menus with a `return` in their choices' own lines (menu_join).
+    leaves: set[int] = set()
+    for n, op in enumerate(ops):
+        m = within[n] if op.kind == "return" else -1
+        while m >= 0 and m not in leaves:
+            leaves.add(m)
+            m = within[m]
     # 1. Literal flow alone: which labels it reaches.
     first = bytearray(exit_)
     # Each op's next ops, as ``ipdom`` is made from (run's gets_to).
