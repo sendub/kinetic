@@ -1320,6 +1320,16 @@ class ChainCondition:
     # Whether its arms differ only by the sound heard under the lines after
     # it: a decision though no arm shows anything (kinetic_extract.flow).
     heard: bool = False
+    # Whether it is the chain that first reads a challenge's result
+    # (kinetic_extract.challenges; docs/plan.md Phase 69 item 10); each
+    # arm's words as an outcome (None: as its test says), the caption its
+    # call gives, and the words used; and whether it was put where the
+    # challenge is, its first test coming later.
+    challenge: bool = False
+    outcomes: list[Any] | None = None
+    asked_as: str | None = None
+    said: list[Any] = field(default_factory=list)
+    placed: bool = False
     # The label it is the head of the loop of: no question; and, for a
     # chain on one variable, the label it is if the loop changes that.
     loop: str | None = None
@@ -1361,9 +1371,12 @@ class ChainCondition:
                ) -> tuple[str, list[str], list[str], bool]:
         """(prompt, route labels, asides, fell back to English) in
         ``tag``'s words, each choice text through ``choice``."""
+        from .challenges import played_first
         words = Words(tag)
         def name(var: str) -> str:
-            return name_for(self.names, var, tag, self.base)
+            said = name_for(self.names, var, tag, self.base)
+            return words.say("challenge.result") if said == RETURN_NAME \
+                and played_first(self) else said
         labels = [fit(render(p, words, name, choice or (lambda t: t)),
                       LABEL_MAX) for p in self.phrases]
         if self.as_written:
@@ -1373,7 +1386,12 @@ class ChainCondition:
                     mark = f" ({k + 1})"
                     labels[k] = fit(label, LABEL_MAX - len(mark)) + mark
         asides = [words.say("aside", label=label) for label in labels]
-        prompt = fit(words.say("prompt"), PROMPT_MAX)
+        if self.challenge and self.kind in ("words", "ranges"):
+            prompt = text_tags.cut((choice or (lambda t: t))(self.asked_as),
+                                   PROMPT_MAX) if self.asked_as \
+                else fit(words.say(DEFAULT_PROMPT), PROMPT_MAX)
+        else:
+            prompt = fit(words.say("prompt"), PROMPT_MAX)
         return prompt, labels, asides, words.fell_back
 
 
@@ -1893,6 +1911,8 @@ def render(phrase: tuple[Any, ...], words: "Words",
         # Two values compared (item 9p): "love more than trust".
         return words.say(phrase[1], name=_as_text(name(phrase[2])),
                          other=_as_text(name(phrase[3])))
+    if kind == "challenge":
+        return words.say(f"challenge.{phrase[1]}")
     return words.say("otherwise")
 
 
@@ -2398,6 +2418,8 @@ def classify(cond: ChainCondition, sets: list[Assignment],
             cond.phrases[cond.open_arm] = _arm_words(cond, cond.open_arm)
         return [k for k in range(count)
                 if not taken[k] and k != cond.open_arm]
+    if var == RETURN_NAME:
+        cond.unread = unread_reason(var, sets)
     if cond.unread:
         # The reader picks: no value is known, so every arm is one some
         # value takes.
@@ -2508,7 +2530,9 @@ def _follow_asked(cond: ChainCondition, sets: list[Assignment], ties: Any
     choice_values.Ties.asked): its routes keep their words, each with the
     routes there whose value takes it."""
     if cond.kind not in ("ranges", "words") or cond.named is not None \
-            or cond.unread or cond.record.skip_reason is not None:
+            or cond.unread and not ties.taken_back(
+                cond.record, cond.variable) \
+            or cond.record.skip_reason is not None:
         return
     got = ties.asked(cond.record, cond.variable, sets, cond.arm_of)
     if got is None:
@@ -2522,6 +2546,7 @@ def _follow_asked(cond: ChainCondition, sets: list[Assignment], ties: Any
         return
     when[0] += [(k,) for k, value in enumerate(values) if value is NEVER]
     cond.else_kind, cond.kind, cond.traced = cond.kind, "follows", True
+    cond.unread = None
     cond.follow, cond.when = record, when
     cond.tree = ChoiceTree(record, values, [None] * len(values))
 
@@ -3341,6 +3366,11 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
                         out.append(loop_head(cond, event, parsed, after,
                                              first))
                         continue
+                if cond.variable == RETURN_NAME and cond.named is None \
+                        and ties().return_known(cond.record):
+                    # What a `return` gives is known (docs/plan.md Phase 69
+                    # item 10); classify says it where it is not.
+                    cond.unread = None
                 if cond.variable in copied and cond.named is None:
                     # A persistent field's copy read as its value (Phase
                     # 68 item 3): what the reader picks is read again.
@@ -3426,18 +3456,26 @@ def prepare(parses: list[tuple[str, Any]], base: str | None = None,
                         out += process(flow.bodies[one], parsed, rest)
                         continue
                     cond.heard = one == "heard"
+                challenges.say(cond)
                 word(cond)
             flow.bodies[:] = [process(body, parsed, rest)
                               for body in flow.bodies]
             out.append(event)
         return out
 
+    from . import challenges
+    if any(not cond.prepared for cond in chains(parses)):
+        challenges.mark(parses)
     for _rel, parsed in parses:
         parsed.events[:] = process(parsed.events, parsed)
     for tested in chains(parses) if made else []:
         _follow_asked(tested, sets_for(tested),
                       made[0])
     answer()
+    for cond in chains(parses):
+        if challenges.say_after(cond):
+            word(cond)
+    challenges.keep_placed(parses)
     for _rel, parsed in parses:
         for record in parsed.menus:
             if getattr(record, "screen", None) is not None \

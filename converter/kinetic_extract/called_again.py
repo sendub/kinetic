@@ -30,7 +30,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import conditions
+from . import challenges, conditions
 from .flow import (COPIES, NOT_WALKED, READ_ALREADY, _CHANGES,
                    _STORY_KINDS, _Op, _post_dominators, _program,
                    _successors, entry_label, handed_starts, other_starts,
@@ -568,6 +568,8 @@ class _Story:
                     shows.add(n)
                 if not cut and items > WHOLE:
                     return None
+            elif op.step is not None and op.step.handed is not None:
+                loud = True   # its call says where it goes
             elif op.kind == "jump" and op.target is None:
                 computed = True
             elif op.kind == "call" and op.target in labels:
@@ -586,6 +588,8 @@ class _Story:
                 if test is None:
                     shows.add(n)
                     says = True
+                elif test.challenge:
+                    loud = True   # played again, with an outcome of its own
                 elif test.label == name and test.variable in values \
                         and test.loop is None:
                     nexts = [op.alts[test.arm_of(values[test.variable])]]
@@ -837,6 +841,7 @@ def expand(parses: list[tuple[str, FileParse]],
     have = parses[0][1].again
     if have is not None:
         return have
+    challenges.place(parses)
     copies = parses[0][1].again = Copies()
     calls: dict[str, int] = {}
     for _rel, parsed in parses:
@@ -977,6 +982,7 @@ def expand(parses: list[tuple[str, FileParse]],
                 continue
             offer(inner, one, f"{key}/{target}:{order[target]}")
     _move_sites(parses, moves)
+    challenges.hand_over(parses, copies.names)
     return copies
 
 

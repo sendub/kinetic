@@ -15745,8 +15745,38 @@ truthful: an unchecked box means nothing was accepted.
       Ren'Py plays it; diff scanned. Leads: items 16 and 17. Known limit:
       in scenes the game's own code calls, an early `return` inside a
       route is still an ending.
-- [ ] Challenges and their outcomes (item 10).
+- [x] Challenges and their outcomes (item 10). A called screen that the
+      reader plays and that gives a value is a challenge. The test of what
+      it gave is a decision at it, worded with the outcome, and later
+      tests of the same result follow that decision, also through a label
+      that only wraps the screen and through a variable the result is kept
+      in.
+      Decisions taken: a screen counts as played by what it holds, not by
+      its name; "Success" and "Failure" only where one arm is a win and
+      one a loss, a score keeps its test with "Result"; the decision moves
+      up to the challenge only where something is shown before the first
+      test and a later test follows; what a label returns is known only in
+      labels holding a challenge (item 10c widens it); timed choices,
+      `ui.interact`, screens made in Python and settings that are not
+      `persistent` stay as they were.
+      Tests: `test_challenges.py` (59); 20 of the first 39 fail on the old
+      source and 11 of the 20 added later failed before their mend.
+      Subagent: 67 games, 505 challenge calls, 71 with a tested result, 62
+      games unchanged on every count; labels clearer in four, one gains a
+      question whose arms end alike; no decision and no game line lost;
+      cost by instructions 1.004 in all, 1.02 at worst. 1,600 random
+      stories with challenges: one misread, as before; a result asked for
+      again 1,109 to 601 times. 3,000 without challenges convert byte for
+      byte as before. 42 walked in the player.
+      Orchestrator: the change read; an invented story with two challenges
+      asked for a kept result again after the second one, as any later
+      challenge counted as changing it; sent back and mended, and the 16
+      shapes of it all follow; the whole of `run_pytest.py` on the final
+      code, 5,906 passed and 3 failed under a heavy load (two WebKit starts
+      and a time limit), and the 3 pass run again; npm test 3,428, check
+      clean; diff scanned. Leads: items 10c, 16 and 17.
 - [ ] The fight and the room of activities (item 10b).
+- [ ] A called menu's answer (item 10c).
 - [ ] Lines the game's code says (item 11).
 - [ ] Sounds named in the game's code (item 12).
 - [ ] Viewer controls and empty routes (item 13).

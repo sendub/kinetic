@@ -2488,12 +2488,19 @@ What the decision is depends on where the variable is set:
   - a call whose label is not read, of any variable a line sets ("Values
     around calls", above);
   - for a label's parameter, the label and each `return` of its call, and
-    for `_return` every call, `return` and `call screen`;
+    for `_return` every `return` but `return _return`, which gives its
+    literal (none written: None) in a label with a challenge in it and may
+    give anything in another, and every `call screen`, which may give
+    anything unless its buttons say what (Phase 69 item 10);
   - for an attribute (`pal.oil`), every line that sets an attribute of that
     name, whoever's it is; a property is never carried;
   - for what a collection holds (`len(jars)`, `"oil" in jars`), each line
     that changes it in place, and from a line that hands it on
-    (`$ shelf = jars`) everything after.
+    (`$ shelf = jars`) everything after. A variable whose value may be a
+    collection is changed by every such line; one kept from a screen
+    (`$ oven = _return`, `$ oven = renpy.call_screen("knead")`) is no
+    collection where each `Return(...)` of that screen, or `return` of the
+    label called, gives a number, a text or a truth.
 
   A scene that a shown screen's button jumps to may be come to from
   anywhere, so its tests go only by questions inside it; the lines of one
@@ -2611,7 +2618,8 @@ no decision)`. An arm no call's value takes is dropped, `if arm never taken:
 no call of label scene gives n a value it takes`.
 
 Any other chain on a variable a place the converter does not read sets
-(a parameter some call gives an expression too), and one on `_return`,
+(a parameter some call gives an expression too), and one on `_return`
+where no label with a challenge gave it (Challenges, below),
 is a decision as above, its kind found from the places it does read: the
 reader picks. Its `branchDetection` note ends with why, `r is set from a
 call to renpy.random.randint at game/script.rpy:12: the reader picks`
@@ -3139,6 +3147,105 @@ row, reported `screen choice unsupported (...)`, as a menu.
 A screen of the other kind, one the story comes back to (a map, a room,
 a fight's controls), is a screen hub, below.
 
+### Challenges
+
+A challenge is a `call screen` the reader plays: a lock to pick, a race
+against a bar, a test of skill (docs/plan.md Phase 69 item 10;
+`kinetic_extract/challenges.py`). Kinetic plays none, so the reader says
+how it went, once for each call, where the challenge is:
+
+```renpy
+call screen lockpick("The lock clicks open.", "The pick snaps.")
+if _return:
+    "You step inside."
+else:
+    "You walk round to the window."
+```
+
+is a decision "What happens next?" with the routes "The lock clicks
+open." and "The pick snaps.".
+
+- **Which screens.** What the screen gives back is decided by the play:
+  a `timer` returns a value, a `Return` gives one worked out
+  (`Return(bar > 40)`) or stands in an `If(...)`, or the screen has no
+  `Return`, `Jump` or `Call` of its own and adds a game drawn in Python
+  (`add LockGame()`). A screen with two or more buttons that return
+  literals, a time limit on them or not (or one such button beside one
+  that returns a variable, `Return(pick_a)`), buttons made in a loop or
+  an `input` asks the reader for an answer: it is read as before
+  (Choices made on a screen, Conditions).
+- **Where the result is read.** By the first `if` chain that tests
+  `_return` or a variable it is copied to (`$ won = _return`, `$ won =
+  renpy.call_screen("lockpick")`), in the label that calls the screen or,
+  after `return _return`, in the one that calls that label (a wrapper).
+  Each call of a wrapper that tests the result itself is read by itself
+  (Labels called again), though it shows nothing.
+- **Later tests follow.** A second test of the same result takes the
+  route picked there, until the result is set again: one kept in a
+  variable (`$ oven = _return`) is not asked for again after another
+  challenge, only `_return` itself is. Where the variable may hold the
+  result of one challenge or of another, by the way the story came, the
+  test asks, as a decision follows one other; one on what a screen of
+  the game's own Python may have given may ask too. A wrapper that gives
+  its own value (`return True` in one arm, `return False` after it) is
+  followed too: what a `return` gives is known where it is a literal and
+  the label has a challenge in it, or calls one that has. A menu in a
+  called label that returns what was picked is not a challenge: a test
+  on that asks, as before. Where something is shown between the
+  challenge and its first test, the decision is put at the challenge
+  (its id starts with `challenge-`), its routes with no line of their
+  own yet, and the test follows it. An outcome that shows nothing and
+  that no later test reads is no route.
+- **The words.** The texts the call passes, by the name of the parameter
+  each goes to, in the screen or in the label that wraps it: a name with
+  `win`, `won`, `success`, `good`, `pass` or the like gives the route of
+  the success, one with `lose`, `fail`, `bad`, `miss` the failure's, and
+  `title`, `prompt`, `question`, `goal`, `message` or the like the
+  caption. Only a text written in the call counts, no label's or file's
+  name; the game's `strings` translate it. Without one the routes are
+  "Success" and "Failure" and the caption "What happens next?", in the
+  story's language. They are given where the chain has one arm for each:
+  `if _return:`, `if won == True:`, `if result == "win":` (a value that is
+  one of those words). Another test keeps its words, `_return` in them
+  said "Result": "Result 75 or more". `--condition-names` names `_return`
+  or the variable, and the hints file's `decisions` words any decision.
+- **Labels handed over.** In a label whose every call names two labels,
+  `call pick("shed_open", "shed_shut")`, `jump expression good` goes, for
+  each call, to the label that call names.
+
+**A losing outcome dropped, or a route.** An outcome that only plays the
+challenge again ("Try again.", then a `jump` back to it), straight or
+through a wrapper, is no route: the challenge is read as won, and its
+lines are dropped as `losing outcome` (Rolls, pools and minigames). An
+outcome with lines of its own that the story goes on from, or ends with,
+is a route.
+
+**A menu in the challenge's place.** Some games have a setting that shows
+a plain menu of the outcomes instead:
+
+```renpy
+label pick(good, bad):
+    if persistent.skip_games:
+        menu:
+            "Win it":
+                return True
+            "Lose it":
+                return False
+    call screen lockpick(good, bad)
+    return _return
+```
+
+Where one value of a `persistent` field leads to a menu first and the
+other to a challenge, and every choice gives an outcome the challenge
+has (a value returned, a label gone to, a variable set), the field is
+settled to the menu's value, and that menu is the decision. The ledger's
+`settings` lists it with the kind `menu`. The hints file's `settings`
+wins: `{"persistent.skip_games": false}` reads the challenge.
+
+Not read so: a screen made in Python or called by a computed name, one
+that only sets a variable, a wrapper's texts put together in an
+expression. `ui.interact()` after a `show screen` is no challenge either.
+
 ### Free-roam games
 
 In a free-roam game the reader goes where a scene waits: a map, rooms or
@@ -3539,6 +3646,8 @@ before the chains are read:
   expression), or sets only in its own menus with no options screen (a
   choice it keeps in persistent data, an age gate) is not settled
   unless every value it takes is one; its chains are read as before.
+- **A menu instead of a challenge.** A field one value of which shows a
+  menu of a challenge's outcomes takes that value (Challenges, above).
 - **The platform.** `renpy.variant(...)` is a desktop build's: `pc`
   and `large` true, `mobile`, `touch`, `small` and the rest false.
 - **Ren'Py's own state**, in an `if` chain only (docs/plan.md Phase 69
@@ -4083,7 +4192,8 @@ values shown in text).
 - **A roll or a minigame whose losing outcome plays it again**: an `if`
   chain on a value drawn at random (every place the scripts set it
   draws it: `$ luck = renpy.random.randint(1, 6)`, `randint(1, 3)` in a
-  `python` block), on `_return` just after a `call screen`, or on what
+  `python` block), on `_return` just after a `call screen` or a call of
+  a label that plays one and passes its result on (Challenges), or on what
   `ui.interact()` or `renpy.call_screen` gives just after a `show
   screen` (an exam's answer, a bar stopped in the middle). An arm whose
   way comes back to the chain, or to the same screen or draw earlier in

@@ -310,7 +310,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "يليه اختيار آخر.",
     "converter.menu.follows": "اختيارك السابق يحدد ما يلي.",
     "converter.menu.prompt": "ماذا يحدث بعد ذلك؟",
-    "converter.menu.timeout": "(دع الوقت ينفد)"
+    "converter.menu.timeout": "(دع الوقت ينفد)",
+    "converter.challenge.won": "نجاح",
+    "converter.challenge.lost": "فشل",
+    "converter.challenge.result": "النتيجة"
   },
   "bg": {
     "page.title": "Kinetic",
@@ -590,7 +593,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Следва друг избор.",
     "converter.menu.follows": "Предишният ви избор решава какво следва.",
     "converter.menu.prompt": "Какво ще се случи после?",
-    "converter.menu.timeout": "(Оставете времето да изтече)"
+    "converter.menu.timeout": "(Оставете времето да изтече)",
+    "converter.challenge.won": "Успех",
+    "converter.challenge.lost": "Неуспех",
+    "converter.challenge.result": "Резултат"
   },
   "ca": {
     "page.title": "Kinetic",
@@ -877,7 +883,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Ve una altra elecció.",
     "converter.menu.follows": "La vostra elecció anterior decideix el que ve després.",
     "converter.menu.prompt": "Què passa ara?",
-    "converter.menu.timeout": "(Deixeu que s'acabi el temps)"
+    "converter.menu.timeout": "(Deixeu que s'acabi el temps)",
+    "converter.challenge.won": "Èxit",
+    "converter.challenge.lost": "Fracàs",
+    "converter.challenge.result": "Resultat"
   },
   "cs": {
     "page.title": "Kinetic",
@@ -1171,7 +1180,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Následuje další volba.",
     "converter.menu.follows": "Vaše dřívější volba rozhoduje o tom, co následuje.",
     "converter.menu.prompt": "Co se stane dál?",
-    "converter.menu.timeout": "(Nechte čas vypršet)"
+    "converter.menu.timeout": "(Nechte čas vypršet)",
+    "converter.challenge.won": "Úspěch",
+    "converter.challenge.lost": "Neúspěch",
+    "converter.challenge.result": "Výsledek"
   },
   "da": {
     "page.title": "Kinetic",
@@ -1451,7 +1463,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Der følger endnu et valg.",
     "converter.menu.follows": "Dit tidligere valg afgør, hvad der følger.",
     "converter.menu.prompt": "Hvad sker der nu?",
-    "converter.menu.timeout": "(Lad tiden løbe ud)"
+    "converter.menu.timeout": "(Lad tiden løbe ud)",
+    "converter.challenge.won": "Det lykkes",
+    "converter.challenge.lost": "Det mislykkes",
+    "converter.challenge.result": "Resultat"
   },
   "de": {
     "page.title": "Kinetic",
@@ -1731,7 +1746,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Es folgt eine weitere Wahl.",
     "converter.menu.follows": "Deine frühere Wahl entscheidet, was folgt.",
     "converter.menu.prompt": "Wie geht es weiter?",
-    "converter.menu.timeout": "(Lass die Zeit ablaufen)"
+    "converter.menu.timeout": "(Lass die Zeit ablaufen)",
+    "converter.challenge.won": "Erfolg",
+    "converter.challenge.lost": "Misserfolg",
+    "converter.challenge.result": "Ergebnis"
   },
   "el": {
     "page.title": "Kinetic",
@@ -2011,7 +2029,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Ακολουθεί άλλη επιλογή.",
     "converter.menu.follows": "Η προηγούμενη επιλογή σας καθορίζει τι ακολουθεί.",
     "converter.menu.prompt": "Τι συμβαίνει μετά;",
-    "converter.menu.timeout": "(Αφήστε τον χρόνο να τελειώσει)"
+    "converter.menu.timeout": "(Αφήστε τον χρόνο να τελειώσει)",
+    "converter.challenge.won": "Επιτυχία",
+    "converter.challenge.lost": "Αποτυχία",
+    "converter.challenge.result": "Αποτέλεσμα"
   },
   "es": {
     "page.title": "Kinetic",
@@ -2298,7 +2319,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Sigue otra elección.",
     "converter.menu.follows": "Tu elección anterior decide lo que sigue.",
     "converter.menu.prompt": "¿Qué pasa después?",
-    "converter.menu.timeout": "(Deja que se acabe el tiempo)"
+    "converter.menu.timeout": "(Deja que se acabe el tiempo)",
+    "converter.challenge.won": "Éxito",
+    "converter.challenge.lost": "Fracaso",
+    "converter.challenge.result": "Resultado"
   },
   "es-419": {
     "page.title": "Kinetic",
@@ -2585,7 +2609,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Sigue otra elección.",
     "converter.menu.follows": "Tu elección anterior decide lo que sigue.",
     "converter.menu.prompt": "¿Qué pasa después?",
-    "converter.menu.timeout": "(Deja que se acabe el tiempo)"
+    "converter.menu.timeout": "(Deja que se acabe el tiempo)",
+    "converter.challenge.won": "Éxito",
+    "converter.challenge.lost": "Fracaso",
+    "converter.challenge.result": "Resultado"
   },
   "fa": {
     "page.title": "Kinetic",
@@ -2865,7 +2892,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "انتخاب دیگری در پیش است.",
     "converter.menu.follows": "انتخاب قبلی شما تعیین می‌کند چه در پیش است.",
     "converter.menu.prompt": "بعد چه می‌شود؟",
-    "converter.menu.timeout": "(بگذارید زمان تمام شود)"
+    "converter.menu.timeout": "(بگذارید زمان تمام شود)",
+    "converter.challenge.won": "موفقیت",
+    "converter.challenge.lost": "شکست",
+    "converter.challenge.result": "نتیجه"
   },
   "fi": {
     "page.title": "Kinetic",
@@ -3145,7 +3175,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Seuraavaksi tulee toinen valinta.",
     "converter.menu.follows": "Aiempi valintasi ratkaisee, mitä seuraa.",
     "converter.menu.prompt": "Mitä seuraavaksi tapahtuu?",
-    "converter.menu.timeout": "(Anna ajan loppua)"
+    "converter.menu.timeout": "(Anna ajan loppua)",
+    "converter.challenge.won": "Onnistuminen",
+    "converter.challenge.lost": "Epäonnistuminen",
+    "converter.challenge.result": "Tulos"
   },
   "fr": {
     "page.title": "Kinetic",
@@ -3432,7 +3465,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Un autre choix suit.",
     "converter.menu.follows": "Votre choix précédent décide de la suite.",
     "converter.menu.prompt": "Que se passe-t-il ensuite ?",
-    "converter.menu.timeout": "(Laisser le temps s'écouler)"
+    "converter.menu.timeout": "(Laisser le temps s'écouler)",
+    "converter.challenge.won": "Réussite",
+    "converter.challenge.lost": "Échec",
+    "converter.challenge.result": "Résultat"
   },
   "he": {
     "page.title": "Kinetic",
@@ -3719,7 +3755,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "בהמשך בחירה נוספת.",
     "converter.menu.follows": "הבחירה הקודמת שלך קובעת מה יבוא.",
     "converter.menu.prompt": "מה קורה עכשיו?",
-    "converter.menu.timeout": "(לתת לזמן להיגמר)"
+    "converter.menu.timeout": "(לתת לזמן להיגמר)",
+    "converter.challenge.won": "הצלחה",
+    "converter.challenge.lost": "כישלון",
+    "converter.challenge.result": "תוצאה"
   },
   "hi": {
     "page.title": "Kinetic",
@@ -3999,7 +4038,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "आगे एक और विकल्प है।",
     "converter.menu.follows": "आपका पिछला चुनाव तय करता है कि आगे क्या होगा।",
     "converter.menu.prompt": "आगे क्या होता है?",
-    "converter.menu.timeout": "(समय समाप्त होने दें)"
+    "converter.menu.timeout": "(समय समाप्त होने दें)",
+    "converter.challenge.won": "सफलता",
+    "converter.challenge.lost": "असफलता",
+    "converter.challenge.result": "परिणाम"
   },
   "hr": {
     "page.title": "Kinetic",
@@ -4286,7 +4328,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Slijedi još jedan izbor.",
     "converter.menu.follows": "Vaš raniji izbor određuje što slijedi.",
     "converter.menu.prompt": "Što se događa dalje?",
-    "converter.menu.timeout": "(Pustite da vrijeme istekne)"
+    "converter.menu.timeout": "(Pustite da vrijeme istekne)",
+    "converter.challenge.won": "Uspjeh",
+    "converter.challenge.lost": "Neuspjeh",
+    "converter.challenge.result": "Rezultat"
   },
   "hu": {
     "page.title": "Kinetic",
@@ -4566,7 +4611,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Újabb választás következik.",
     "converter.menu.follows": "Korábbi választása dönti el, mi következik.",
     "converter.menu.prompt": "Mi történik ezután?",
-    "converter.menu.timeout": "(Hagyja lejárni az időt)"
+    "converter.menu.timeout": "(Hagyja lejárni az időt)",
+    "converter.challenge.won": "Siker",
+    "converter.challenge.lost": "Kudarc",
+    "converter.challenge.result": "Eredmény"
   },
   "id": {
     "page.title": "Kinetic",
@@ -4839,7 +4887,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Pilihan lain menyusul.",
     "converter.menu.follows": "Pilihan Anda sebelumnya menentukan apa yang terjadi selanjutnya.",
     "converter.menu.prompt": "Apa yang terjadi selanjutnya?",
-    "converter.menu.timeout": "(Biarkan waktu habis)"
+    "converter.menu.timeout": "(Biarkan waktu habis)",
+    "converter.challenge.won": "Berhasil",
+    "converter.challenge.lost": "Gagal",
+    "converter.challenge.result": "Hasil"
   },
   "it": {
     "page.title": "Kinetic",
@@ -5126,7 +5177,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Segue un’altra scelta.",
     "converter.menu.follows": "La tua scelta precedente decide ciò che segue.",
     "converter.menu.prompt": "Che cosa succede ora?",
-    "converter.menu.timeout": "(Lascia scadere il tempo)"
+    "converter.menu.timeout": "(Lascia scadere il tempo)",
+    "converter.challenge.won": "Successo",
+    "converter.challenge.lost": "Fallimento",
+    "converter.challenge.result": "Risultato"
   },
   "ja": {
     "page.title": "Kinetic",
@@ -5399,7 +5453,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "続いて、もう一つの選択があります。",
     "converter.menu.follows": "この先の展開は、以前の選択で決まります。",
     "converter.menu.prompt": "次はどうなりますか？",
-    "converter.menu.timeout": "（時間切れまで待つ）"
+    "converter.menu.timeout": "（時間切れまで待つ）",
+    "converter.challenge.won": "成功",
+    "converter.challenge.lost": "失敗",
+    "converter.challenge.result": "結果"
   },
   "ko": {
     "page.title": "Kinetic",
@@ -5672,7 +5729,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "또 다른 선택이 이어집니다.",
     "converter.menu.follows": "앞선 선택에 따라 다음 내용이 정해집니다.",
     "converter.menu.prompt": "다음에는 어떻게 될까요?",
-    "converter.menu.timeout": "(시간이 다 될 때까지 기다리기)"
+    "converter.menu.timeout": "(시간이 다 될 때까지 기다리기)",
+    "converter.challenge.won": "성공",
+    "converter.challenge.lost": "실패",
+    "converter.challenge.result": "결과"
   },
   "ms": {
     "page.title": "Kinetic",
@@ -5945,7 +6005,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Satu lagi pilihan menyusul.",
     "converter.menu.follows": "Pilihan anda sebelum ini menentukan apa yang menyusul.",
     "converter.menu.prompt": "Apa yang berlaku seterusnya?",
-    "converter.menu.timeout": "(Biarkan masa tamat)"
+    "converter.menu.timeout": "(Biarkan masa tamat)",
+    "converter.challenge.won": "Berjaya",
+    "converter.challenge.lost": "Gagal",
+    "converter.challenge.result": "Keputusan"
   },
   "nb": {
     "page.title": "Kinetic",
@@ -6225,7 +6288,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Enda et valg følger.",
     "converter.menu.follows": "Det tidligere valget ditt avgjør hva som følger.",
     "converter.menu.prompt": "Hva skjer nå?",
-    "converter.menu.timeout": "(La tiden renne ut)"
+    "converter.menu.timeout": "(La tiden renne ut)",
+    "converter.challenge.won": "Det lykkes",
+    "converter.challenge.lost": "Det mislykkes",
+    "converter.challenge.result": "Resultat"
   },
   "nl": {
     "page.title": "Kinetic",
@@ -6505,7 +6571,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Er volgt nog een keuze.",
     "converter.menu.follows": "Je eerdere keuze bepaalt wat er volgt.",
     "converter.menu.prompt": "Wat gebeurt er nu?",
-    "converter.menu.timeout": "(Laat de tijd verlopen)"
+    "converter.menu.timeout": "(Laat de tijd verlopen)",
+    "converter.challenge.won": "Gelukt",
+    "converter.challenge.lost": "Mislukt",
+    "converter.challenge.result": "Resultaat"
   },
   "pl": {
     "page.title": "Kinetic",
@@ -6799,7 +6868,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Następuje kolejny wybór.",
     "converter.menu.follows": "Wcześniejszy wybór decyduje o tym, co nastąpi.",
     "converter.menu.prompt": "Co dalej?",
-    "converter.menu.timeout": "(Pozwól, aby czas minął)"
+    "converter.menu.timeout": "(Pozwól, aby czas minął)",
+    "converter.challenge.won": "Sukces",
+    "converter.challenge.lost": "Porażka",
+    "converter.challenge.result": "Wynik"
   },
   "pt-BR": {
     "page.title": "Kinetic",
@@ -7086,7 +7158,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "A seguir, outra escolha.",
     "converter.menu.follows": "Sua escolha anterior decide o que vem a seguir.",
     "converter.menu.prompt": "O que acontece agora?",
-    "converter.menu.timeout": "(Deixe o tempo acabar)"
+    "converter.menu.timeout": "(Deixe o tempo acabar)",
+    "converter.challenge.won": "Sucesso",
+    "converter.challenge.lost": "Fracasso",
+    "converter.challenge.result": "Resultado"
   },
   "pt-PT": {
     "page.title": "Kinetic",
@@ -7373,7 +7448,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Segue-se outra escolha.",
     "converter.menu.follows": "A sua escolha anterior decide o que se segue.",
     "converter.menu.prompt": "O que acontece a seguir?",
-    "converter.menu.timeout": "(Deixar o tempo esgotar-se)"
+    "converter.menu.timeout": "(Deixar o tempo esgotar-se)",
+    "converter.challenge.won": "Sucesso",
+    "converter.challenge.lost": "Fracasso",
+    "converter.challenge.result": "Resultado"
   },
   "ro": {
     "page.title": "Kinetic",
@@ -7660,7 +7738,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Urmează o altă alegere.",
     "converter.menu.follows": "Alegerea ta de mai devreme decide ce urmează.",
     "converter.menu.prompt": "Ce se întâmplă mai departe?",
-    "converter.menu.timeout": "(Lasă timpul să expire)"
+    "converter.menu.timeout": "(Lasă timpul să expire)",
+    "converter.challenge.won": "Reușită",
+    "converter.challenge.lost": "Eșec",
+    "converter.challenge.result": "Rezultat"
   },
   "ru": {
     "page.title": "Kinetic",
@@ -7954,7 +8035,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Далее ещё один выбор.",
     "converter.menu.follows": "От вашего прежнего выбора зависит продолжение.",
     "converter.menu.prompt": "Что будет дальше?",
-    "converter.menu.timeout": "(Дать времени истечь)"
+    "converter.menu.timeout": "(Дать времени истечь)",
+    "converter.challenge.won": "Успех",
+    "converter.challenge.lost": "Неудача",
+    "converter.challenge.result": "Результат"
   },
   "sk": {
     "page.title": "Kinetic",
@@ -8248,7 +8332,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Nasleduje ďalšia voľba.",
     "converter.menu.follows": "Vaša skoršia voľba rozhoduje o tom, čo nasleduje.",
     "converter.menu.prompt": "Čo sa stane ďalej?",
-    "converter.menu.timeout": "(Nechať čas vypršať)"
+    "converter.menu.timeout": "(Nechať čas vypršať)",
+    "converter.challenge.won": "Úspech",
+    "converter.challenge.lost": "Neúspech",
+    "converter.challenge.result": "Výsledok"
   },
   "sv": {
     "page.title": "Kinetic",
@@ -8528,7 +8615,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Ännu ett val följer.",
     "converter.menu.follows": "Ditt tidigare val avgör vad som följer.",
     "converter.menu.prompt": "Vad händer nu?",
-    "converter.menu.timeout": "(Låt tiden rinna ut)"
+    "converter.menu.timeout": "(Låt tiden rinna ut)",
+    "converter.challenge.won": "Det lyckas",
+    "converter.challenge.lost": "Det misslyckas",
+    "converter.challenge.result": "Resultat"
   },
   "sw": {
     "page.title": "Kinetic",
@@ -8808,7 +8898,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Chaguo lingine linafuata.",
     "converter.menu.follows": "Chaguo lako la awali linaamua kinachofuata.",
     "converter.menu.prompt": "Nini kitatokea baadaye?",
-    "converter.menu.timeout": "(Acha muda uishe)"
+    "converter.menu.timeout": "(Acha muda uishe)",
+    "converter.challenge.won": "Mafanikio",
+    "converter.challenge.lost": "Kushindwa",
+    "converter.challenge.result": "Matokeo"
   },
   "th": {
     "page.title": "Kinetic",
@@ -9081,7 +9174,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "ต่อไปมีตัวเลือกอีกครั้ง",
     "converter.menu.follows": "ตัวเลือกก่อนหน้าของคุณจะกำหนดสิ่งที่ตามมา",
     "converter.menu.prompt": "จะเกิดอะไรขึ้นต่อไป",
-    "converter.menu.timeout": "(ปล่อยให้หมดเวลา)"
+    "converter.menu.timeout": "(ปล่อยให้หมดเวลา)",
+    "converter.challenge.won": "สำเร็จ",
+    "converter.challenge.lost": "ล้มเหลว",
+    "converter.challenge.result": "ผลลัพธ์"
   },
   "tr": {
     "page.title": "Kinetic",
@@ -9361,7 +9457,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Ardından başka bir seçim geliyor.",
     "converter.menu.follows": "Önceki seçiminiz bundan sonrasını belirliyor.",
     "converter.menu.prompt": "Şimdi ne olacak?",
-    "converter.menu.timeout": "(Sürenin dolmasını bekle)"
+    "converter.menu.timeout": "(Sürenin dolmasını bekle)",
+    "converter.challenge.won": "Başarı",
+    "converter.challenge.lost": "Başarısızlık",
+    "converter.challenge.result": "Sonuç"
   },
   "uk": {
     "page.title": "Kinetic",
@@ -9655,7 +9754,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Далі ще один вибір.",
     "converter.menu.follows": "Ваш попередній вибір визначає, що буде далі.",
     "converter.menu.prompt": "Що станеться далі?",
-    "converter.menu.timeout": "(Дати часу закінчитися)"
+    "converter.menu.timeout": "(Дати часу закінчитися)",
+    "converter.challenge.won": "Успіх",
+    "converter.challenge.lost": "Невдача",
+    "converter.challenge.result": "Результат"
   },
   "ur": {
     "page.title": "Kinetic",
@@ -9935,7 +10037,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "آگے ایک اور انتخاب ہے۔",
     "converter.menu.follows": "آپ کا پچھلا انتخاب طے کرتا ہے کہ آگے کیا ہوگا۔",
     "converter.menu.prompt": "آگے کیا ہوتا ہے؟",
-    "converter.menu.timeout": "(وقت ختم ہونے دیں)"
+    "converter.menu.timeout": "(وقت ختم ہونے دیں)",
+    "converter.challenge.won": "کامیابی",
+    "converter.challenge.lost": "ناکامی",
+    "converter.challenge.result": "نتیجہ"
   },
   "vi": {
     "page.title": "Kinetic",
@@ -10208,7 +10313,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "Tiếp theo là một lựa chọn khác.",
     "converter.menu.follows": "Lựa chọn trước đó của bạn quyết định điều tiếp theo.",
     "converter.menu.prompt": "Chuyện gì xảy ra tiếp theo?",
-    "converter.menu.timeout": "(Để hết thời gian)"
+    "converter.menu.timeout": "(Để hết thời gian)",
+    "converter.challenge.won": "Thành công",
+    "converter.challenge.lost": "Thất bại",
+    "converter.challenge.result": "Kết quả"
   },
   "zh-Hans": {
     "page.title": "Kinetic",
@@ -10481,7 +10589,10 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "接下来还有一个选择。",
     "converter.menu.follows": "你之前的选择决定接下来的内容。",
     "converter.menu.prompt": "接下来会发生什么？",
-    "converter.menu.timeout": "（让时间耗尽）"
+    "converter.menu.timeout": "（让时间耗尽）",
+    "converter.challenge.won": "成功",
+    "converter.challenge.lost": "失败",
+    "converter.challenge.result": "结果"
   },
   "zh-Hant": {
     "page.title": "Kinetic",
@@ -10754,6 +10865,9 @@ export const LOCALES: Readonly<Record<string, Catalogue>> = {
     "converter.menu.next": "接下來還有一個選擇。",
     "converter.menu.follows": "你之前的選擇決定接下來的內容。",
     "converter.menu.prompt": "接下來會發生什麼？",
-    "converter.menu.timeout": "（讓時間耗盡）"
+    "converter.menu.timeout": "（讓時間耗盡）",
+    "converter.challenge.won": "成功",
+    "converter.challenge.lost": "失敗",
+    "converter.challenge.result": "結果"
   }
 };

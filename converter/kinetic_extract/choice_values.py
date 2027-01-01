@@ -83,6 +83,12 @@ DEEP_MAX = 8
 # make of those.
 _BEFORE = 1
 _START = 2
+# How many steps back from a test on `_return` what gave it is looked for.
+LAST_MAX = 400
+# A `return _return` leaves it as it was.
+KEPT = object()
+_TAKES_RETURN_RE = re.compile(
+    r"\s*\$?\s*([\w.]+)\s*=\s*\(?_return\)?\s*")
 # A line of a screen that may keep one of its buttons from the reader.
 _MAY_HIDE_RE = re.compile(
     r"^(?:if|elif|else|for|showif|use)\b|\bsensitive\b|\bIf\s*\(")
@@ -250,6 +256,12 @@ class Ties:
         self._conds: dict[int, tuple[str, list[Any]]] = {}
         self._arm_ids: dict[int, list[int]] = {}
         self._alts: dict[int, list[int]] = {}
+        # The variables a known `return` may give a value (taken_back).
+        self._from_return: dict[str, bool] = {}
+        # What gave `_return` at a node (last_given).
+        self._last: dict[int, frozenset[int] | None] = {}
+        # The labels whose `return`s come of a challenge (returned).
+        self._challenged: set[int] | None = None
         self._alt_of: dict[int, tuple[int, int]] = {}
         blocks: list[list[int]] = []
         returning = {name for _rel, parsed in parses
@@ -713,6 +725,8 @@ class Ties:
                 continue
             got = facts[ctx][n]
             if self._is_return[n]:
+                if n in moves:
+                    got = known.past(n, got)   # what it returns
                 if ctx is None:
                     if not top:
                         for call in self._back_to(n):
@@ -891,7 +905,9 @@ class Ties:
         goes to a label that does."""
         got = self._parts.get(var)
         if got is None:
-            setting = {*known.at, *known.adds}
+            # What a screen's way on sets, at the screen.
+            setting = {self._alt_of[n][0] if n in self._alt_of else n
+                       for n in (*known.at, *known.adds)}
             there = {to for n in setting if (to := self._label_of(n)) >= 0}
             holding = {fork for n in (*setting, *(
                 m for to in there for m in self._to_label.get(to, ())))
@@ -1092,9 +1108,186 @@ class Ties:
             raise
         return self._vars[var]
 
+    def returned(self, n: int) -> Any:
+        """What the `return` at ``n`` leaves in `_return`: its literal, None
+        where it gives none, KEPT for `return _return`, else UNKNOWN, as it
+        is in a label with no challenge (kinetic_extract.challenges.mark)."""
+        text = self._ops[n].statement.strip()
+        text = text[len("return"):].strip() if text.startswith("return") \
+            else ""
+        if text in ("_return", "(_return)"):
+            return KEPT
+        if self._challenged is None:
+            self._challenged = {
+                self._labels.get(name, -2)
+                for name in self._parses[0][1].challenged}
+        # A block's steps stand after every label: the outermost `if` or
+        # menu that holds it says which it is in.
+        outer = [n, *self._holders_of(n)][-1]
+        if self._label_of(outer) not in self._challenged:
+            return UNKNOWN
+        try:
+            return conditions.literal_node(
+                ast.parse(text, mode="eval").body) if text else None
+        except (SyntaxError, ValueError):
+            return UNKNOWN
+
+    def _read_returned(self, sets: list[Assignment]) -> _Sets:
+        """Where `_return` changes (docs/plan.md Phase 69 item 10): each
+        `return`, which gives its literal, a choice made on a screen, its
+        button's; past any other `call screen`, a call that is not read and
+        a line that sets it, it may be anything."""
+        out = _Sets(gives=[(UNKNOWN, None), (UNKNOWN, None)], partly=True)
+
+        def give(n: int, values: Iterable[Any], source: str | None) -> None:
+            bits = 0
+            for value in values:
+                if value is UNKNOWN:
+                    bits |= out.unknown()
+                    continue
+                bits |= 1 << len(out.gives)
+                out.gives.append((value, source))
+            out.at[n] = (bits, False)
+
+        for n in self._returns:
+            value = self.returned(n)
+            if value is not KEPT:
+                give(n, [value], self._ops[n].source)
+        for n, op in enumerate(self._ops):
+            record = self._record_at.get(n)
+            screen = getattr(record, "screen", None)
+            if screen is not None and len(screen.routes) \
+                    == len(self._alts[n]):
+                for alt, buttons in zip(self._alts[n], screen.routes):
+                    if buttons:
+                        give(alt, [b.value for b in buttons], op.source)
+            elif op.statement.startswith("call screen") \
+                    and op.kind in ("fork", "goto"):
+                give(self._alts[n][-1] if op.kind == "fork" else n,
+                     [UNKNOWN], None)
+            elif n in self._callees and not self._callees[n]:
+                give(n, [UNKNOWN], None)
+        for a in sets:
+            for n in (*self._sources.get(a.source, ()),
+                      *self._block_at(a.source)):
+                give(n, [UNKNOWN], None)
+        tests = self._tests.get("_return", ())
+        out.inside = self._leading_to([*out.at, *tests], False)
+        out.leading = self._leading_to(tests, True)
+        return out
+
+    def last_given(self, at: int) -> frozenset[int] | None:
+        """The nodes that may have given `_return` its value as the story
+        comes to ``at``, looking straight back from it; None when one gives
+        what is not known, or there are too many ways."""
+        if at in self._last:
+            return self._last[at]
+        self._last[at] = None
+        if not self._parses[0][1].challenged:
+            return None
+        givers: set[int] = set()
+        seen, todo = {at}, [at]
+        known = self._sets_of("_return", conditions.sets_of(
+            "_return", self._assigned))
+        while todo:
+            n = todo.pop()
+            if len(seen) > LAST_MAX:
+                return None
+            back = [*self._preds[n], *self._calls_of.get(n, ())]
+            if not back or known is None:
+                return None
+            for p in back:
+                if p in self._callees and p not in self._calls_of.get(n, ()):
+                    ends = [end for entry in self._callees[p]
+                            for end in self._ends_of(entry)]
+                    if not ends or self._ops[p].target is None:
+                        return None
+                    for end in ends:
+                        if self.returned(end) is KEPT:
+                            if end not in seen:
+                                seen.add(end)
+                                todo.append(end)
+                        else:
+                            givers.add(end)
+                elif p in known.at:
+                    givers.add(p)
+                elif p not in seen:
+                    seen.add(p)
+                    todo.append(p)
+        if any(known.gives[bit][0] is UNKNOWN for n in givers
+               for bit in _bits(known.at[n][0])):
+            return None
+        self._last[at] = frozenset(givers)
+        return self._last[at]
+
+    def return_known(self, record: Any) -> bool:
+        """Whether what `_return` holds at the chain ``record`` is known."""
+        at = self._at(record)
+        try:
+            return at is not None and bool(self.last_given(at))
+        except _TooLarge:
+            return False
+
+    def taken_back(self, record: Any, var: str) -> bool:
+        """Whether a `return` of what is known may give ``var`` its value
+        for the chain ``record``: it is `_return`, or a line sets it from
+        that."""
+        if var == "_return":
+            return self.return_known(record)
+        if var not in self._from_return:
+            self._from_return[var] = False
+            try:
+                self._from_return[var] = any(
+                    self._given_back(a, self._sources.get(a.source, []))
+                    for a in conditions.sets_of(var, self._assigned))
+            except _TooLarge:
+                pass
+        return self._from_return[var]
+
+    def _given_back(self, a: Assignment, nodes: list[int]) -> list[Any]:
+        """The values the line ``a``, `$ x = _return` at ``nodes``, may take
+        from the calls straight before it; none when one is not known."""
+        if a.value.strip() != "_return" or a.op != "=":
+            return []
+        out: list[Any] = []
+        for n in nodes:
+            ends = [end for entry in self._callees.get(n - 1, ())
+                    for end in self._ends_of(entry)]
+            if not ends or self._ops[n - 1].target is None:
+                return []
+            out += [self.returned(end) for end in ends]
+        return [] if UNKNOWN in out or KEPT in out else out
+
+    def _taken_back(self, a: Assignment, nodes: list[int]) -> list[int]:
+        """The `return`s whose value the line ``a``, `$ x = _return` at
+        ``nodes``, gives its variable, each straight before it: every call
+        they go back to is followed by such a line; else none."""
+        if a.value.strip() != "_return" or a.op != "=":
+            return []
+        ends: list[int] = []
+        for n in nodes:
+            entries = self._callees.get(n - 1, ())
+            if not entries or self._ops[n - 1].target is None:
+                return []
+            for entry in entries:
+                ends += self._ends_of(entry)
+        for end in dict.fromkeys(ends):
+            for call in self._back_to(end):
+                if not self._story[call] and not self._any_time[call]:
+                    continue   # in a scene never called
+                after = self._ops[call + 1]
+                took = _TAKES_RETURN_RE.fullmatch(
+                    after.event.text or "") if after.kind == "set" \
+                    and after.event is not None else None
+                if took is None or took[1] != a.var:
+                    return []
+        return list(dict.fromkeys(ends))
+
     def _read_var(self, var: str, sets: list[Assignment]) -> _Sets | None:
         if self._name_sets.why(var, True) is not None:
             return None
+        if var == "_return":
+            return self._read_returned(sets)
         out = _Sets(gives=[(UNKNOWN, None), (UNKNOWN, None)])
         item = conditions.is_item(var)
         lost: list[int] = []
@@ -1132,7 +1325,19 @@ class Ties:
                     "persistent.") and any(self._at_launch[n] for n in nodes):
                 return None
             if not nodes:
-                out.left_out.append(self._left_by(a))
+                out.left_out += self._given_back(a, strong) \
+                    or [self._left_by(a)]
+                continue
+            back = self._taken_back(a, nodes) if not item and not weak \
+                else []
+            if back:
+                for n in back:
+                    value = self.returned(n)
+                    known = value is not KEPT and value is not UNKNOWN
+                    bit = 1 << len(out.gives) if known else out.unknown()
+                    if known:
+                        out.gives.append((value, self._ops[n].source))
+                    out.at[n] = (out.at.get(n, (0, True))[0] | bit, False)
                 continue
             value, by = a.literal(), conditions.raised(a)
             if item and (weak or value is UNKNOWN and by is None
@@ -1634,9 +1839,11 @@ class Ties:
             known = self._sets_of(var, sets)
             if known is None or not self._whole(known):
                 return None
+            given: Iterable[int] = (*known.at, *known.adds)
+            if var == "_return":
+                given = self.last_given(at) or ()
             for fork in dict.fromkeys(
-                    fork for n in (*known.at, *known.adds)
-                    for fork in self._holders_of(n)):
+                    fork for n in given for fork in self._holders_of(n)):
                 holder = self._record_at.get(fork)
                 if fork == at or fork not in self._arm_ids \
                         or holder.condition.kind not in ("ranges", "words") \

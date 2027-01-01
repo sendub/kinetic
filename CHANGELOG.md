@@ -287,6 +287,20 @@ something more of an author.
   copies its whole app into a temp folder at each start and removes it only
   after a clean exit, so `kinetic check --engine chrome` could leave one at
   each run. It starts Chrome with that turned off now.
+- **A challenge is a choice of how it went.** A screen the reader plays (a
+  lock to pick, a race against a bar) whose result the script tests is now
+  a choice at each call, worded by the success and failure texts that
+  call passes, else "Success" and "Failure", in the story's language; a
+  score says "Result 75 or more". Later tests of the result follow the
+  pick, also when the challenge is played through a label of its own or
+  another challenge comes between.
+  Before, the choice asked "_return is set", and a test of what such a
+  label returned asked again. A game's setting that shows a menu of the
+  outcomes instead is found and that menu used; the hints file's
+  `settings` can say which. An outcome that only plays the challenge
+  again is still left out, now also when a label plays it.
+  docs/extracting.md, "Challenges". **Upgrading:** convert the game again,
+  with `--previous` to keep its ids.
 - **The hook engine adapter is told the game's functions.** The hints
   file's `"adapter": "hooks"` now needs `"hooks": {"register": NAME,
   "autorun": NAME}`, the game's function that registers a scene on an

@@ -1194,6 +1194,9 @@ FRENCH = {
     "converter.menu.follows": "Votre choix précédent décide de la suite.",
     "converter.menu.prompt": "Que se passe-t-il ensuite ?",
     "converter.menu.timeout": "(Laisser le temps s'écouler)",
+    "converter.challenge.won": "Réussite",
+    "converter.challenge.lost": "Échec",
+    "converter.challenge.result": "Résultat",
 }
 
 

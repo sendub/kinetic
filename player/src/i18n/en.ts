@@ -591,4 +591,10 @@ export const EN = {
   "converter.menu.prompt": "What happens next?",
   /** Converter words: the label of the route a reader takes by making no choice before a game's countdown runs out (the game moves on by itself when the time is up); in parentheses, as the game shows no such button. */
   "converter.menu.timeout": "(Let the time run out)",
+  /** Converter words: the label of the route where the hero of the story succeeds at a challenge of the game (a lock to pick, a race, a test of skill), which the folder does not play: the reader picks how it went. */
+  "converter.challenge.won": "Success",
+  /** Converter words: the label of the other route of that choice, where the hero fails at the challenge. */
+  "converter.challenge.lost": "Failure",
+  /** Converter words: the name the labels above ({name}) give what such a challenge comes to, where the game tests a score or another value of its own (e.g. "Result 75 or more"). */
+  "converter.challenge.result": "Result",
 } as const satisfies Record<string, Message>;

@@ -15,7 +15,9 @@ a value the story leaves to chance or skill:
 - a value drawn at random (every place the scripts set it draws it:
   `renpy.random.randint(1, 6)`, `randint(1, 3)` in a `python` block,
   `renpy.random.choice(...)`), or a test that draws one itself;
-- `_return` just after a `call screen`, or a value `ui.interact()` (or
+- `_return` just after a `call screen`, or after a call of a label that
+  plays a challenge and gives its result (kinetic_extract.challenges),
+  or a value `ui.interact()` (or
   `renpy.call_screen`) gives just after a `show screen`: what the reader
   did on a screen whose result the story tests.
 
@@ -58,7 +60,7 @@ import ast
 import re
 from typing import Any
 
-from . import coverage
+from . import challenges, coverage
 from .parser import Event, FileParse, Report, say_key
 
 # A call that draws at random, in Python as games write it.
@@ -128,6 +130,9 @@ class _Settler:
         for f, (_rel, parsed) in enumerate(parses):
             self._index(f, parsed.events)
         self.random = random_names(parses)
+        # The chains on a challenge played in a label, which its call
+        # before them reads (docs/plan.md Phase 69 item 10).
+        self.wrapped = challenges.wrapped(parses)
 
     def _index(self, f: int, events: list[Event]) -> None:
         for i, event in enumerate(events):
@@ -231,6 +236,9 @@ class _Settler:
         on (dropped lines noted, the chain reported), else None."""
         cond = record.condition
         how = self._source_of(events, i, cond.variable, cond.heads)
+        call = self.wrapped.get(id(event))
+        if how is None and call is not None:
+            how = "screen", call
         if how is None:
             return None
         kind, screen = how
@@ -270,7 +278,7 @@ class _Settler:
             event.source, event.text or flow.statement,
             f"{'roll' if kind == 'random' else 'minigame'}: losing outcome "
             f"dropped ({lost}), the outcome that moves the story on read"))
-        if screen is not None:
+        if screen is not None and screen.kind == "screen":
             parsed.chance_screens.add(screen.source)
         return losing
 
@@ -403,8 +411,8 @@ class _Settler:
         record = self.parses[f][1].menus[flow.menu]
         cond = record.condition
         return cond is not None and record.screen is None \
-            and self._source_of(holder, at, cond.variable,
-                                cond.heads) is not None
+            and (id(holder[at]) in self.wrapped or self._source_of(
+                holder, at, cond.variable, cond.heads) is not None)
 
     def _called(self, label: str, seen: set[str]) -> list[str]:
         """The say keys of label ``label``'s block up to its `return`,
@@ -458,7 +466,7 @@ def _again(chain: Event, var: str, screen: Event | None) -> Any:
         if at_rel != rel or at > line:
             return False
         if screen is not None:
-            return event.kind == "screen" and event.flow is not None \
+            return event.kind == screen.kind and event.flow is not None \
                 and event.flow.target == screen.flow.target
         text = event.text or ""
         return event.kind in ("set", "assign") \

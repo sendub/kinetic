@@ -2076,6 +2076,10 @@ class FlowStep:
     # (docs/plan.md Phase 60 item 9k): the ChainCondition whose arm the
     # walk takes at each call (``bodies`` the arms), no decision.
     pick: Any = None
+    # A `jump expression good` (or call) in a label every call of which
+    # gives its parameter a label's name: that parameter (kinetic_extract.
+    # challenges; docs/plan.md Phase 69 item 10).
+    handed: str | None = None
     # An `if` chain the walk does not convert: each arm's head as written
     # (`if x:`, `elif y:`, `else:`; an `else` the parser adds goes on
     # after the fork, with no head), and whether its arms hold nothing
@@ -2719,6 +2723,11 @@ class FileParse:
     # Copies; docs/plan.md Phase 69 item 9), on the project's first file,
     # None before they are made.
     again: Any = field(default=None, repr=False, compare=False)
+    # The labels with a challenge in them, or that call one with
+    # (kinetic_extract.challenges.mark; docs/plan.md Phase 69 item 10), on
+    # the project's first file.
+    challenged: set[str] = field(default_factory=set, repr=False,
+                                 compare=False)
 
 
 @dataclass(frozen=True, slots=True)

@@ -1484,3 +1484,18 @@ msgstr "Che cosa succede ora?"
 msgctxt "converter.menu.timeout"
 msgid "(Let the time run out)"
 msgstr "(Lascia scadere il tempo)"
+
+#. Converter words: the label of the route where the hero of the story succeeds at a challenge of the game (a lock to pick, a race, a test of skill), which the folder does not play: the reader picks how it went.
+msgctxt "converter.challenge.won"
+msgid "Success"
+msgstr "Successo"
+
+#. Converter words: the label of the other route of that choice, where the hero fails at the challenge.
+msgctxt "converter.challenge.lost"
+msgid "Failure"
+msgstr "Fallimento"
+
+#. Converter words: the name the labels above ({name}) give what such a challenge comes to, where the game tests a score or another value of its own (e.g. "Result 75 or more").
+msgctxt "converter.challenge.result"
+msgid "Result"
+msgstr "Risultato"

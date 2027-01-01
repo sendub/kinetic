@@ -53,7 +53,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Callable, Iterable
 
-from . import conditions
+from . import challenges, conditions
 
 # Ren'Py's variants a desktop build reports (renpy.variant).
 DESKTOP_VARIANTS = frozenset({"pc", "large"})
@@ -88,12 +88,13 @@ TOGGLE = "toggle"
 CONSTANT = "constant"
 EDITION = "edition"
 HINTS = "hints"
+MENU = "menu"
 
 
 @dataclass(frozen=True)
 class Setting:
     """One settled value: the dotted name a test reads, its value, the
-    kind of setting (TOGGLE, CONSTANT, HINTS) and why, in words."""
+    kind of setting (TOGGLE, CONSTANT, HINTS, MENU) and why, in words."""
 
     name: str
     value: Any
@@ -494,10 +495,19 @@ def settle(lines_of: list[tuple[str, list[str]]],
             flowing.add(a.var)
     out: dict[str, Setting] = {}
     reach = _Reach(graph)
+    menus = challenges.menu_settings(
+        lines_of, lambda test, name, value: _truth_with(test, name, value),
+        tested_names)
     for name in sorted(tested):
         if name in hints:
             out[name] = Setting(name, hints[name], HINTS,
                                 "the hints file's setting")
+            continue
+        if name in menus:
+            out[name] = Setting(
+                name, menus[name], MENU,
+                "with it the game shows a menu of a challenge's outcomes "
+                "instead of the challenge")
             continue
         defaults = [a for a in variables.get(name, [])
                     if a.op in ("default", "define")]
@@ -553,6 +563,13 @@ def settle(lines_of: list[tuple[str, list[str]]],
                                         else candidates[0])
         out[name] = _content_on(name, candidates, tie, chains, out, reach)
     return out
+
+
+def _truth_with(test: str, name: str, value: Any) -> bool | None:
+    """What ``test`` is with the setting ``name`` of ``value``, None when
+    that alone does not say."""
+    got = fold(test, {name: Setting(name, value, MENU, "")})
+    return got if isinstance(got, bool) else None
 
 
 def _gated(name: str, value: Any, chains: list[tuple[str, Any]],

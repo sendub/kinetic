@@ -34,11 +34,13 @@ import ast
 import bisect
 import re
 from collections.abc import Iterable
+from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any
 
 from . import conditions
 from .conditions import Assignment
+from .flow import _STORY_KINDS
 from .parser import (_ACTION_SET_RE, _ANY_SET_RE, _GLOBALS_SET_RE,
                      _NAME_SET_RE, FileParse, init_screen, strip_comment)
 
@@ -80,6 +82,12 @@ _BRANCH_RE = re.compile(r"(?:if|elif|else|for|try|except|finally|with)\b"
                         r"|[\"'].*:$")
 _SCREEN_STATEMENT_RE = re.compile(
     r"(?:(show|call|hide)\s+screen|(use))\s+([A-Za-z_]\w*)(.*)")
+_CALL_SCREEN_RE = re.compile(
+    r"""renpy\.call_screen\s*\(\s*(["'])(\w+)\1""")
+# What sets a screen's own variables.
+_OWN_SET_RE = re.compile(r"(?:default|\$)\s*(\w+)\s*[-+]?=(?!=)\s*(.+)$")
+_OWN_ACTION_RE = re.compile(
+    r"\b(?:Set|Toggle)(?:Screen|Local)Variable\s*\(")
 _OPENS_RE = re.compile(r"(?i)screen|\bshow|menu|overlay")
 _CLOSES_RE = re.compile(r"\b(?:hide_screen|get_screen|has_screen|"
                         r"get_screen_variable|set_screen_variable|Hide)\s*\(")
@@ -252,6 +260,7 @@ class Places:
         self._place_ops()
         self._function: dict[str, Spots | None] = {}
         self._screen: dict[str, Spots | None] = {}
+        self._gives_back: dict[str, str | None] = {}
         self._of: dict[Any, Spots | None] = {}
         self._after: dict[frozenset[int], bytearray] = {}
         self._in_place: list[Line] | None = None
@@ -1106,10 +1115,14 @@ class Places:
             out.nodes.update(self._t._ends_of(at))
 
     def _returned(self, use: str, out: Spots) -> None:
-        """`_return`: any call, any `return`, any screen called."""
+        """`_return`: a `return` but `return _return`, a call that is not
+        read, any screen called."""
+        from .choice_values import KEPT
         t = self._t
-        out.nodes.update(t._callees)
-        out.nodes.update(t._returns)
+        computed = len(t._succ) - 1
+        out.nodes.update(n for n, entries in t._callees.items()
+                         if not entries or computed in entries)
+        out.nodes.update(n for n in t._returns if t.returned(n) is not KEPT)
         self._lines_of(self._settings("_return"), out)
         self._by_name("_return", out)
         for uses in self._opened.values():
@@ -1157,7 +1170,158 @@ class Places:
                     _parsed(text)) is not conditions.UNKNOWN else None
         elif a.op not in ("=", "default", "define"):
             return None
+        if text == "_return":
+            from .choice_values import _TooLarge
+            try:
+                return self._answered(a.source)
+            except _TooLarge:
+                return None
+        m = _CALL_SCREEN_RE.match(text)
+        if m is not None:
+            return self._screen_gives(m[2])
         return self._plain_value(_parsed(text), 0)
+
+    def _answered(self, source: str) -> str | None:
+        """_kind of what `_return` holds at the line ``source``: what the
+        screens and the labels called straight before it give (docs/plan.md
+        Phase 69 item 10)."""
+        from .choice_values import KEPT, LAST_MAX
+        t, at = self._t, self.line(source)
+        todo = list(self._by_line.get(at, ())) if at is not None else []
+        if not todo:
+            return None
+        put = Spots()
+        alone = False   # set at any time: nothing may run between
+        for ask in (
+                lambda: self._lines_of([*self._settings("_return"), *(
+                    _Mention(one, False, True, False, False, False)
+                    for one in self._new_context)], put),
+                lambda: self._by_name("_return", put)):
+            try:
+                ask()
+            except _AnyTime:
+                alone = True
+        seen = set(todo)
+        while todo:
+            n = todo.pop()
+            entered = t._calls_of.get(n, ())
+            back = [*t._preds[n], *entered]
+            if not back or len(seen) > LAST_MAX:
+                return None
+            for p in back:
+                op = t._ops[p] if p < len(t._ops) else None
+                if p in put.nodes or p in put.lasting:
+                    return None
+                if op is not None and p in t._callees and p not in entered:
+                    if op.target is None or not t._callees[p]:
+                        return None
+                    for end in (end for entry in t._callees[p]
+                                for end in t._ends_of(entry)):
+                        if t.returned(end) is KEPT:
+                            if end not in seen:
+                                seen.add(end)
+                                todo.append(end)
+                            continue
+                        value = t._ops[end].statement.strip()[6:].strip()
+                        if value and self._plain_value(
+                                _parsed(value), 0) != "plain":
+                            return None
+                    continue
+                if op is not None and op.statement.startswith("call screen"):
+                    m = _SCREEN_STATEMENT_RE.match(op.statement)
+                    if m is None or self._screen_gives(m[3]) != "plain":
+                        return None
+                    continue
+                if alone and op is not None and (
+                        op.kind == "fork" or op.kind == "set"
+                        and "(" in (op.event.text or "")
+                        or op.kind == "emit"
+                        and op.event.kind in _STORY_KINDS):
+                    return None
+                if p not in seen:
+                    seen.add(p)
+                    todo.append(p)
+        return "plain"
+
+    def _screen_gives(self, name: str) -> str | None:
+        """_kind of what a screen gives back when it is called."""
+        if name not in self._gives_back:
+            self._gives_back[name] = None   # a screen that uses itself
+            self._gives_back[name] = self._read_screen(name)
+        return self._gives_back[name]
+
+    def _read_screen(self, name: str) -> str | None:
+        from .challenges import given
+        made = self._screens.get(name, ())
+        if len(made) != 1:
+            return None
+        f, head = made[0]
+        one = self._files[f]
+        gives: list[ast.AST | None] = []
+        # What it sets its own variables to; its parameters may be anything.
+        own: dict[str, list[ast.AST | None]] = {
+            word: [None] for word in re.findall(
+                r"\w+", one.text(head).partition("(")[2])}
+        for n in range(head + 1, len(one.raw) + 1):
+            if n > head + 1 and one.first[n] == n and one.text(n) \
+                    and head not in one.around(n):
+                break
+            text = one.text(n)
+            m = _SCREEN_STATEMENT_RE.match(text)
+            if m is not None and m[2]:
+                if self._screen_gives(m[3]) != "plain":
+                    return None
+                continue
+            gives += given(text)
+            m = _OWN_SET_RE.match(text)
+            if m is not None:
+                own.setdefault(m[1], []).append(_parsed(m[2]))
+            elif text.startswith("for "):
+                for word in re.findall(r"\w+", text.partition(" in ")[0]):
+                    own.setdefault(word, []).append(None)
+            for args in given(text, _OWN_ACTION_RE):
+                parts = args.elts if isinstance(args, ast.Tuple) else [args]
+                if not isinstance(parts[0], ast.Constant):
+                    return None
+                own.setdefault(str(parts[0].value), []).append(
+                    parts[1] if len(parts) == 2 else ast.Constant(True)
+                    if len(parts) == 1 else None)
+            if not self._gives_nothing(text):
+                return None
+        return self._all_plain(gives, own)
+
+    def _gives_nothing(self, text: str) -> bool:
+        """Whether no function or class of the scripts a screen's line
+        names may end the screen with a value of its own."""
+        words = set(re.findall(r"[A-Za-z_]\w*", _STRING_RE.sub("", text)))
+        if "end_interaction" in words or "ui" in words:
+            return False
+        if words & self._classes.keys():
+            return False
+        for word in words:
+            if any(_parsed_call(a.value) in self._classes
+                   for a in self._variables.get(word, ())):
+                return False
+        return all(self._gives(d.name, 0) == "plain"
+                   for d in self._defs.values()
+                   if d.cls is None and d.name in words)
+
+    def _all_plain(self, values: list[ast.AST | None],
+                   own: dict[str, list[ast.AST | None]]) -> str | None:
+        """_kind of ``values``, ``own`` what the names of their own are
+        set to."""
+        fixed = {name for name, sets in own.items() if None not in sets}
+
+        def plain(node: ast.AST | None) -> bool:
+            return node is not None and self._plain_value(
+                _Own(own.keys(), fixed).visit(deepcopy(node)), 0) == "plain"
+
+        while True:
+            left = {name for name in fixed if all(map(plain, own[name]))}
+            if left == fixed:
+                break
+            fixed = left
+        return "plain" if all(map(plain, values)) else None
 
     def _plain_value(self, node: ast.AST | None, depth: int) -> str | None:
         """_kind of an expression."""
@@ -1256,6 +1420,27 @@ class Places:
         if key not in self._after:
             self._after[key] = self._t._after(sorted(nodes))
         return self._after[key]
+
+
+class _Own(ast.NodeTransformer):
+    """A screen's own names in an expression: a number where all that sets
+    one is plain, else a name nothing sets."""
+
+    def __init__(self, own: Iterable[str], fixed: set[str]) -> None:
+        self._own, self._fixed = own, fixed
+
+    def visit_Name(self, node: ast.Name) -> ast.AST:
+        if node.id not in self._own:
+            return node
+        return ast.Constant(0) if node.id in self._fixed \
+            else ast.Name("", ast.Load())
+
+
+def _parsed_call(text: str) -> str:
+    """The name an expression calls, if it is a call."""
+    node = _parsed(text)
+    return conditions._dotted(node.func) or "" \
+        if isinstance(node, ast.Call) else ""
 
 
 def _parsed(text: str) -> ast.AST | None:

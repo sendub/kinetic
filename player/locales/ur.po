@@ -1435,3 +1435,18 @@ msgstr "آگے کیا ہوتا ہے؟"
 msgctxt "converter.menu.timeout"
 msgid "(Let the time run out)"
 msgstr "(وقت ختم ہونے دیں)"
+
+#. Converter words: the label of the route where the hero of the story succeeds at a challenge of the game (a lock to pick, a race, a test of skill), which the folder does not play: the reader picks how it went.
+msgctxt "converter.challenge.won"
+msgid "Success"
+msgstr "کامیابی"
+
+#. Converter words: the label of the other route of that choice, where the hero fails at the challenge.
+msgctxt "converter.challenge.lost"
+msgid "Failure"
+msgstr "ناکامی"
+
+#. Converter words: the name the labels above ({name}) give what such a challenge comes to, where the game tests a score or another value of its own (e.g. "Result 75 or more").
+msgctxt "converter.challenge.result"
+msgid "Result"
+msgstr "نتیجہ"

@@ -824,6 +824,16 @@ Ren'Py runs the story in and what Ren'Py draws:
   on `_return` straight after) stays as before, its reason reported
   (`screen choice not converted (...)`), and `kinetic report` lists the
   screen choices with their values (Choices made on a screen).
+- **Challenges.** A `call screen` the reader plays (a lock to pick, a
+  race against a bar), called straight or through a label, is a decision
+  at each call: the reader says how it went (since 1.24.0). Its routes
+  are the success and failure texts the call passes, else "Success" and
+  "Failure", and later tests of the result follow the pick. An outcome
+  that only plays it again is still dropped and the challenge read as won.
+  A `persistent` setting that shows a menu of the outcomes instead is
+  found and that menu used (`settings` in the ledger, kind `menu`); name
+  it yourself, or ask for the challenge, with the hints file's `settings`.
+  docs/extracting.md, "Challenges".
 - **Which path to follow first.** A menu that picks which storyline to
   read first, each storyline ending in an `if` that jumps to another
   storyline or, once all are read, on to the join, becomes a pure
@@ -1347,6 +1357,7 @@ kinetic extract fixtures/island_demo island-hinted \
 | Chains read better whole than in turns | `interleave` | `{"by": "chain"}` |
 | A variable's class in the ledger's `scenes.variables` is wrong | `classes` | `{"work_day": "clock"}` |
 | A toggle should be off | `settings` | `{"persistent.show_blood": false}` |
+| A game's own menu should stand in for its challenges | `settings` | `{"persistent.skip_games": true}` |
 | The wrong arm of a roll was kept: the `if` line, then the arm's line | `outcomes` | `{"game/script.rpy:22": "game/script.rpy:24"}` |
 | One side of a story-wide switch should go | `versions` | `{"drop": [{"side": "smugglers"}]}` |
 | The game opens with a questionnaire, or an episode is converted alone | `entry` | `{"state": {"coins": 30}, "answers": {"game/script.rpy:158": "The room over the cafe"}}` |

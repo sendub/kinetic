@@ -8962,6 +8962,12 @@ The orchestrator's choices, told to the user or within those decisions:
    decision per state that leads anywhere new; rounds, refusals dropped).
    Tests: both fixtures walked through every way out; the agent's scripts
    walked with no line in a row.
+10c. A called menu's answer. A label with a menu that returns what was
+   picked (`return True` in one choice, `return "tea"` in another) is
+   asked about again where its caller tests `_return` or a variable it is
+   kept in. The test follows the menu, as the test of a challenge does (a
+   lead of item 10). Tests: extract tests of each, a label called twice,
+   a label whose `return` gives an expression (asks, as now).
 11. Lines the game's code says. A label called with a message (a phone
    chat's sender and text) shows it as a line of its sender; a `python:`
    loop over a literal list that calls `renpy.say` shows each line, with
@@ -9019,7 +9025,9 @@ The orchestrator's choices, told to the user or within those decisions:
    the player allows. `kinetic check` counts a picture that moves on at
    once as shown when another follows it (a lead of item 6). A text link
    that calls or jumps to a label (`{a=call:label}`) is a way there, and
-   Python 2's `<>` is read as `!=` (leads of item 7). `kinetic routes`
+   Python 2's `<>` is read as `!=` (leads of item 7). A label's parameter
+   in a line (`"[good]"`) is filled in where every call gives a plain
+   value (a lead of item 10). `kinetic routes`
    counts endings as the map draws them; a `continueAt` that lands inside
    a later choice's route, which no reader entered, has the choices there
    asked; and Play all routes comes to an end where a continuing route
@@ -9049,7 +9057,13 @@ The orchestrator's choices, told to the user or within those decisions:
    computed name, a default that no arm takes, ignored where every other
    value takes one arm, a label straight after an endless loop, read as if
    the loop fell into it, and an `if` whose arm only returns, read in a
-   row (leads of item 9b). What is still wrong becomes an item.
+   row (leads of item 9b); and a score that sets a flag a later test
+   reads in a row, which leaves a question with nothing behind it, a
+   wrapper with lines of its own whose caller loops back on a failure, a
+   kept result asked for again in a called label that runs on into a label
+   the story also jumps to, and a value of unknown kind taken as changed
+   by any screen's `SetVariable` (leads of item 10). What is still wrong
+   becomes an item.
 18. The demo and the guide. `fixtures/showcase-demo` gains a story of two
    overlapping choices with later tests, a pairing and a shared scene, to
    try the routes and the map on. CREATE.md tells an author and a
